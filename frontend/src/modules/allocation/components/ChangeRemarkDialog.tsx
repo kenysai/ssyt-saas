@@ -23,6 +23,9 @@ interface Props {
 
 interface RemarkValues {
   employee_text: string // what the employee box shows; the employee it names is the one being written about
+  // The chosen person's id, kept beside the text: the box's own words are what the server searches by, so once
+  // "name (number)" is in it the list no longer holds that person and looking them up again would lose the choice.
+  employee_id?: number
   project_name: string
   remark: string
 }
@@ -68,10 +71,11 @@ function RemarkForm({ preset, onClose }: Omit<Props, 'open'>) {
   const employees = employeeData?.success ? employeeData.data : []
   const projects = projectData?.success ? projectData.data : []
 
-  // A name that matches nobody in the list is not a choice: it leaves the dialog with nothing to send.
-  const pickedEmployeeId = (text: string) => presetEmployee?.id ?? employees.find((e) => employeeLabel(e) === text)?.id
+  // A name that matches nobody in the list is not a choice: it leaves the dialog with nothing to send. The id kept
+  // beside the text is what the box last matched, so the choice outlives the search that found it.
+  const pickedEmployeeId = Form.useWatch('employee_id', form)
+  const employeeId = presetEmployee?.id ?? pickedEmployeeId
   const pickedProjectId = (name: string) => presetProject?.id ?? projects.find((p) => p.name === name)?.id
-  const employeeId = pickedEmployeeId(employeeText)
   const trimmed = remark.trim()
   const length = charCount(trimmed)
   const tooLong = length > CHANGE_REMARK_MAX
@@ -79,7 +83,7 @@ function RemarkForm({ preset, onClose }: Omit<Props, 'open'>) {
   const mutation = useMutation({
     mutationFn: (values: RemarkValues) =>
       allocationApi.addChangeRemark({
-        employee_id: pickedEmployeeId(values.employee_text)!,
+        employee_id: (presetEmployee?.id ?? values.employee_id)!,
         project_id: pickedProjectId(values.project_name),
         assignment_id: preset?.assignmentId ?? undefined,
         remark: values.remark.trim(),
@@ -117,12 +121,20 @@ function RemarkForm({ preset, onClose }: Omit<Props, 'open'>) {
         form={form}
         layout="vertical"
         onFinish={(values) => mutation.mutate(values)}
+        // The box's words are what the server searches by: keep the id of whoever they matched, the way the old state
+        // did, so the choice is not lost when the search it produced comes back without them.
+        onValuesChange={(changed: Partial<RemarkValues>) => {
+          if (!('employee_text' in changed)) return
+          const matched = employees.find((e) => employeeLabel(e) === changed.employee_text)
+          if (matched?.id !== form.getFieldValue('employee_id')) form.setFieldValue('employee_id', matched?.id)
+        }}
         initialValues={{
           employee_text: presetEmployee ? `${presetEmployee.name}${presetEmployee.employee_no ? ` (${presetEmployee.employee_no})` : ''}` : '',
           project_name: presetProject?.name ?? '',
           remark: '',
         }}
       >
+        <Form.Item name="employee_id" noStyle><Input type="hidden" /></Form.Item>
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
           {presetEmployee ? (
             <Form.Item name="employee_text" label={t('allocation.dialog.remarkEmployee')} style={NO_ITEM_MARGIN}>

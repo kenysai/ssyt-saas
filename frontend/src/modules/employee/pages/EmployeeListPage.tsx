@@ -282,7 +282,6 @@ export function EmployeeListPage() {
   const nameValue = AntForm.useWatch('name', form) ?? ''
   const departmentIds = AntForm.useWatch('department_ids', form) ?? []
   const workplaceValue = AntForm.useWatch('workplace_id', form) ?? ''
-  const baseCityValue = AntForm.useWatch('base_city', form) ?? ''
   const positionValue = AntForm.useWatch('position', form) ?? ''
   const effectiveDateValue = AntForm.useWatch('effective_date', form) ?? ''
   // The batch dialog holds its own values too; its three boxes say what it does and to whom.
@@ -291,7 +290,6 @@ export function EmployeeListPage() {
   const batchUpdateWorkplace = AntForm.useWatch('update_workplace', batchForm) ?? false
   const batchUpdateBaseCity = AntForm.useWatch('update_base_city', batchForm) ?? false
   const batchDepartmentIds = AntForm.useWatch('department_ids', batchForm) ?? []
-  const batchBaseCity = AntForm.useWatch('base_city', batchForm) ?? ''
   const [resignDialog] = AntForm.useForm<ResignFormValues>()
   const toast = useToast()
   const queryClient = useQueryClient()
@@ -1575,9 +1573,6 @@ export function EmployeeListPage() {
                     <AntAutoComplete
                       options={baseCityOptions.map((city) => ({ value: city, label: city }))}
                       placeholder={t('employee.placeholder.baseCity')}
-                      // the whole list stays on offer while the text is the chosen city: a person who already has
-                      // one must still be offered another
-                      filterOption={(input, option) => input === batchBaseCity || String(option?.label ?? '').includes(input)}
                     />
                   </AntForm.Item>
                 </Box>
@@ -1755,9 +1750,11 @@ export function EmployeeListPage() {
                     options={baseCityOptions.map((city) => ({ value: city, label: city }))}
                     placeholder={t('employee.placeholder.baseCity')}
                     maxLength={50}
-                    // the whole list stays on offer while the text is the chosen city: a person who already has
-                    // one must still be offered another
-                    filterOption={(input, option) => input === baseCityValue || String(option?.label ?? '').includes(input)}
+                    // The list is narrowed by what is typed in it (antd matches the option's own value); opening the
+                    // box with a city already in it, nothing typed, still offers all of them — which is where "a
+                    // person who has one must be offered another" is served. Matching the typed words against the
+                    // city the box holds instead kept the whole list open after a whole city name was typed, which
+                    // is how a city added a moment ago got lost below the fold.
                   />
                 </AntForm.Item>
               </Box>
