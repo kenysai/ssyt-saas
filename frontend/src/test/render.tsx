@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { ConfigProvider } from 'antd'
 import zhCN from 'antd/locale/zh_CN'
 import antdTheme from '@/theme/antdTheme'
+import { formConfig } from '@/theme/formConfig'
 import { ToastProvider } from '@/components/ToastProvider'
 
 // jsdom never fires transitionend, so an overlay that is closing would stay in the DOM for good.
@@ -16,7 +17,7 @@ export function renderWithProviders(ui: ReactElement, { route = '/' }: { route?:
   return render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[route]}>
-        <ConfigProvider theme={testAntdTheme} locale={zhCN} button={{ autoInsertSpace: false }}>
+        <ConfigProvider theme={testAntdTheme} locale={zhCN} button={{ autoInsertSpace: false }} form={formConfig}>
           <ToastProvider>{ui}</ToastProvider>
         </ConfigProvider>
       </MemoryRouter>

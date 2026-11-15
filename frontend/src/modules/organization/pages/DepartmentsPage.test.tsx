@@ -95,6 +95,17 @@ describe('DepartmentsPage', () => {
     )
   })
 
+  it('refuses a department with no name, marks the field and sends nothing', async () => {
+    const create = vi.spyOn(departmentApi, 'create')
+    await show()
+    await userEvent.click(screen.getByRole('button', { name: '添加根部门' }))
+    const dialog = await screen.findByRole('dialog')
+    await userEvent.click(within(dialog).getByRole('button', { name: '创建' }))
+    expect(await within(dialog).findByText('请输入部门名称')).toBeInTheDocument()
+    expect(within(dialog).getByLabelText(/名称/)).toHaveAttribute('aria-invalid', 'true')
+    expect(create).not.toHaveBeenCalled()
+  })
+
   it('asks for the tree again on refresh', async () => {
     await show()
     const calls = vi.mocked(departmentApi.tree).mock.calls.length

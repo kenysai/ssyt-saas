@@ -9,6 +9,7 @@ import zhCNantd from 'antd/locale/zh_CN'
 import enUSantd from 'antd/locale/en_US'
 import { ToastProvider } from '@/components/ToastProvider'
 import antdTheme from '@/theme/antdTheme'
+import { formConfig } from '@/theme/formConfig'
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -33,7 +34,8 @@ function ThemeAndLocaleProvider({ children }: ProvidersProps) {
 
   return (
     // autoInsertSpace is off so a two-character label stays one word ("删除", not "删 除").
-    <ConfigProvider theme={antdTheme} locale={lang === 'zh' ? zhCNantd : enUSantd} button={{ autoInsertSpace: false }}>
+    // form carries what every form in the app agrees on: the required mark as a span, not generated content.
+    <ConfigProvider theme={antdTheme} locale={lang === 'zh' ? zhCNantd : enUSantd} button={{ autoInsertSpace: false }} form={formConfig}>
       <ToastProvider>{children}</ToastProvider>
     </ConfigProvider>
   )
