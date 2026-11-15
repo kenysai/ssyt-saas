@@ -121,9 +121,9 @@ import { Field } from '@/ui'
 - **不改必填标记的文案**：星号原来在文案里（`姓名 *` 的 `span`），现在由 `Field` / `formConfig.tsx` 画；不要为了好看把星号从文案里删了又手写一个进可及名。
 - **不改按钮文案与 `data-testid`**；弹窗标题仍是可及名，`getByRole('dialog', { name })` 照旧。
 
-### 表单迁移（进行中）
+### 表单迁移（已迁完）
 
-弹窗和页面里带值的表单逐个从「组件 `useState` + 提交时手写 `if` 校验 + toast」改成 antd `Form`，一个弹窗一个提交。已迁：`DepartmentFormDialog`、`JobFormDialog`、`TeamFormDialog`。每条 `Form.Item` 的写法：
+弹窗和页面里带值的表单已逐个从「组件 `useState` + 提交时手写 `if` 校验 + toast」改成 antd `Form`。每条 `Form.Item` 的写法：
 
 ```tsx
 <Form form={form} layout="vertical" onFinish={save} initialValues={{ ...表单初值 }}>
@@ -134,6 +134,13 @@ import { Field } from '@/ui'
 ```
 
 提示文案沿用原来的 key（`x.message.*Required`），只是从 toast 搬到了字段下面；提交按钮由 `onClick={submit}` 改成 `onClick={() => form.submit()}`，弹窗的 `Modal` 外壳、标题、按钮文案一律不动。跨字段规则（如「下限不能大于上限」）挂在被比较的那个字段上，用 `dependencies` + `validator`。
+
+**仍然留着 `Field` 的地方（有意为之，不是漏迁）**：筛选行与「更多筛选」弹层（改一下就查询，没有保存）、失焦/改一下即保存的设置（`RecruitSettingsPage`、`ExamSettingsCard`、`SettingsPage` 的语言选择）、只读展示（详情面板的只读框、角色代码、激活链接）、以及接不住 `Form.Item` 注入的 `value`/`onChange` 的自定义控件（公开页的手机后四位那组格子）。审计日志面板与报表的 `DateField` 也属筛选。
+
+### 表单的两个必踩点
+
+- **读表单的值用 `useFormValues(form, initial)`**（`src/hooks/useFormValues.ts`），不要写 `Form.useWatch([], form) ?? initialValues`：表单在它的字段挂载完之前是「未连接」的，而弹窗的 `Modal` 在浏览器里会晚一拍挂 body，所以第一次读到的是**空对象**（不是 `undefined`，`??` 接不住），照着读 `values.xxx.trim()` 就抛错、整页掉进 ErrorBoundary。单测跑在 `motion: false` 下，字段同一个 commit 就挂好了，所以只有真浏览器才看得到（这是 e2e 抳出来的一个真 bug）。
+- **必填星号不要自己画、也不要用 `validator` 绕开 `required`**：星号由 `ConfigProvider form` 指向的 `src/theme/formConfig.tsx` 统一画成没有文字的 svg，字段的可及名正好等于标签（浏览器与 jsdom 都是）。
 
 ### antd 6 的坑（踩过的）
 
@@ -146,6 +153,9 @@ import { Field } from '@/ui'
   `alignItems: 'flex-start'`，旁边的文字与短横自己对齐 32px 控件高度。
 - **`Result` 的 `title` 是 `div`，不是标题**：整页就是这一屏时，标题是读屏软件按标题导航时
   要找的东西，所以 `NoticeScreen` / `NoAccessPage` 把自己的 `h2` 传进 `title`。
+- **`Form.Item` 自带下边距（主题里 16px）**：容器已经用 `gap` 排行时，字段要加
+  `style={{ marginBottom: 0 }}`（仓里叫 `NO_ITEM_MARGIN`），否则行距翻倍；也可以只留
+  `columnGap`、让字段自己撑行距，但别两者同时生效。
 - `Alert` 的主文案是 **`title`**，不是 v5 的 `message`（后者 deprecated，会打 warning）。
   `severity` 对应 `type`。
 - `Checkbox` **没有 `size`**（那是 MUI 的），也**接不了 `aria-label`**（类型里没有，`title` 也不会成为

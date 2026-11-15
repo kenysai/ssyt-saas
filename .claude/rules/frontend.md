@@ -99,9 +99,10 @@ const [form] = Form.useForm<Values>()
 - **校验写在 `rules` 里，不写手动的 `if (!x) return toast.error(...)`**：提示留在字段下面，比弹一次就消失的 toast 好找；提交按钮走 `form.submit()`，校验通过了才进 `onFinish`。
 - **必填星号只在 `src/theme/formConfig.tsx` 里画一次**（经 `ConfigProvider form` 生效，测试渲染器同样带上）：antd 默认用 `::before` 的生成内容画星号，Chromium 会把生成内容算进 label 文本，字段的可及名会变成 `* 名称`；那里的星号是 `aria-hidden` 的 `span`，名字仍然正好等于标签。
 - **`noStyle` 的 `Form.Item` 不画错误信息**：需要报错的字段不要 `noStyle`；一行并排几个框（如薪资上下限）用 `alignItems: 'flex-start'`，旁的文字和短横按固定控件高度（32）对齐。
+- **读表单的值用 `useFormValues(form, initial)`**（`src/hooks/useFormValues.ts`），不要写 `Form.useWatch([], form) ?? initialValues`：表单在字段挂载完之前是未连接的，弹窗的 body 在浏览器里晚一拍才挂，所以第一次读到的是**空对象**（`??` 接不住），照着读 `values.x.trim()` 就整页崩（e2e 抳到过）。这个 hook 把初值垫在下层。
 - **跨字段规则**用 `dependencies` + `validator`（如「下限不能大于上限」挂在「上限」上）。
 - **`Field` 留给没有 Form 的地方**（筛选行等）；表单控件名字由 `Form.Item label` 写在旁边，它同时把 label 的 `for` 和控件的 `id`、`aria-describedby`/`aria-invalid` 接好。
-- 迁移按弹窗逐个进行（当前未迁完，见 `doc/antd-migration-conventions.md`）：**新写的表单一律用 `Form`**，还没迁移的弹窗暂按老写法。
+- 迁移已完成（弹窗与页面内表单全部换完，仍留 `Field` 的只有筛选行、自动保存的设置、只读展示）；迁移里踩到的两个真坑记在 `doc/antd-migration-conventions.md`（读值用 `useFormValues`；必填星号由 `formConfig` 画）。**新写的表单一律用 `Form`**。
 
 ## 页面高度策略（IMPORTANT）
 
