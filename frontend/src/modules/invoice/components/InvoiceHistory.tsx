@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
-import { Alert, Button, Input, Modal, Select, Tag, Tooltip } from 'antd'
+import { Alert, Button, Form, Input, Modal, Select, Tag, Tooltip } from 'antd'
 import {
   CopyOutlined as CopyIcon, DownloadOutlined as DownloadIcon, LinkOutlined as LinkIcon,
   ReloadOutlined as RefreshIcon, StopOutlined as VoidIcon,
@@ -10,7 +10,7 @@ import {
 import type { ColumnDef, SortModel } from '@/components/table/types'
 import { DataTable, InfoHint, ListPageShell, useToast, DEFAULT_PAGE_SIZE } from '@/components'
 import { FilterInput, FilterSelect } from '@/components/antd/FilterControls'
-import { Box, Field, Text } from '@/ui'
+import { Box, Text } from '@/ui'
 import { useAuthStore } from '@/store/authStore'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { apiErrorMessage } from '@/utils/apiError'
@@ -37,10 +37,13 @@ export function InvoiceHistory({ onCopy }: { onCopy?: (inv: Invoice) => void }) 
   const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: DEFAULT_PAGE_SIZE })
   const [sortModel, setSortModel] = useState<SortModel>([])
   const [voiding, setVoiding] = useState<Invoice | null>(null)
-  const [reason, setReason] = useState('')
+  // Each dialog holds its own values: the project an invoice is filed under, and why it is voided.
+  const [linkForm] = Form.useForm<{ project_id: number | null }>()
+  const [voidForm] = Form.useForm<{ reason: string }>()
+  // The reason the void button waits for: the form's own value, told one task late, so the empty start answers first.
+  const reason = Form.useWatch('reason', voidForm) ?? ''
   // An issued invoice can still be filed under its project afterwards (or taken back out); its Bill To never changes.
   const [linking, setLinking] = useState<Invoice | null>(null)
-  const [linkProjectID, setLinkProjectID] = useState<number | null>(null)
 
   const { data, isFetching } = useQuery({
     queryKey: ['invoices', 'list', debouncedKeyword, status, projectId, paginationModel, sortModel],
@@ -111,7 +114,7 @@ export function InvoiceHistory({ onCopy }: { onCopy?: (inv: Invoice) => void }) 
       toast.success(t('invoice.toast.voidSuccess'))
       queryClient.invalidateQueries({ queryKey: ['invoices'] })
       setVoiding(null)
-      setReason('')
+      voidForm.setFieldsValue({ reason: '' })
     },
     onError: (e: unknown) => toast.error(apiErrorMessage(e, t('invoice.toast.voidFailed'))),
   })
@@ -131,7 +134,7 @@ export function InvoiceHistory({ onCopy }: { onCopy?: (inv: Invoice) => void }) 
 
   const openLink = (inv: Invoice) => {
     setLinking(inv)
-    setLinkProjectID(inv.project_id ?? null)
+    linkForm.setFieldsValue({ project_id: inv.project_id ?? null })
   }
 
   const columns: ColumnDef<Invoice>[] = useMemo(() => [
@@ -258,7 +261,7 @@ export function InvoiceHistory({ onCopy }: { onCopy?: (inv: Invoice) => void }) 
           <Button key="cancel" onClick={() => setLinking(null)}>{t('common.action.cancel')}</Button>,
           <Button
             key="ok" type="primary" disabled={linkMutation.isPending}
-            onClick={() => linking && linkMutation.mutate({ id: linking.id, projectID: linkProjectID })}
+            onClick={() => linkForm.submit()}
           >
             {t('common.action.save')}
           </Button>,
@@ -267,14 +270,20 @@ export function InvoiceHistory({ onCopy }: { onCopy?: (inv: Invoice) => void }) 
         <Text variant="body2" sx={{ mb: 2 }} color="text.secondary">
           {linking?.bill_to_name}
         </Text>
-        <Field label={t('invoice.field.project')}>
-          <Select
-            value={linkProjectID ?? undefined} allowClear showSearch={{ optionFilterProp: 'label' }}
-            notFoundContent={t('invoice.field.projectNoOption')}
-            onChange={(value?: number) => setLinkProjectID(value ?? null)}
-            options={projectPicker.map((o) => ({ value: o.id, label: o.name }))}
-          />
-        </Field>
+        <Form
+          form={linkForm}
+          layout="vertical"
+          onFinish={(values) => linking && linkMutation.mutate({ id: linking.id, projectID: values.project_id ?? null })}
+          initialValues={{ project_id: null }}
+        >
+          <Form.Item name="project_id" label={t('invoice.field.project')}>
+            <Select
+              allowClear showSearch={{ optionFilterProp: 'label' }}
+              notFoundContent={t('invoice.field.projectNoOption')}
+              options={projectPicker.map((o) => ({ value: o.id, label: o.name }))}
+            />
+          </Form.Item>
+        </Form>
       </Modal>
 
       <Modal
@@ -286,7 +295,7 @@ export function InvoiceHistory({ onCopy }: { onCopy?: (inv: Invoice) => void }) 
           <Button key="cancel" onClick={() => setVoiding(null)}>{t('common.action.cancel')}</Button>,
           <Button
             key="ok" type="primary" danger disabled={!reason.trim() || voidMutation.isPending}
-            onClick={() => voiding && voidMutation.mutate({ id: voiding.id, reason })}
+            onClick={() => voidForm.submit()}
           >
             {t('invoice.action.void')}
           </Button>,
@@ -294,12 +303,16 @@ export function InvoiceHistory({ onCopy }: { onCopy?: (inv: Invoice) => void }) 
       >
         <Alert type="warning" style={{ marginBottom: 16 }} title={t('invoice.dialog.voidWarning')} />
         <Text variant="body2" sx={{ mb: 1 }}>{voiding?.bill_to_name}</Text>
-        <Field label={t('invoice.field.reason')} required>
-          <Input.TextArea
-            autoFocus autoSize={{ minRows: 2 }} maxLength={500} value={reason}
-            onChange={(e) => setReason(e.target.value)}
-          />
-        </Field>
+        <Form
+          form={voidForm}
+          layout="vertical"
+          onFinish={(values) => voiding && voidMutation.mutate({ id: voiding.id, reason: values.reason })}
+          initialValues={{ reason: '' }}
+        >
+          <Form.Item name="reason" label={t('invoice.field.reason')} required>
+            <Input.TextArea autoFocus autoSize={{ minRows: 2 }} maxLength={500} />
+          </Form.Item>
+        </Form>
       </Modal>
     </>
   )

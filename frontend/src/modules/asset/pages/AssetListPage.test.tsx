@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/render'
 import { useAuthStore } from '@/store/authStore'
 import { workplaceApi } from '@/modules/workplace/api'
+import { employeeApi } from '@/modules/employee/api'
 import { assetApi } from '../api'
 import { AssetListPage } from './AssetListPage'
 
@@ -60,10 +61,69 @@ describe('AssetListPage: saving an asset', () => {
     expect(screen.queryByText(/failed/)).not.toBeInTheDocument()
   })
 
+  it('asks for the name under the field and sends nothing without it', async () => {
+    const create = vi.spyOn(assetApi, 'create').mockResolvedValue({ success: true, data: {} } as never)
+    renderWithProviders(<AssetListPage />)
+    await userEvent.click(screen.getByRole('button', { name: '新增设备' }))
+    const dialog = await screen.findByRole('dialog')
+    await userEvent.click(within(dialog).getByRole('button', { name: '创建' }))
+
+    expect(await screen.findByText('请填写设备名称')).toBeInTheDocument()
+    expect(create).not.toHaveBeenCalled()
+  })
+
   it('says it was created, in Chinese', async () => {
     vi.spyOn(assetApi, 'create').mockResolvedValue({ success: true, data: {} } as never)
     await createAsset()
     expect(await screen.findByText('设备已创建')).toBeInTheDocument()
     expect(screen.queryByText(/OK/)).not.toBeInTheDocument()
+  })
+})
+
+// What used to be said in a toast is now said under the picker it is about.
+describe('AssetListPage: assigning an asset', () => {
+  const asset = {
+    id: 11, asset_no: 'AST-001', name: 'MacBook Pro', asset_type: 'laptop', status: 'in_stock',
+    serial_number: 'SN1', brand: 'Apple', model: 'M3', unit: '台', notes: null,
+    category_id: null, category_name: null, assignee_id: null, assignee_name: null,
+    department_id: null, department_name: null, workplace_id: null, workplace_name: null,
+    purchase_date: null, purchase_price: null, warranty_expiry: null, purchase_channel: null,
+  }
+
+  it('asks for the employee under the picker and sends nothing without one', async () => {
+    vi.mocked(assetApi.list).mockResolvedValue({
+      success: true, data: { items: [asset], total: 1, page: 1, page_size: 20 },
+    } as never)
+    const assign = vi.spyOn(assetApi, 'assign').mockResolvedValue({ success: true, data: asset } as never)
+
+    renderWithProviders(<AssetListPage />)
+    await userEvent.click(await screen.findByRole('button', { name: '操作 MacBook Pro' }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: '分配设备' }))
+    const dialog = await screen.findByRole('dialog', { name: '分配设备' })
+    await userEvent.click(within(dialog).getByRole('button', { name: '确认' }))
+
+    expect(await screen.findByText('请选择员工')).toBeInTheDocument()
+    expect(assign).not.toHaveBeenCalled()
+  })
+
+  it('sends the person the picker was pointed at', async () => {
+    vi.mocked(assetApi.list).mockResolvedValue({
+      success: true, data: { items: [asset], total: 1, page: 1, page_size: 20 },
+    } as never)
+    vi.spyOn(employeeApi, 'options').mockResolvedValue({
+      success: true, data: [{ id: 7, name: '张三', position: '工程师', department_name: '技术部' }],
+    } as never)
+    const assign = vi.spyOn(assetApi, 'assign').mockResolvedValue({ success: true, data: asset } as never)
+
+    renderWithProviders(<AssetListPage />)
+    await userEvent.click(await screen.findByRole('button', { name: '操作 MacBook Pro' }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: '分配设备' }))
+    const dialog = await screen.findByRole('dialog', { name: '分配设备' })
+    // the list is the server's answer to what was typed, so the option arrives a moment after the typing
+    await userEvent.type(within(dialog).getByLabelText('搜索员工'), '张')
+    await userEvent.click(await screen.findByText('张三 - 工程师 - 技术部', { selector: '.ant-select-item-option-content' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: '确认' }))
+
+    await waitFor(() => expect(assign).toHaveBeenCalledWith(11, 7, '', 'assign', undefined))
   })
 })

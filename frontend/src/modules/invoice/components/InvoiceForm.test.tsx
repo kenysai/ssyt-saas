@@ -114,3 +114,38 @@ it('preserves the project when copying an invoice that was issued for one', asyn
   await userEvent.click(screen.getByRole('button', { name: '生成发票' }))
   await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ project_id: 5 })))
 })
+
+// The seller fills itself in from the list, so what is left to ask for is the Bill To: the form says so under the box
+// and nothing is sent while it is empty.
+it('asks for the Bill To under the field and sends nothing without it', async () => {
+  useAuthStore.setState({ permissions: ['invoice:create'], user: null })
+  vi.spyOn(invoiceApi, 'listSellers').mockResolvedValue({ success: true, data: [seller] })
+  vi.spyOn(invoiceApi, 'listParties').mockResolvedValue({ success: true, data: [] })
+  const create = vi.spyOn(invoiceApi, 'create').mockResolvedValue({ success: true, data: {} } as never)
+
+  renderWithProviders(<InvoiceForm />)
+  const billTo = await screen.findByRole('combobox', { name: '开票对象 Bill To - 名称' })
+  await userEvent.click(screen.getByRole('button', { name: '生成发票' }))
+
+  expect(await screen.findByText('请填写必填字段')).toBeInTheDocument()
+  expect(billTo).toHaveValue('')
+  expect(create).not.toHaveBeenCalled()
+})
+
+// A money box the server would refuse is refused here, in the same words the toast used.
+it('says a tax rate is not a number under the box, and sends nothing', async () => {
+  useAuthStore.setState({ permissions: ['invoice:create'], user: null })
+  vi.spyOn(invoiceApi, 'listSellers').mockResolvedValue({ success: true, data: [seller] })
+  vi.spyOn(invoiceApi, 'listParties').mockResolvedValue({ success: true, data: [] })
+  const create = vi.spyOn(invoiceApi, 'create').mockResolvedValue({ success: true, data: {} } as never)
+
+  renderWithProviders(<InvoiceForm />)
+  await userEvent.type(await screen.findByRole('combobox', { name: '开票对象 Bill To - 名称' }), 'Acme')
+  const taxRate = screen.getByLabelText('税率 (%)')
+  await userEvent.clear(taxRate)
+  await userEvent.type(taxRate, '1.234')
+  await userEvent.click(screen.getByRole('button', { name: '生成发票' }))
+
+  expect(await screen.findByText('税率 (%)格式不正确（最多两位小数）')).toBeInTheDocument()
+  expect(create).not.toHaveBeenCalled()
+})

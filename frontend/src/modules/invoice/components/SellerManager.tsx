@@ -1,11 +1,11 @@
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Button, Checkbox, Input, Modal, Tag, Tooltip } from 'antd'
+import { Button, Checkbox, Form, Input, Modal, Tag, Tooltip } from 'antd'
 import { DeleteOutlined, EditOutlined, PlusOutlined } from '@ant-design/icons'
 import type { ColumnDef } from '@/components/table/types'
 import { ConfirmDialog, DataTable, useToast } from '@/components'
-import { Box, Field, Text, type Sx } from '@/ui'
+import { Box, Text, type Sx } from '@/ui'
 import { apiErrorMessage } from '@/utils/apiError'
 import { invoiceApi, type InvoiceSeller, type InvoiceSellerInput } from '../api'
 
@@ -17,6 +17,8 @@ const emptySeller: InvoiceSellerInput = {
 // The form's two columns: one field on a narrow screen, two from `sm` up, and a `wide` field across both.
 const FORM: Sx = { display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))' }, gap: 2, pt: 1 }
 const WIDE: Sx = { gridColumn: { sm: '1 / -1' } }
+// The rows are spaced by the grid itself, so an item brings no margin of its own.
+const NO_ITEM_MARGIN = { marginBottom: 0 }
 
 export function SellerManager() {
   const { t } = useTranslation()
@@ -24,7 +26,10 @@ export function SellerManager() {
   const queryClient = useQueryClient()
   const [editing, setEditing] = useState<InvoiceSeller | null>(null)
   const [dialogOpen, setDialogOpen] = useState(false)
-  const [form, setForm] = useState<InvoiceSellerInput>(emptySeller)
+  // The dialog's fields live in the form: it holds the values and hands over only a filled one.
+  const [form] = Form.useForm<InvoiceSellerInput>()
+  // The name the save button waits for: the form's own value, told one task late, so the empty start answers first.
+  const nameValue = Form.useWatch('name', form) ?? ''
   const [deleting, setDeleting] = useState<InvoiceSeller | null>(null)
 
   const { data, isFetching } = useQuery({ queryKey: ['invoices', 'sellers'], queryFn: invoiceApi.listSellers })
@@ -57,31 +62,24 @@ export function SellerManager() {
 
   const openCreate = () => {
     setEditing(null)
-    setForm(emptySeller)
+    form.setFieldsValue(emptySeller)
     setDialogOpen(true)
   }
-  const openEdit = (s: InvoiceSeller) => {
+  const openEdit = useCallback((s: InvoiceSeller) => {
     setEditing(s)
-    setForm({ ...s })
+    form.setFieldsValue({ ...s })
     setDialogOpen(true)
-  }
+  }, [form])
   const field = (key: keyof InvoiceSellerInput, label: string, extra: { multiline?: boolean; required?: boolean; max?: number; sm?: number } = {}) => (
-    <Field label={label} required={extra.required} sx={extra.sm === 12 ? WIDE : undefined}>
-      {extra.multiline ? (
-        <Input.TextArea
-          autoSize={{ minRows: 2 }}
-          maxLength={extra.max}
-          value={form[key] as string}
-          onChange={(e) => setForm({ ...form, [key]: e.target.value })}
-        />
-      ) : (
-        <Input
-          maxLength={extra.max}
-          value={form[key] as string}
-          onChange={(e) => setForm({ ...form, [key]: e.target.value })}
-        />
-      )}
-    </Field>
+    <Box sx={extra.sm === 12 ? WIDE : undefined}>
+      <Form.Item name={key} label={label} required={extra.required} style={NO_ITEM_MARGIN}>
+        {extra.multiline ? (
+          <Input.TextArea autoSize={{ minRows: 2 }} maxLength={extra.max} />
+        ) : (
+          <Input maxLength={extra.max} />
+        )}
+      </Form.Item>
+    </Box>
   )
 
   const columns: ColumnDef<InvoiceSeller>[] = useMemo(() => [
@@ -107,7 +105,7 @@ export function SellerManager() {
         </Box>
       ),
     },
-  ], [t])
+  ], [t, openEdit])
 
   return (
     <Box>
@@ -125,33 +123,33 @@ export function SellerManager() {
         onCancel={() => setDialogOpen(false)}
         footer={[
           <Button key="cancel" onClick={() => setDialogOpen(false)}>{t('common.action.cancel')}</Button>,
-          <Button key="ok" type="primary" disabled={!form.name.trim() || saveMutation.isPending} onClick={() => saveMutation.mutate(form)}>
+          <Button key="ok" type="primary" disabled={!nameValue.trim() || saveMutation.isPending} onClick={() => form.submit()}>
             {t('common.action.save')}
           </Button>,
         ]}
       >
-        <Box sx={FORM}>
-          {field('name', t('invoice.field.sellerName'), { required: true, max: 255, sm: 12 })}
-          {field('address', t('invoice.field.sellerAddress'), { multiline: true, max: 1000, sm: 12 })}
-          {field('phone', t('invoice.field.phone'), { max: 100 })}
-          {field('fax', t('invoice.field.fax'), { max: 100 })}
-          {field('vat_number', t('invoice.field.vatNumber'), { max: 100 })}
-          {field('invoice_suffix', t('invoice.field.suffix'), { max: 10 })}
-          {field('bank_name', t('invoice.field.bankName'), { max: 255 })}
-          {field('swift_code', t('invoice.field.swiftCode'), { max: 50 })}
-          {field('bank_address', t('invoice.field.bankAddress'), { multiline: true, max: 1000, sm: 12 })}
-          {field('bank_account', t('invoice.field.bankAccount'), { max: 100 })}
-          {field('account_name', t('invoice.field.accountName'), { max: 255 })}
-          <Box sx={WIDE}>
-            <Checkbox
-              checked={form.is_default}
-              disabled={!!editing?.is_default}
-              onChange={(e) => setForm({ ...form, is_default: e.target.checked })}
-            >
-              <Text variant="body2">{t('invoice.field.isDefault')}</Text>
-            </Checkbox>
+        <Form form={form} layout="vertical" onFinish={(values) => saveMutation.mutate(values)} initialValues={emptySeller}>
+          <Box sx={FORM}>
+            {field('name', t('invoice.field.sellerName'), { required: true, max: 255, sm: 12 })}
+            {field('address', t('invoice.field.sellerAddress'), { multiline: true, max: 1000, sm: 12 })}
+            {field('phone', t('invoice.field.phone'), { max: 100 })}
+            {field('fax', t('invoice.field.fax'), { max: 100 })}
+            {field('vat_number', t('invoice.field.vatNumber'), { max: 100 })}
+            {field('invoice_suffix', t('invoice.field.suffix'), { max: 10 })}
+            {field('bank_name', t('invoice.field.bankName'), { max: 255 })}
+            {field('swift_code', t('invoice.field.swiftCode'), { max: 50 })}
+            {field('bank_address', t('invoice.field.bankAddress'), { multiline: true, max: 1000, sm: 12 })}
+            {field('bank_account', t('invoice.field.bankAccount'), { max: 100 })}
+            {field('account_name', t('invoice.field.accountName'), { max: 255 })}
+            <Box sx={WIDE}>
+              <Form.Item name="is_default" valuePropName="checked" style={NO_ITEM_MARGIN}>
+                <Checkbox disabled={!!editing?.is_default}>
+                  <Text variant="body2">{t('invoice.field.isDefault')}</Text>
+                </Checkbox>
+              </Form.Item>
+            </Box>
           </Box>
-        </Box>
+        </Form>
       </Modal>
 
       <ConfirmDialog

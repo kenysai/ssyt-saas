@@ -1,5 +1,5 @@
 import { useState, useCallback, useMemo } from 'react'
-import { AutoComplete, Button, Dropdown, Input, Modal, Radio, Select, Tag, Tooltip, type MenuProps } from 'antd'
+import { AutoComplete, Button, Dropdown, Form, Input, Modal, Radio, Select, Tag, Tooltip, type FormInstance, type MenuProps } from 'antd'
 import {
   PlusOutlined as AddIcon,
   EditOutlined as EditIcon,
@@ -19,7 +19,7 @@ import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tansta
 import { useTranslation } from 'react-i18next'
 import { useToast, ConfirmDialog, DataTable, ListPageShell, DetailDrawer, DetailSection, SelectionBar, ImportDialog, DEFAULT_PAGE_SIZE } from '@/components'
 import { FilterInput, FilterSelect } from '@/components/antd/FilterControls'
-import { Box, Field, Text, type Sx } from '@/ui'
+import { Box, Text, type Sx } from '@/ui'
 import {
   assetApi, Asset, AssetType, AssetStatus, LifecycleEvent,
   EVENT_TYPE_LABELS,
@@ -75,36 +75,70 @@ const FORM_GRID: Sx = {
 }
 const WIDE: Sx = { gridColumn: '1 / -1' }
 const WIDE_MD: Sx = { gridColumn: { xs: '1 / -1', md: 'span 3' } }
+// The rows are spaced by the grid itself, so an item brings no margin of its own.
+const NO_ITEM_MARGIN = { marginBottom: 0 }
+
+// The asset of the add/edit dialog: everything the server takes, as the form holds it.
+interface AssetFormValues {
+  asset_no: string
+  name: string
+  serial_number: string
+  asset_type: AssetType
+  category_id: string | number
+  brand: string
+  model: string
+  purchase_date: string
+  purchase_price: string
+  warranty_expiry: string
+  unit: string
+  purchase_channel: string
+  workplace_id: string | number
+  notes: string
+}
+
+// What one action taken on an asset carries: the note, and the answers the action asks for.
+interface ActionValues {
+  note: string
+  employee: string
+  assign_type: AssignType
+  due_date: string
+  outbound_reason?: OutboundReason
+}
+
+// What every action dialog starts at: nothing said, an assignment, and no reason to send the asset out.
+const EMPTY_ACTION: ActionValues = { note: '', employee: '', assign_type: 'assign', due_date: '', outbound_reason: undefined }
 
 // What the employee picker calls an employee: name, position and department.
 function employeeLabel(opt: EmployeeOption): string {
   return `${opt.name}${opt.position ? ` - ${opt.position}` : ''}${opt.department_name ? ` - ${opt.department_name}` : ''}`
 }
 
+// One dialog for every action taken on an asset: the note that goes with it is the form's own value, and the boxes an
+// action asks for (who to assign to, why it goes out) are handed to it as children.
 function ActionDialog({
-  open, title, onClose, onConfirm, loading, children,
+  form, open, title, onClose, onConfirm, loading, children,
 }: {
-  open: boolean; title: string; onClose: () => void; onConfirm: (note: string) => void; loading: boolean; children?: React.ReactNode
+  form: FormInstance<ActionValues>
+  open: boolean; title: string; onClose: () => void; onConfirm: (values: ActionValues) => void; loading: boolean; children?: React.ReactNode
 }) {
-  const [note, setNote] = useState('')
   const { t } = useTranslation()
-  const handleConfirm = () => { onConfirm(note); setNote('') }
-  const handleClose = () => { setNote(''); onClose() }
   return (
     <Modal
       open={open}
       title={title}
       width={480}
-      onCancel={handleClose}
+      onCancel={onClose}
       footer={[
-        <Button key="cancel" onClick={handleClose}>{t('common.action.cancel')}</Button>,
-        <Button key="ok" type="primary" onClick={handleConfirm} disabled={loading}>{t('common.action.confirm')}</Button>,
+        <Button key="cancel" onClick={onClose}>{t('common.action.cancel')}</Button>,
+        <Button key="ok" type="primary" onClick={() => form.submit()} disabled={loading}>{t('common.action.confirm')}</Button>,
       ]}
     >
-      {children}
-      <Field label={t('common.placeholder.fill')} sx={{ mt: 2 }}>
-        <Input.TextArea autoSize={{ minRows: 2, maxRows: 2 }} value={note} onChange={e => setNote(e.target.value)} />
-      </Field>
+      <Form form={form} layout="vertical" onFinish={onConfirm} initialValues={EMPTY_ACTION}>
+        {children}
+        <Form.Item name="note" label={t('common.placeholder.fill')} style={{ marginTop: 16 }}>
+          <Input.TextArea autoSize={{ minRows: 2, maxRows: 2 }} />
+        </Form.Item>
+      </Form>
     </Modal>
   )
 }
@@ -253,25 +287,26 @@ export function AssetListPage() {
   }
 
   // Assign dialog state
-  const [assignEmployee, setAssignEmployee] = useState<EmployeeOption | null>(null)
-  const [empSearchInput, setEmpSearchInput] = useState('')
   const [empSearchKeyword, setEmpSearchKeyword] = useState('')
-  const [assignType, setAssignType] = useState<AssignType>('assign')
-  const [borrowDueDate, setBorrowDueDate] = useState('')
-
-  // Outbound dialog state
-  const [outboundReason, setOutboundReason] = useState<OutboundReason | ''>('')
+  // The add/edit dialog holds its own values: the form marks the name when it is empty and hands over only a filled
+  // asset. The two action dialogs hold theirs separately, so an assignment can be prepared without losing the other's.
+  const [assetForm] = Form.useForm<AssetFormValues>()
+  const [actionForm] = Form.useForm<ActionValues>()
+  const [batchForm] = Form.useForm<ActionValues>()
+  // Whether the boxes of a borrowed asset are drawn: the form's own answer, told one task late, so `assign` answers first.
+  const actionAssignType = Form.useWatch('assign_type', actionForm) ?? 'assign'
+  const batchAssignType = Form.useWatch('assign_type', batchForm) ?? 'assign'
 
   const debouncedSetKeyword = useMemo(() => {
     let t: ReturnType<typeof setTimeout>
     return (v: string) => { clearTimeout(t); t = setTimeout(() => setEmpSearchKeyword(v), 300) }
   }, [])
 
-  const [form, setForm] = useState({
-    asset_no: '', name: '', serial_number: '', asset_type: 'laptop' as AssetType,
-    category_id: '' as string | number, brand: '', model: '',
-    purchase_date: '', purchase_price: '', warranty_expiry: '',
-    notes: '', unit: '', purchase_channel: '', workplace_id: '' as string | number,
+  // A new asset starts as a laptop, counted in the unit the list reads them in by default.
+  const emptyAssetForm = (): AssetFormValues => ({
+    asset_no: '', name: '', serial_number: '', asset_type: 'laptop', category_id: '',
+    brand: '', model: '', purchase_date: '', purchase_price: '', warranty_expiry: '',
+    notes: '', unit: t('asset.field.unitDefault'), purchase_channel: '', workplace_id: '',
   })
 
   const { data, isLoading } = useQuery({
@@ -312,7 +347,7 @@ export function AssetListPage() {
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ['assets'] })
 
   const createMutation = useMutation({
-    mutationFn: (d: typeof form) => assetApi.create({
+    mutationFn: (d: AssetFormValues) => assetApi.create({
       ...d,
       asset_no: d.asset_no || undefined,
       asset_type: d.asset_type,
@@ -325,7 +360,7 @@ export function AssetListPage() {
   })
 
   const updateMutation = useMutation({
-    mutationFn: (d: typeof form) => assetApi.update(editingAsset!.id, {
+    mutationFn: (d: AssetFormValues) => assetApi.update(editingAsset!.id, {
       ...d,
       asset_no: d.asset_no || undefined,
       asset_type: d.asset_type,
@@ -343,19 +378,26 @@ export function AssetListPage() {
     onError: (e: unknown) => toast.error(apiErrorMessage(e, t('asset.toast.deleteFailed'))),
   })
 
+  // Every dialog goes back to what it started at: nothing said, and an assignment to nobody.
   const resetActionState = () => {
-    setAssignEmployee(null); setEmpSearchInput(''); setEmpSearchKeyword('')
-    setAssignType('assign'); setBorrowDueDate(''); setOutboundReason('')
+    setEmpSearchKeyword('')
+    actionForm.resetFields()
+    batchForm.resetFields()
   }
 
+  // The employee the picker's text names: what is typed narrows the list the server answers with, and what is picked
+  // is that person, found again by the label the box shows.
+  const employeeOf = (label: string) => employees.find((o) => employeeLabel(o) === label)
+
   const actionMutation = useMutation({
-    mutationFn: ({ type, asset, note }: { type: string; asset: Asset; note: string }) => {
+    mutationFn: ({ type, asset, values }: { type: string; asset: Asset; values: ActionValues }) => {
       switch (type) {
-        case 'assign': return assetApi.assign(asset.id, assignEmployee!.id, note, assignType, borrowDueDate || undefined)
-        case 'unassign': return assetApi.unassign(asset.id, note)
-        case 'repair_start': return assetApi.repairStart(asset.id, note)
-        case 'repair_end': return assetApi.repairEnd(asset.id, note)
-        case 'outbound': return assetApi.outbound(asset.id, note, outboundReason || undefined)
+        case 'assign':
+          return assetApi.assign(asset.id, employeeOf(values.employee)!.id, values.note, values.assign_type, values.due_date || undefined)
+        case 'unassign': return assetApi.unassign(asset.id, values.note)
+        case 'repair_start': return assetApi.repairStart(asset.id, values.note)
+        case 'repair_end': return assetApi.repairEnd(asset.id, values.note)
+        case 'outbound': return assetApi.outbound(asset.id, values.note, values.outbound_reason || undefined)
         default: throw new Error('unknown action')
       }
     },
@@ -371,15 +413,13 @@ export function AssetListPage() {
 
   const openCreate = () => {
     setEditingAsset(null)
-    setForm({ asset_no: '', name: '', serial_number: '', asset_type: 'laptop', category_id: '',
-      brand: '', model: '', purchase_date: '', purchase_price: '', warranty_expiry: '',
-      notes: '', unit: t('asset.field.unitDefault'), purchase_channel: '', workplace_id: '' })
+    assetForm.setFieldsValue(emptyAssetForm())
     setEditOpen(true)
   }
 
   const openEdit = useCallback((a: Asset) => {
     setEditingAsset(a)
-    setForm({
+    assetForm.setFieldsValue({
       asset_no: a.asset_no ?? '', name: a.name, serial_number: a.serial_number ?? '',
       asset_type: a.asset_type, category_id: a.category_id ?? '',
       brand: a.brand ?? '', model: a.model ?? '',
@@ -389,17 +429,16 @@ export function AssetListPage() {
       workplace_id: a.workplace_id ?? '',
     })
     setEditOpen(true)
-  }, [t])
+  }, [t, assetForm])
 
-  const handleSubmit = () => {
-    if (!form.name) { toast.error(t('asset.toast.nameRequired')); return }
-    if (editingAsset) { updateMutation.mutate(form) } else { createMutation.mutate(form) }
+  // The form has already refused an asset without a name, so this only sends it.
+  const handleSubmit = (values: AssetFormValues) => {
+    if (editingAsset) { updateMutation.mutate(values) } else { createMutation.mutate(values) }
   }
 
-  const handleAction = (note: string) => {
+  const handleAction = (values: ActionValues) => {
     if (!actionDialog) return
-    if (actionDialog.type === 'assign' && !assignEmployee?.id) { toast.error(t('asset.toast.selectEmployee')); return }
-    actionMutation.mutate({ type: actionDialog.type, asset: actionDialog.asset, note })
+    actionMutation.mutate({ type: actionDialog.type, asset: actionDialog.asset, values })
   }
 
   const updateSearch = (fn: () => void) => {
@@ -416,19 +455,16 @@ export function AssetListPage() {
   const canBatchAssign = selectedAssets.length > 0 && selectedAssets.every((a) => a.status === 'in_stock')
   const canBatchUnassign = selectedAssets.length > 0 && selectedAssets.every((a) => a.status === 'assigned')
 
-  const handleBatchAction = async (note: string) => {
+  // An assignment nobody was picked for is refused by the form itself, under the picker.
+  const handleBatchAction = async (values: ActionValues) => {
     if (!batchAction) return
-    if (batchAction === 'assign' && !assignEmployee?.id) {
-      toast.error(t('asset.toast.selectEmployee'))
-      return
-    }
     setBatchLoading(true)
     try {
       const results = await Promise.allSettled(
         selectedIds.map((id) =>
           batchAction === 'assign'
-            ? assetApi.assign(id, assignEmployee!.id, note, assignType, borrowDueDate || undefined)
-            : assetApi.unassign(id, note),
+            ? assetApi.assign(id, employeeOf(values.employee)!.id, values.note, values.assign_type, values.due_date || undefined)
+            : assetApi.unassign(id, values.note),
         ),
       )
       const done = results.filter((r) => r.status === 'fulfilled' && r.value.success).length
@@ -449,16 +485,11 @@ export function AssetListPage() {
     }
   }
 
-  // The employees the picker offers: the server's answer to what is typed, labelled the one way.
+  // The employees the picker offers: the server's answer to what is typed, labelled the one way. What is typed is
+  // the search; the form holds it, so the box keeps showing what was typed while the list follows behind.
   const employees: EmployeeOption[] = empSearchData?.success ? empSearchData.data : []
   const employeeChoices = employees.map((o) => ({ value: employeeLabel(o), label: employeeLabel(o) }))
-  const changeEmployeeText = (text: string | undefined) => {
-    const next = text ?? ''
-    setEmpSearchInput(next)
-    debouncedSetKeyword(next)
-    // a text that is no longer an employee's label drops the choice, as the picker of the MUI days did
-    setAssignEmployee(employees.find((o) => employeeLabel(o) === next) ?? null)
-  }
+  const changeEmployeeText = (text: string) => debouncedSetKeyword(text)
 
   // The ⋮ menu of a row: what can be done to that asset.
   const rowMenuItems: NonNullable<MenuProps['items']> = [
@@ -558,28 +589,34 @@ export function AssetListPage() {
     outbound: t('asset.action.outbound'),
   }
 
-  // The employee picker of both assign dialogs: one person, searched on the server.
-  const employeePicker = (
+  // The employee picker of both assign dialogs: one person, searched on the server. Its fields take their form from
+  // the dialog they are drawn in, so the same picker serves the single action and the one taken over a selection.
+  const employeePicker = (assignType: AssignType) => (
     <>
-      <Field label={t('asset.assign.searchEmployee')} required>
+      <Form.Item
+        name="employee"
+        label={t('asset.assign.searchEmployee')}
+        rules={[{ required: true, message: t('asset.toast.selectEmployee') }]}
+      >
         <AutoComplete
-          value={empSearchInput}
           options={employeeChoices}
           // the list is already the server's answer to what was typed; filtering it again would hide it
           filterOption={false}
           placeholder={t('asset.assign.searchPlaceholder')}
           allowClear
-          onChange={changeEmployeeText}
+          onChange={(text: string | undefined) => changeEmployeeText(text ?? '')}
         />
-      </Field>
-      <Radio.Group value={assignType} onChange={(e) => setAssignType(e.target.value as AssignType)} style={{ marginTop: 12 }}>
-        <Radio value="assign">{t('asset.assignType.assign')}</Radio>
-        <Radio value="borrow">{t('asset.assignType.borrow')}</Radio>
-      </Radio.Group>
+      </Form.Item>
+      <Form.Item name="assign_type">
+        <Radio.Group>
+          <Radio value="assign">{t('asset.assignType.assign')}</Radio>
+          <Radio value="borrow">{t('asset.assignType.borrow')}</Radio>
+        </Radio.Group>
+      </Form.Item>
       {assignType === 'borrow' && (
-        <Field label={t('asset.assign.dueDate')} sx={{ mt: 1 }}>
-          <Input type="date" value={borrowDueDate} onChange={e => setBorrowDueDate(e.target.value)} />
-        </Field>
+        <Form.Item name="due_date" label={t('asset.assign.dueDate')}>
+          <Input type="date" />
+        </Form.Item>
       )}
     </>
   )
@@ -678,86 +715,90 @@ export function AssetListPage() {
           <Button
             key="ok"
             type="primary"
-            onClick={handleSubmit}
+            onClick={() => assetForm.submit()}
             disabled={createMutation.isPending || updateMutation.isPending}
           >
             {editingAsset ? t('common.action.update') : t('common.action.create')}
           </Button>,
         ]}
       >
-        <Box sx={FORM_GRID}>
-          <FormSection title={t('asset.form.basic')} />
-          <Field label={t('asset.field.name')} required>
-            <Input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} />
-          </Field>
-          <Field label={t('asset.field.assetNo')}>
-            <Input value={form.asset_no} onChange={e => setForm({ ...form, asset_no: e.target.value })} />
-          </Field>
-          <Field label={t('asset.field.type')} required>
-            <Select
-              value={form.asset_type}
-              onChange={(next: AssetType) => setForm({ ...form, asset_type: next })}
-              options={ASSET_TYPES.map(type => ({ value: type, label: t(`asset.type.${type}`, { defaultValue: type }) }))}
-            />
-          </Field>
-          <Field label={t('asset.field.category')}>
-            <Select
-              value={form.category_id}
-              onChange={(next: string | number) => setForm({ ...form, category_id: next })}
-              options={[
-                { value: '', label: t('common.option.none') },
-                ...categories.map(c => ({ value: c.id, label: c.name })),
-              ]}
-            />
-          </Field>
+        <Form form={assetForm} layout="vertical" onFinish={handleSubmit} initialValues={emptyAssetForm()}>
+          <Box sx={FORM_GRID}>
+            <FormSection title={t('asset.form.basic')} />
+            <Form.Item
+              name="name"
+              label={t('asset.field.name')}
+              rules={[{ required: true, message: t('asset.toast.nameRequired') }]}
+              style={NO_ITEM_MARGIN}
+            >
+              <Input />
+            </Form.Item>
+            <Form.Item name="asset_no" label={t('asset.field.assetNo')} style={NO_ITEM_MARGIN}>
+              <Input />
+            </Form.Item>
+            <Form.Item name="asset_type" label={t('asset.field.type')} required style={NO_ITEM_MARGIN}>
+              <Select
+                options={ASSET_TYPES.map(type => ({ value: type, label: t(`asset.type.${type}`, { defaultValue: type }) }))}
+              />
+            </Form.Item>
+            <Form.Item name="category_id" label={t('asset.field.category')} style={NO_ITEM_MARGIN}>
+              <Select
+                options={[
+                  { value: '', label: t('common.option.none') },
+                  ...categories.map(c => ({ value: c.id, label: c.name })),
+                ]}
+              />
+            </Form.Item>
 
-          <FormSection title={t('asset.form.hardware')} />
-          <Field label={t('asset.field.serialNumber')}>
-            <Input value={form.serial_number} onChange={e => setForm({ ...form, serial_number: e.target.value })} />
-          </Field>
-          <Field label={t('asset.field.brand')}>
-            <Input value={form.brand} onChange={e => setForm({ ...form, brand: e.target.value })} />
-          </Field>
-          <Field label={t('asset.field.model')}>
-            <Input value={form.model} onChange={e => setForm({ ...form, model: e.target.value })} />
-          </Field>
-          <Field label={t('asset.field.unit')}>
-            <Input value={form.unit} onChange={e => setForm({ ...form, unit: e.target.value })} />
-          </Field>
+            <FormSection title={t('asset.form.hardware')} />
+            <Form.Item name="serial_number" label={t('asset.field.serialNumber')} style={NO_ITEM_MARGIN}>
+              <Input />
+            </Form.Item>
+            <Form.Item name="brand" label={t('asset.field.brand')} style={NO_ITEM_MARGIN}>
+              <Input />
+            </Form.Item>
+            <Form.Item name="model" label={t('asset.field.model')} style={NO_ITEM_MARGIN}>
+              <Input />
+            </Form.Item>
+            <Form.Item name="unit" label={t('asset.field.unit')} style={NO_ITEM_MARGIN}>
+              <Input />
+            </Form.Item>
 
-          <FormSection title={t('asset.form.purchase')} />
-          <Field label={t('asset.field.purchaseChannel')}>
-            <Input value={form.purchase_channel} onChange={e => setForm({ ...form, purchase_channel: e.target.value })} />
-          </Field>
-          <Field label={t('asset.field.purchasePrice')}>
-            <Input type="number" value={form.purchase_price} onChange={e => setForm({ ...form, purchase_price: e.target.value })} />
-          </Field>
-          <Field label={t('asset.field.purchaseDate')}>
-            <Input type="date" value={form.purchase_date} onChange={e => setForm({ ...form, purchase_date: e.target.value })} />
-          </Field>
-          <Field label={t('asset.field.warrantyExpiryFull')}>
-            <Input type="date" value={form.warranty_expiry} onChange={e => setForm({ ...form, warranty_expiry: e.target.value })} />
-          </Field>
+            <FormSection title={t('asset.form.purchase')} />
+            <Form.Item name="purchase_channel" label={t('asset.field.purchaseChannel')} style={NO_ITEM_MARGIN}>
+              <Input />
+            </Form.Item>
+            <Form.Item name="purchase_price" label={t('asset.field.purchasePrice')} style={NO_ITEM_MARGIN}>
+              <Input type="number" />
+            </Form.Item>
+            <Form.Item name="purchase_date" label={t('asset.field.purchaseDate')} style={NO_ITEM_MARGIN}>
+              <Input type="date" />
+            </Form.Item>
+            <Form.Item name="warranty_expiry" label={t('asset.field.warrantyExpiryFull')} style={NO_ITEM_MARGIN}>
+              <Input type="date" />
+            </Form.Item>
 
-          <FormSection title={t('asset.form.other')} />
-          <Field label={t('asset.field.workplace')}>
-            <Select
-              value={form.workplace_id}
-              onChange={(next: string | number) => setForm({ ...form, workplace_id: next })}
-              options={[
-                { value: '', label: t('common.option.none') },
-                ...workplaces.map(w => ({ value: w.id, label: w.name })),
-              ]}
-            />
-          </Field>
-          <Field label={t('asset.field.notes')} sx={WIDE_MD}>
-            <Input.TextArea autoSize={{ minRows: 2, maxRows: 2 }} value={form.notes} onChange={e => setForm({ ...form, notes: e.target.value })} />
-          </Field>
-        </Box>
+            <FormSection title={t('asset.form.other')} />
+            <Form.Item name="workplace_id" label={t('asset.field.workplace')} style={NO_ITEM_MARGIN}>
+              <Select
+                options={[
+                  { value: '', label: t('common.option.none') },
+                  ...workplaces.map(w => ({ value: w.id, label: w.name })),
+                ]}
+              />
+            </Form.Item>
+            <Box sx={WIDE_MD}>
+              <Form.Item name="notes" label={t('asset.field.notes')} style={NO_ITEM_MARGIN}>
+                <Input.TextArea autoSize={{ minRows: 2, maxRows: 2 }} />
+              </Form.Item>
+            </Box>
+          </Box>
+        </Form>
       </Modal>
 
       {/* Action Dialog */}
       <ActionDialog
+        form={actionForm}
         open={!!actionDialog}
         title={actionDialog ? actionTitles[actionDialog.type] : ''}
         onClose={() => { setActionDialog(null); resetActionState() }}
@@ -766,22 +807,21 @@ export function AssetListPage() {
       >
         {actionDialog?.type === 'assign' && (
           <Box sx={{ mt: 1 }}>
-            {employeePicker}
+            {employeePicker(actionAssignType)}
           </Box>
         )}
         {actionDialog?.type === 'outbound' && (
-          <Field label={t('asset.outbound.reason')} required sx={{ mt: 1 }}>
+          <Form.Item name="outbound_reason" label={t('asset.outbound.reason')} required style={{ marginTop: 8 }}>
             <Select
-              value={outboundReason || undefined}
-              onChange={(next: OutboundReason) => setOutboundReason(next)}
               options={OUTBOUND_REASONS.map(r => ({ value: r, label: t(`asset.outboundReason.${r}`, { defaultValue: r }) }))}
             />
-          </Field>
+          </Form.Item>
         )}
       </ActionDialog>
 
       {/* Batch Action Dialog */}
       <ActionDialog
+        form={batchForm}
         open={!!batchAction}
         title={
           batchAction === 'assign'
@@ -796,7 +836,7 @@ export function AssetListPage() {
       >
         {batchAction === 'assign' && (
           <Box sx={{ mt: 1 }}>
-            {employeePicker}
+            {employeePicker(batchAssignType)}
           </Box>
         )}
       </ActionDialog>
