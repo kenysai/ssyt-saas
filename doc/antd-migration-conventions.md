@@ -117,14 +117,35 @@ import { Field } from '@/ui'
 
 ### 不许做的事（阶段 4 增补）
 
-- **不引入 `Form` / `Form.Item` 校验**：现有校验是页面自己算的（`error`、`helperText`、
-  提交时 toast），换成 antd 的校验规则等于重写业务逻辑。`Field` 只负责标签与错误样式。
-- **不改必填标记的文案**：星号原来在文案里（`姓名 *` 的 `span`），现在由 `Field` 画；不要为了
-  好看把星号从文案里删了又手写一个进可及名。
+- ~~**不引入 `Form` / `Form.Item` 校验**~~ —— **这条已作废（表单迁移开始时推翻）**：当时的理由是「现有校验是页面自己算的，换掉等于重写业务逻辑」，但代价是校验信息只能弹一次就消失的 toast，字段本身不报错。现在弹窗和页面的可编辑值用 antd `Form`（值 + `rules` + 字段下的错误信息），做法见 [`.claude/rules/frontend.md`](../.claude/rules/frontend.md) 的「表单」一节。`Field` 只留给没有 Form 的地方（筛选行等）。
+- **不改必填标记的文案**：星号原来在文案里（`姓名 *` 的 `span`），现在由 `Field` / `formConfig.tsx` 画；不要为了好看把星号从文案里删了又手写一个进可及名。
 - **不改按钮文案与 `data-testid`**；弹窗标题仍是可及名，`getByRole('dialog', { name })` 照旧。
+
+### 表单迁移（进行中）
+
+弹窗和页面里带值的表单逐个从「组件 `useState` + 提交时手写 `if` 校验 + toast」改成 antd `Form`，一个弹窗一个提交。已迁：`DepartmentFormDialog`、`JobFormDialog`、`TeamFormDialog`。每条 `Form.Item` 的写法：
+
+```tsx
+<Form form={form} layout="vertical" onFinish={save} initialValues={{ ...表单初值 }}>
+  <Form.Item name="name" label={t('x.field.name')} rules={[{ required: true, message: t('x.message.nameRequired') }]}>
+    <Input />
+  </Form.Item>
+</Form>
+```
+
+提示文案沿用原来的 key（`x.message.*Required`），只是从 toast 搬到了字段下面；提交按钮由 `onClick={submit}` 改成 `onClick={() => form.submit()}`，弹窗的 `Modal` 外壳、标题、按钮文案一律不动。跨字段规则（如「下限不能大于上限」）挂在被比较的那个字段上，用 `dependencies` + `validator`。
 
 ### antd 6 的坑（踩过的）
 
+- **`Form` 的必填星号会把字段的可及名弄脏**：antd 用 `::before` 的生成内容画星号，Chromium
+  把它算进 label 文本——字段在真浏览器里叫 `* 名称`（jsdom 不算伪元素，单测看不出来；用
+  Playwright 读无障碍树才看得到）。因此 `ConfigProvider form={{ requiredMark }}` 统一指向
+  `src/theme/formConfig.tsx`，星号是 `aria-hidden` 的 `span`，名字仍然正好等于标签。
+- **`noStyle` 的 `Form.Item` 不画错误信息**：需要报错的字段不能 `noStyle`，否则规则拦住了
+  提交而屏幕上什么都不说。一行并排的几个框（如薪资上下限）改成普通 `Form.Item`，行容器用
+  `alignItems: 'flex-start'`，旁边的文字与短横自己对齐 32px 控件高度。
+- **`Result` 的 `title` 是 `div`，不是标题**：整页就是这一屏时，标题是读屏软件按标题导航时
+  要找的东西，所以 `NoticeScreen` / `NoAccessPage` 把自己的 `h2` 传进 `title`。
 - `Alert` 的主文案是 **`title`**，不是 v5 的 `message`（后者 deprecated，会打 warning）。
   `severity` 对应 `type`。
 - `Checkbox` **没有 `size`**（那是 MUI 的），也**接不了 `aria-label`**（类型里没有，`title` 也不会成为
