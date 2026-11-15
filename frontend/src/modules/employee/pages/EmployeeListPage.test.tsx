@@ -988,3 +988,65 @@ describe('EmployeeListPage: the filters name themselves', () => {
     }
   })
 })
+
+// Every check the page used to make at submit now lives in the form, so its message is written under the field it
+// belongs to and nothing is sent while it stands.
+describe('EmployeeListPage: what the forms refuse', () => {
+  it('writes under the name what a new employee is missing, and sends nothing', async () => {
+    show()
+    const create = vi.spyOn(employeeApi, 'create')
+    const dialog = await openAdd()
+    await save(dialog)
+    expect(await within(dialog).findByText('请填写必填字段')).toBeInTheDocument()
+    expect(create).not.toHaveBeenCalled()
+
+    await userEvent.type(within(dialog).getByLabelText(/^姓名/), '赵六')
+    await save(dialog)
+    await waitFor(() => expect(create).toHaveBeenCalled())
+  })
+
+  it('writes under the day what a resignation is missing, and sends nothing', async () => {
+    show()
+    vi.spyOn(allocationApi, 'listAssignments').mockResolvedValue(ok({ items: [], total: 0, page: 1, page_size: 100 }) as never)
+    vi.spyOn(assetApi, 'list').mockResolvedValue(ok({ items: [], total: 0, page: 1, page_size: 200 }) as never)
+    const resign = vi.spyOn(employeeApi, 'resign')
+    await userEvent.click(within(await rowOf('张三')).getByRole('button', { name: '办理离职' }))
+    const dialog = await screen.findByRole('dialog', { name: /张三/ })
+    fireEvent.change(within(dialog).getByLabelText(/^离职日期/), { target: { value: '' } })
+    await userEvent.click(within(dialog).getByRole('button', { name: '确认办理离职' }))
+    expect(await within(dialog).findByText('请选择离职日期')).toBeInTheDocument()
+    expect(resign).not.toHaveBeenCalled()
+  })
+
+  it('writes what a batch is missing under the box that asks for it, and sends nothing', async () => {
+    show()
+    const update = vi.spyOn(employeeApi, 'update')
+    await userEvent.click(within(await rowOf('张三')).getByRole('checkbox'))
+    await userEvent.click(screen.getByRole('button', { name: '批量调整属性' }))
+    const dialog = await screen.findByRole('dialog', { name: '批量调整员工属性' })
+
+    // nothing ticked: the first box carries the message for the whole question
+    await userEvent.click(within(dialog).getByRole('checkbox', { name: '调整所属部门' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: '保存' }))
+    expect(await within(dialog).findByText('请至少勾选一项要调整的属性')).toBeInTheDocument()
+
+    // a department batch with no department: the picker carries its own
+    await userEvent.click(within(dialog).getByRole('checkbox', { name: '调整所属部门' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: '保存' }))
+    expect(await within(dialog).findByText('请选择至少一个所属部门')).toBeInTheDocument()
+    expect(update).not.toHaveBeenCalled()
+  })
+
+  it('hands over the return box even for someone with no asset to hand back', async () => {
+    show()
+    vi.spyOn(allocationApi, 'listAssignments').mockResolvedValue(ok({ items: [], total: 0, page: 1, page_size: 100 }) as never)
+    vi.spyOn(assetApi, 'list').mockResolvedValue(ok({ items: [], total: 0, page: 1, page_size: 200 }) as never)
+    const resign = vi.spyOn(employeeApi, 'resign').mockResolvedValue(ok({ ...zhang, status: 'resigned', ended_assignments: 0, returned_assets: 0 }) as never)
+    await userEvent.click(within(await rowOf('张三')).getByRole('button', { name: '办理离职' }))
+    const dialog = await screen.findByRole('dialog', { name: /张三/ })
+    // the box is not drawn for an empty list: the day and the default answer still reach the server
+    expect(within(dialog).queryByRole('checkbox', { name: /归还/ })).not.toBeInTheDocument()
+    await userEvent.click(within(dialog).getByRole('button', { name: '确认办理离职' }))
+    await waitFor(() => expect(resign).toHaveBeenCalledWith(1, expect.objectContaining({ return_assets: true })))
+  })
+})

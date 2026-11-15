@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Button, Input, Modal, Select, Tag, Tooltip } from 'antd'
+import { Button, Form, Input, Modal, Select, Tag, Tooltip } from 'antd'
 import { DeleteOutlined as DeleteOutlineIcon } from '@ant-design/icons'
 import { ConfirmDialog, useToast } from '@/components'
-import { Box, Field, Loading, Text } from '@/ui'
+import { Box, Loading, Text } from '@/ui'
 import { apiErrorMessage } from '@/utils/apiError'
 import { employeeApi, type EmployeeSalaryRecord } from '../api'
 
@@ -13,9 +13,16 @@ interface Props {
   canEdit: boolean // employee:edit-salary
 }
 
+interface SalaryFormValues {
+  salary: string
+  salary_frequency: string
+  effective_date: string
+  reason: string
+}
+
 const FREQUENCIES = ['monthly', 'annual', 'hourly'] as const
 const today = () => new Date().toISOString().substring(0, 10)
-const emptyForm = () => ({ salary: '', salary_frequency: 'monthly', effective_date: today(), reason: '' })
+const emptyForm = (): SalaryFormValues => ({ salary: '', salary_frequency: 'monthly', effective_date: today(), reason: '' })
 
 /** The pay of an employee: what is in force today, and the records it came from. */
 export function EmployeeSalarySection({ employeeId, canEdit }: Props) {
@@ -30,18 +37,21 @@ export function EmployeeSalarySection({ employeeId, canEdit }: Props) {
   const hasOnboarding = records.some(r => r.kind === 'onboarding')
 
   const [dialogOpen, setDialogOpen] = useState(false)
-  const [form, setForm] = useState(emptyForm())
+  // The dialog's values live in the form; saving is guarded by an amount and a date, which the button says.
+  const [form] = Form.useForm<SalaryFormValues>()
+  const salary = Form.useWatch('salary', form) ?? ''
+  const effectiveDate = Form.useWatch('effective_date', form) ?? ''
   const [deleting, setDeleting] = useState<EmployeeSalaryRecord | null>(null)
 
   const freqLabel = (f: string) => t(`employee.hr.frequency${f.charAt(0).toUpperCase()}${f.slice(1)}`)
   const amount = (r: EmployeeSalaryRecord) => `${r.salary.toLocaleString()} ${freqLabel(r.salary_frequency)}`
 
   const createMutation = useMutation({
-    mutationFn: () => employeeApi.createSalaryRecord(employeeId, {
-      salary: Number(form.salary),
-      salary_frequency: form.salary_frequency,
-      effective_date: form.effective_date,
-      reason: form.reason || undefined,
+    mutationFn: (values: SalaryFormValues) => employeeApi.createSalaryRecord(employeeId, {
+      salary: Number(values.salary),
+      salary_frequency: values.salary_frequency,
+      effective_date: values.effective_date,
+      reason: values.reason || undefined,
     }),
     onSuccess: () => {
       toast.success(t('employee.toast.salarySaveSuccess'))
@@ -62,10 +72,10 @@ export function EmployeeSalarySection({ employeeId, canEdit }: Props) {
   })
 
   const openAdd = () => {
-    setForm(emptyForm())
+    form.setFieldsValue(emptyForm())
     setDialogOpen(true)
   }
-  const valid = Number(form.salary) > 0 && !!form.effective_date
+  const valid = Number(salary) > 0 && !!effectiveDate
 
   if (isError) return <Text variant="body2" color="error">{t('employee.hr.loadError')}</Text>
   if (!data) return <Loading size="small" />
@@ -123,43 +133,25 @@ export function EmployeeSalarySection({ employeeId, canEdit }: Props) {
         onCancel={() => setDialogOpen(false)}
         footer={[
           <Button key="cancel" onClick={() => setDialogOpen(false)}>{t('common.action.cancel')}</Button>,
-          <Button key="submit" type="primary" onClick={() => createMutation.mutate()} disabled={!valid || createMutation.isPending}>
+          <Button key="submit" type="primary" onClick={() => form.submit()} disabled={!valid || createMutation.isPending}>
             {t('employee.hr.save')}
           </Button>,
         ]}
       >
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <Field label={t('employee.field.salary')} required>
-            <Input
-              type="number"
-              value={form.salary}
-              placeholder={t('employee.hr.salaryPlaceholder')}
-              onChange={e => setForm({ ...form, salary: e.target.value })}
-            />
-          </Field>
-          <Field label={t('employee.field.salaryFrequency')}>
-            <Select
-              value={form.salary_frequency}
-              onChange={value => setForm({ ...form, salary_frequency: value })}
-              options={FREQUENCIES.map(f => ({ value: f, label: freqLabel(f) }))}
-            />
-          </Field>
-          <Field label={t('employee.field.effectiveDate')} required>
-            <Input
-              type="date"
-              value={form.effective_date}
-              onChange={e => setForm({ ...form, effective_date: e.target.value })}
-            />
-          </Field>
-          <Field label={t('employee.hr.reason')}>
-            <Input.TextArea
-              autoSize={{ minRows: 2, maxRows: 6 }}
-              maxLength={500}
-              value={form.reason}
-              onChange={e => setForm({ ...form, reason: e.target.value })}
-            />
-          </Field>
-        </Box>
+        <Form form={form} layout="vertical" onFinish={(values) => createMutation.mutate(values)} initialValues={emptyForm()}>
+          <Form.Item name="salary" label={t('employee.field.salary')} required>
+            <Input type="number" placeholder={t('employee.hr.salaryPlaceholder')} />
+          </Form.Item>
+          <Form.Item name="salary_frequency" label={t('employee.field.salaryFrequency')}>
+            <Select options={FREQUENCIES.map(f => ({ value: f, label: freqLabel(f) }))} />
+          </Form.Item>
+          <Form.Item name="effective_date" label={t('employee.field.effectiveDate')} required>
+            <Input type="date" />
+          </Form.Item>
+          <Form.Item name="reason" label={t('employee.hr.reason')}>
+            <Input.TextArea autoSize={{ minRows: 2, maxRows: 6 }} maxLength={500} />
+          </Form.Item>
+        </Form>
       </Modal>
 
       <ConfirmDialog

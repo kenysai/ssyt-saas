@@ -7,6 +7,7 @@ import {
   Button as AntButton,
   Checkbox as AntCheckbox,
   Dropdown as AntDropdown,
+  Form as AntForm,
   Input as AntInput,
   Modal as AntModal,
   Popover as AntPopover,
@@ -53,11 +54,87 @@ import { resolveDepartmentCell } from '../importDepartments'
 import { employmentState, type EmploymentView } from '../employment'
 import { sortParams } from '@/utils/tableSort'
 import { businessToday, dateOnly, tenureMonths } from '@/utils/date'
-import { Box, Field, Text, type Sx } from '@/ui'
+import { Box, Text, type Sx } from '@/ui'
 import palette from '@/theme/palette'
 import { listJoin } from '@/utils/list'
 
 const IMPORT_PAGE_SIZE = 50
+
+// The add/edit dialog's fields. The form holds them, so this is also the shape a save hands over.
+interface EmployeeFormValues {
+  name: string
+  english_name: string
+  gender: string
+  company_id: string
+  department_ids: number[]
+  primary_dept_id: string
+  effective_date: string
+  workplace_id: string
+  base_city: string
+  hire_date: string
+  position: string
+  base_level: BaseLevel
+  is_project_resource: boolean
+  email: string
+  phone: string
+  tech_stack: string[]
+  project_id: string
+}
+
+// A blank employee: the company the list is on is the one a new person goes to, and the level is the lowest one.
+const emptyEmployeeForm = (companyId: string): EmployeeFormValues => ({
+  name: '',
+  english_name: '',
+  gender: '',
+  company_id: companyId,
+  department_ids: [],
+  primary_dept_id: '',
+  effective_date: '',
+  workplace_id: '',
+  base_city: '',
+  hire_date: '',
+  position: '',
+  base_level: 'junior',
+  is_project_resource: true,
+  email: '',
+  phone: '',
+  tech_stack: [],
+  project_id: '',
+})
+
+// The batch dialog: each property is only written when the box beside it is ticked.
+interface BatchFormValues {
+  update_dept: boolean
+  department_ids: number[]
+  primary_dept_id: string
+  update_workplace: boolean
+  workplace_id: string
+  update_base_city: boolean
+  base_city: string
+}
+
+const EMPTY_BATCH_FORM: BatchFormValues = {
+  update_dept: false,
+  department_ids: [],
+  primary_dept_id: '',
+  update_workplace: false,
+  workplace_id: '',
+  update_base_city: false,
+  base_city: '',
+}
+
+// The resignation dialog. 归还资产 is ticked by default: the devices are usually handed back with the badge.
+interface ResignFormValues {
+  resign_date: string
+  reason: string
+  return_assets: boolean
+}
+
+const emptyResignForm = (): ResignFormValues => ({
+  resign_date: businessToday(),
+  reason: '',
+  return_assets: true,
+})
 
 // Option value of "无数据" in the Base地 filter. A city is free text, so the server gets a flag, not a text.
 const NO_BASE_CITY = '__no_base_city__'
@@ -67,6 +144,8 @@ type DepartmentTreeNode = { value: number; title: string; children?: DepartmentT
 
 // MUI's 12-column grid as plain CSS, with the same spans per breakpoint (xs: 12 = full row).
 const FORM_GRID: Sx = { display: 'grid', gridTemplateColumns: 'repeat(12, minmax(0, 1fr))', columnGap: 2, rowGap: 2 }
+// The grid spaces its cells itself, so a form item inside one adds no margin of its own.
+const NO_ITEM_MARGIN = { marginBottom: 0 }
 const SPAN_FULL: Sx = { gridColumn: '1 / -1' }
 const SPAN_THIRD: Sx = { gridColumn: { xs: '1 / -1', sm: 'span 4' } }
 const SPAN_HALF: Sx = { gridColumn: { xs: '1 / -1', sm: 'span 6' } }
@@ -180,11 +259,6 @@ export function EmployeeListPage() {
   const [resignEmp, setResignEmp] = useState<Employee | null>(null)
   const [joinEmp, setJoinEmp] = useState<Employee | null>(null)
   const [removeAssignment, setRemoveAssignment] = useState<ProjectAssignment | null>(null)
-  const [resignForm, setResignForm] = useState({
-    resignDate: businessToday(),
-    reason: '',
-    autoReturnAssets: true,
-  })
   const [resignLoading, setResignLoading] = useState(false)
   const [onboardGuideEmp, setOnboardGuideEmp] = useState<{ emp: Employee; hasProject: boolean } | null>(null)
   const [filtersOpen, setFiltersOpen] = useState(false)
@@ -192,15 +266,6 @@ export function EmployeeListPage() {
 
   const [batchOpen, setBatchOpen] = useState(false)
   const [batchLoading, setBatchLoading] = useState(false)
-  const [batchForm, setBatchForm] = useState({
-    updateDept: false,
-    department_ids: [] as number[],
-    primary_dept_id: '',
-    updateWorkplace: false,
-    workplace_id: '',
-    updateBaseCity: false,
-    base_city: '',
-  })
 
   // Import state
   const [importDialogOpen, setImportDialogOpen] = useState(false)
@@ -209,27 +274,25 @@ export function EmployeeListPage() {
   const [importResult, setImportResult] = useState<ImportResult | null>(null)
   const [importLoading, setImportLoading] = useState(false)
   const [importOverwrite, setImportOverwrite] = useState(false)
-  const [formData, setFormData] = useState({
-    name: '',
-    english_name: '',
-    employee_no: '',
-    company_id: '' as string,
-    workplace_id: '' as string,
-    base_city: '',
-    email: '',
-    phone: '',
-    position: '',
-    gender: '',
-    base_level: 'junior' as BaseLevel,
-    is_project_resource: true,
-    tech_stack: [] as string[],
-    hire_date: '',
-    department_ids: [] as number[],
-    primary_dept_id: '' as string,
-    project_id: '' as string,
-    // the day a department change applies from; only an edit uses it (a new person joins on their hire date)
-    effective_date: '',
-  })
+  // The add/edit dialog holds its own values and rules; saving goes through the form, which refuses an employee
+  // without a name or a company and writes the message under the field it is missing from.
+  const [form] = AntForm.useForm<EmployeeFormValues>()
+  // What the dialog reads back while it is open: its title, the workplace list, the position hint and the month
+  // a department change falls in.
+  const nameValue = AntForm.useWatch('name', form) ?? ''
+  const departmentIds = AntForm.useWatch('department_ids', form) ?? []
+  const workplaceValue = AntForm.useWatch('workplace_id', form) ?? ''
+  const baseCityValue = AntForm.useWatch('base_city', form) ?? ''
+  const positionValue = AntForm.useWatch('position', form) ?? ''
+  const effectiveDateValue = AntForm.useWatch('effective_date', form) ?? ''
+  // The batch dialog holds its own values too; its three boxes say what it does and to whom.
+  const [batchForm] = AntForm.useForm<BatchFormValues>()
+  const batchUpdateDept = AntForm.useWatch('update_dept', batchForm) ?? false
+  const batchUpdateWorkplace = AntForm.useWatch('update_workplace', batchForm) ?? false
+  const batchUpdateBaseCity = AntForm.useWatch('update_base_city', batchForm) ?? false
+  const batchDepartmentIds = AntForm.useWatch('department_ids', batchForm) ?? []
+  const batchBaseCity = AntForm.useWatch('base_city', batchForm) ?? ''
+  const [resignDialog] = AntForm.useForm<ResignFormValues>()
   const toast = useToast()
   const queryClient = useQueryClient()
   const { t } = useTranslation()
@@ -314,7 +377,7 @@ export function EmployeeListPage() {
       .filter(w => w.is_active)
       .map(w => ({ id: String(w.id), label: w.name, type: w.type }))
     const current = editingEmp?.workplace
-    if (current && formData.workplace_id === String(current.id) && !choices.some(c => c.id === String(current.id))) {
+    if (current && workplaceValue === String(current.id) && !choices.some(c => c.id === String(current.id))) {
       choices.push({ id: String(current.id), label: t('employee.message.workplaceInactive', { name: current.name }), type: allWorkplaces.find(w => w.id === current.id)?.type })
     }
     return choices
@@ -347,7 +410,7 @@ export function EmployeeListPage() {
 
   // A change dated inside a closed month still saves: the close that follows writes the difference as an adjustment.
   // Only a reader of the settlement is told so - the sentence is about a page they could not open otherwise.
-  const effectiveMonth = formData.effective_date.slice(0, 7)
+  const effectiveMonth = effectiveDateValue.slice(0, 7)
   const { data: closedThroughData } = useQuery({
     queryKey: ['settlement', 'closed-through'],
     queryFn: () => settlementApi.closedThrough(),
@@ -359,26 +422,21 @@ export function EmployeeListPage() {
 
   const openResignDialog = (emp: Employee) => {
     setResignEmp(emp)
-    setResignForm({
-      resignDate: businessToday(),
-      reason: '',
-      autoReturnAssets: true,
-    })
+    resignDialog.setFieldsValue(emptyResignForm())
   }
 
-  const handleConfirmResign = async () => {
+  // The form has already refused a resignation without a day, so this only has the person.
+  const handleConfirmResign = async (values: ResignFormValues) => {
     if (!resignEmp) return
-    if (!resignForm.resignDate) {
-      toast.error(t('lifecycle.resign.dateRequired'))
-      return
-    }
     setResignLoading(true)
     try {
       // One request: the server ends every assignment on the resign date and returns the assets in one transaction.
       const res = await employeeApi.resign(resignEmp.id, {
-        resign_date: resignForm.resignDate,
-        reason: resignForm.reason || undefined,
-        return_assets: resignForm.autoReturnAssets,
+        resign_date: values.resign_date,
+        reason: values.reason || undefined,
+        // The box is only drawn for someone who holds assets, and a field that is not on screen is not part of what
+        // a save hands over: the answer is read from the form, where it is ticked by default.
+        return_assets: resignDialog.getFieldValue('return_assets') ?? true,
       })
       for (const key of ['employees', 'allocations', 'assets']) {
         queryClient.invalidateQueries({ queryKey: [key] })
@@ -391,7 +449,7 @@ export function EmployeeListPage() {
         }),
       )
       if (selectedEmp?.id === resignEmp.id) {
-        setSelectedEmp({ ...selectedEmp, status: 'resigned', resign_date: resignForm.resignDate })
+        setSelectedEmp({ ...selectedEmp, status: 'resigned', resign_date: values.resign_date })
       }
       setResignEmp(null)
     } catch (e: unknown) {
@@ -423,7 +481,7 @@ export function EmployeeListPage() {
 
   const activePositions = positionConfigData?.success ? positionConfigData.data.map(p => p.name) : []
   // the offer's position may not be in the position settings: it is offered as it is, with a hint
-  const positionNotConfigured = fromCandidate != null && !!formData.position && !activePositions.includes(formData.position)
+  const positionNotConfigured = fromCandidate != null && !!positionValue && !activePositions.includes(positionValue)
   const techStackOptions = techStackData?.success ? techStackData.data.map(t => t.name) : []
 
   const createMutation = useMutation({
@@ -462,18 +520,17 @@ export function EmployeeListPage() {
     const d = res.data
     setEditingEmp(null)
     resetForm()
-    setFormData((f) => ({
-      ...f,
+    form.setFieldsValue({
       name: d.draft.name,
       phone: d.draft.phone ?? '',
       email: d.draft.email ?? '',
       position: d.draft.position ?? '',
-      company_id: d.draft.company_id != null ? String(d.draft.company_id) : f.company_id,
+      company_id: d.draft.company_id != null ? String(d.draft.company_id) : defaultCompanyId,
       workplace_id: d.draft.workplace_id != null ? String(d.draft.workplace_id) : '',
       base_city: d.draft.base_city ?? '',
       hire_date: d.draft.hire_date ?? '',
       project_id: d.draft.project_id != null ? String(d.draft.project_id) : '',
-    }))
+    })
     setCandidateDraft(d)
     setCandidateMatches(d.matches)
     setCandidateOpts({ confirmDuplicates: false, markOnboarded: d.default_mark_onboarded, writeSalary: false })
@@ -576,26 +633,7 @@ export function EmployeeListPage() {
   })
 
   const resetForm = () => {
-    setFormData({
-      name: '',
-      english_name: '',
-      employee_no: '',
-      company_id: defaultCompanyId,
-      workplace_id: '',
-      base_city: '',
-      email: '',
-      phone: '',
-      position: '',
-      gender: '',
-      base_level: 'junior',
-      is_project_resource: true,
-      tech_stack: [],
-      hire_date: '',
-      department_ids: [],
-      primary_dept_id: '',
-      project_id: '',
-      effective_date: '',
-    })
+    form.setFieldsValue(emptyEmployeeForm(defaultCompanyId))
   }
 
   const handleOpenModal = async (emp?: Employee) => {
@@ -605,10 +643,10 @@ export function EmployeeListPage() {
         if (response.success && response.data) {
           const data = response.data
           setEditingEmp(data)
-          setFormData({
+          form.setFieldsValue({
+            ...emptyEmployeeForm(defaultCompanyId),
             name: data.name || '',
             english_name: data.english_name || '',
-            employee_no: data.employee_no || '',
             company_id: String(data.company_id ?? defaultCompanyId),
             workplace_id: data.workplace_id ? String(data.workplace_id) : '',
             base_city: data.base_city || '',
@@ -622,6 +660,7 @@ export function EmployeeListPage() {
             hire_date: data.hire_date ? data.hire_date.substring(0, 10) : '',
             department_ids: data.departments?.map((d) => d.department_id) || [],
             primary_dept_id: String(data.departments?.find((d) => d.is_primary)?.department_id || data.departments?.[0]?.department_id || ''),
+            // an edit is not on a project: the field it holds belongs to a new person
             project_id: '',
             effective_date: new Date().toISOString().slice(0, 10),
           })
@@ -637,68 +676,62 @@ export function EmployeeListPage() {
     setModalOpen(true)
   }
 
-  const handleSubmit = () => {
-    if (!formData.name || !formData.company_id) {
-      toast.error(t('common.toast.requiredFields'))
-      return
-    }
-    const primaryDeptId = formData.department_ids.includes(Number(formData.primary_dept_id))
-      ? Number(formData.primary_dept_id)
-      : formData.department_ids[0]
+  // The form has already refused an employee without a name or a company.
+  const handleSubmit = (values: EmployeeFormValues) => {
+    const primaryDeptId = values.department_ids.includes(Number(values.primary_dept_id))
+      ? Number(values.primary_dept_id)
+      : values.department_ids[0]
     if (editingEmp) {
       updateMutation.mutate({
         id: editingEmp.id,
         data: {
-          name: formData.name,
-          company_id: Number(formData.company_id),
+          name: values.name,
+          company_id: Number(values.company_id),
           // always sent on an edit: 0 clears the workplace, '' clears the Base地 (leaving them out means "unchanged")
-          workplace_id: Number(formData.workplace_id) || 0,
-          base_city: formData.base_city.trim(),
-          english_name: formData.english_name || undefined,
-          email: formData.email || undefined,
-          phone: formData.phone || undefined,
-          position: formData.position || undefined,
-          gender: formData.gender || undefined,
-          base_level: formData.base_level,
-          is_project_resource: formData.is_project_resource,
-          tech_stack: formData.tech_stack,
-          hire_date: formData.hire_date || undefined,
-          department_ids: formData.department_ids,
+          workplace_id: Number(values.workplace_id) || 0,
+          base_city: values.base_city.trim(),
+          english_name: values.english_name || undefined,
+          email: values.email || undefined,
+          phone: values.phone || undefined,
+          position: values.position || undefined,
+          gender: values.gender || undefined,
+          base_level: values.base_level,
+          is_project_resource: values.is_project_resource,
+          tech_stack: values.tech_stack,
+          hire_date: values.hire_date || undefined,
+          department_ids: values.department_ids,
           primary_dept_id: primaryDeptId,
-          effective_date: formData.effective_date || undefined,
+          effective_date: values.effective_date || undefined,
         },
       })
     } else {
       const payload: CreateEmployeeRequest = {
-        name: formData.name,
-        company_id: Number(formData.company_id),
-        workplace_id: formData.workplace_id ? Number(formData.workplace_id) : undefined,
-        base_city: formData.base_city.trim() || undefined,
-        english_name: formData.english_name || undefined,
-        email: formData.email || undefined,
-        phone: formData.phone || undefined,
-        position: formData.position || undefined,
-        gender: formData.gender || undefined,
-        base_level: formData.base_level,
-        is_project_resource: formData.is_project_resource,
-        tech_stack: formData.tech_stack,
-        hire_date: formData.hire_date || undefined,
-        department_ids: formData.department_ids,
+        name: values.name,
+        company_id: Number(values.company_id),
+        workplace_id: values.workplace_id ? Number(values.workplace_id) : undefined,
+        base_city: values.base_city.trim() || undefined,
+        english_name: values.english_name || undefined,
+        email: values.email || undefined,
+        phone: values.phone || undefined,
+        position: values.position || undefined,
+        gender: values.gender || undefined,
+        base_level: values.base_level,
+        is_project_resource: values.is_project_resource,
+        tech_stack: values.tech_stack,
+        hire_date: values.hire_date || undefined,
+        department_ids: values.department_ids,
         primary_dept_id: primaryDeptId,
-        project_id: formData.project_id ? Number(formData.project_id) : undefined,
+        project_id: values.project_id ? Number(values.project_id) : undefined,
       }
       if (fromCandidate) candidateCreateMutation.mutate(payload)
       else createMutation.mutate(payload)
     }
   }
 
+  // The picker's own value is the form's; what is left here is the primary department staying inside the choice.
   const handleDeptChange = (ids: number[]) => {
-    const primaryStillSelected = ids.includes(Number(formData.primary_dept_id))
-    setFormData({
-      ...formData,
-      department_ids: ids,
-      primary_dept_id: primaryStillSelected ? formData.primary_dept_id : String(ids[0] ?? ''),
-    })
+    const primary = String(form.getFieldValue('primary_dept_id') ?? '')
+    if (!ids.includes(Number(primary))) form.setFieldValue('primary_dept_id', String(ids[0] ?? ''))
   }
 
   const handleViewDetails = (emp: Employee) => {
@@ -707,40 +740,26 @@ export function EmployeeListPage() {
   }
 
   const openBatchDialog = () => {
-    setBatchForm({
-      updateDept: true,
-      department_ids: [],
-      primary_dept_id: '',
-      updateWorkplace: false,
-      workplace_id: '',
-      updateBaseCity: false,
-      base_city: '',
-    })
+    // 部门 starts ticked: that is what a batch change is usually for.
+    batchForm.setFieldsValue({ ...EMPTY_BATCH_FORM, update_dept: true })
     setBatchOpen(true)
   }
 
-  const handleBatchSubmit = async () => {
-    if (!batchForm.updateDept && !batchForm.updateWorkplace && !batchForm.updateBaseCity) {
-      toast.error(t('employee.batch.selectAtLeastOne'))
-      return
-    }
-    if (batchForm.updateDept && batchForm.department_ids.length === 0) {
-      toast.error(t('employee.batch.deptRequired'))
-      return
-    }
+  // The form has already refused an empty batch and a department batch without a department.
+  const handleBatchSubmit = async (values: BatchFormValues) => {
     const patch: UpdateEmployeeRequest = {}
-    if (batchForm.updateDept) {
-      const primaryId = batchForm.department_ids.includes(Number(batchForm.primary_dept_id))
-        ? Number(batchForm.primary_dept_id)
-        : batchForm.department_ids[0]
-      patch.department_ids = batchForm.department_ids
+    if (values.update_dept) {
+      const primaryId = values.department_ids.includes(Number(values.primary_dept_id))
+        ? Number(values.primary_dept_id)
+        : values.department_ids[0]
+      patch.department_ids = values.department_ids
       patch.primary_dept_id = primaryId
     }
-    if (batchForm.updateWorkplace) {
-      patch.workplace_id = Number(batchForm.workplace_id) || 0
+    if (values.update_workplace) {
+      patch.workplace_id = Number(values.workplace_id) || 0
     }
-    if (batchForm.updateBaseCity) {
-      patch.base_city = batchForm.base_city.trim()
+    if (values.update_base_city) {
+      patch.base_city = values.base_city.trim()
     }
     setBatchLoading(true)
     try {
@@ -758,6 +777,12 @@ export function EmployeeListPage() {
     } finally {
       setBatchLoading(false)
     }
+  }
+
+  // The batch dialog's own picker: the value is the form's, and the primary department stays inside the choice.
+  const handleBatchDeptChange = (ids: number[]) => {
+    const primary = String(batchForm.getFieldValue('primary_dept_id') ?? '')
+    if (!ids.includes(Number(primary))) batchForm.setFieldValue('primary_dept_id', String(ids[0] ?? ''))
   }
 
   const handleImport = async () => {
@@ -1475,96 +1500,91 @@ export function EmployeeListPage() {
         width={480}
         footer={[
           <AntButton key="cancel" onClick={() => setBatchOpen(false)} disabled={batchLoading}>{t('common.action.cancel')}</AntButton>,
-          <AntButton key="ok" type="primary" onClick={handleBatchSubmit} disabled={batchLoading}>{t('common.action.save')}</AntButton>,
+          <AntButton key="ok" type="primary" onClick={() => batchForm.submit()} disabled={batchLoading}>{t('common.action.save')}</AntButton>,
         ]}
       >
-        <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <AntAlert type="info" showIcon title={t('employee.batch.hint', { count: selectedIds.length })} />
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-            <AntCheckbox
-              checked={batchForm.updateDept}
-              onChange={(e) => setBatchForm((f) => ({ ...f, updateDept: e.target.checked }))}
-            >
-              {t('employee.batch.updateDepartment')}
-            </AntCheckbox>
-            {batchForm.updateDept && (
-              <Box sx={{ pl: 4, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-                <DepartmentCascader
-                  multiple
-                  fullWidth
-                  departments={deptData?.success ? deptData.data.departments : []}
-                  label={t('common.label.department')}
-                  value={batchForm.department_ids}
-                  onChange={(ids) => {
-                    const primaryStillSelected = ids.includes(Number(batchForm.primary_dept_id))
-                    setBatchForm((f) => ({
-                      ...f,
-                      department_ids: ids,
-                      primary_dept_id: primaryStillSelected ? f.primary_dept_id : String(ids[0] ?? ''),
-                    }))
-                  }}
-                />
-                {batchForm.department_ids.length > 1 && (
-                  <Field label={t('employee.field.primaryDept')}>
-                    <AntSelect
-                      value={batchForm.primary_dept_id}
-                      onChange={(value: string) => setBatchForm((f) => ({ ...f, primary_dept_id: value }))}
-                      options={batchForm.department_ids.map((id) => ({ value: String(id), label: String(deptPathMap[id] ?? id) }))}
+        <AntForm form={batchForm} layout="vertical" onFinish={handleBatchSubmit} initialValues={{ ...EMPTY_BATCH_FORM, update_dept: true }}>
+          <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
+            <AntAlert type="info" showIcon title={t('employee.batch.hint', { count: selectedIds.length })} />
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+              {/* The three boxes are one question - what to change - so the answer is asked for under the first of
+                  them: at least one has to be ticked. */}
+              <AntForm.Item
+                name="update_dept"
+                valuePropName="checked"
+                dependencies={['update_workplace', 'update_base_city']}
+                rules={[{
+                  validator: (_, value: boolean) => (
+                    value || batchForm.getFieldValue('update_workplace') || batchForm.getFieldValue('update_base_city')
+                      ? Promise.resolve()
+                      : Promise.reject(new Error(t('employee.batch.selectAtLeastOne')))
+                  ),
+                }]}
+                style={NO_ITEM_MARGIN}
+              >
+                <AntCheckbox>{t('employee.batch.updateDepartment')}</AntCheckbox>
+              </AntForm.Item>
+              {batchUpdateDept && (
+                <Box sx={{ pl: 4, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+                  {/* The picker takes its value and its handler as required props; the item hands it both. */}
+                  <AntForm.Item name="department_ids" style={NO_ITEM_MARGIN} rules={[{ required: true, message: t('employee.batch.deptRequired') }]}>
+                    <DepartmentCascader
+                      multiple
+                      fullWidth
+                      departments={deptData?.success ? deptData.data.departments : []}
+                      label={t('common.label.department')}
+                      value={batchDepartmentIds}
+                      onChange={handleBatchDeptChange}
                     />
-                  </Field>
-                )}
-              </Box>
-            )}
+                  </AntForm.Item>
+                  {batchDepartmentIds.length > 1 && (
+                    <AntForm.Item name="primary_dept_id" label={t('employee.field.primaryDept')} style={NO_ITEM_MARGIN}>
+                      <AntSelect options={batchDepartmentIds.map((id) => ({ value: String(id), label: String(deptPathMap[id] ?? id) }))} />
+                    </AntForm.Item>
+                  )}
+                </Box>
+              )}
+            </Box>
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+              <AntForm.Item name="update_workplace" valuePropName="checked" style={NO_ITEM_MARGIN}>
+                <AntCheckbox>{t('employee.batch.updateWorkplace')}</AntCheckbox>
+              </AntForm.Item>
+              {batchUpdateWorkplace && (
+                <Box sx={{ pl: 4 }}>
+                  <AntForm.Item name="workplace_id" label={t('employee.field.workplace')} style={NO_ITEM_MARGIN}>
+                    <AntSelect
+                      options={[
+                        { value: '', label: t('employee.placeholder.workplaceNone') },
+                        ...allWorkplaces.filter((w) => w.is_active).map((w) => ({
+                          value: String(w.id),
+                          label: `${w.name}（${w.company_name}）`,
+                        })),
+                      ]}
+                    />
+                  </AntForm.Item>
+                </Box>
+              )}
+            </Box>
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+              <AntForm.Item name="update_base_city" valuePropName="checked" style={NO_ITEM_MARGIN}>
+                <AntCheckbox>{t('employee.batch.updateBaseCity')}</AntCheckbox>
+              </AntForm.Item>
+              {batchUpdateBaseCity && (
+                <Box sx={{ pl: 4 }}>
+                  <AntForm.Item name="base_city" label={t('employee.field.baseCity')} style={NO_ITEM_MARGIN}>
+                    <AntAutoComplete
+                      options={baseCityOptions.map((city) => ({ value: city, label: city }))}
+                      placeholder={t('employee.placeholder.baseCity')}
+                      // the whole list stays on offer while the text is the chosen city: a person who already has
+                      // one must still be offered another
+                      filterOption={(input, option) => input === batchBaseCity || String(option?.label ?? '').includes(input)}
+                    />
+                  </AntForm.Item>
+                </Box>
+              )}
+            </Box>
           </Box>
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-            <AntCheckbox
-              checked={batchForm.updateWorkplace}
-              onChange={(e) => setBatchForm((f) => ({ ...f, updateWorkplace: e.target.checked }))}
-            >
-              {t('employee.batch.updateWorkplace')}
-            </AntCheckbox>
-            {batchForm.updateWorkplace && (
-              <Box sx={{ pl: 4 }}>
-                <Field label={t('employee.field.workplace')}>
-                  <AntSelect
-                    value={batchForm.workplace_id}
-                    onChange={(value: string) => setBatchForm((f) => ({ ...f, workplace_id: value }))}
-                    options={[
-                      { value: '', label: t('employee.placeholder.workplaceNone') },
-                      ...allWorkplaces.filter((w) => w.is_active).map((w) => ({
-                        value: String(w.id),
-                        label: `${w.name}（${w.company_name}）`,
-                      })),
-                    ]}
-                  />
-                </Field>
-              </Box>
-            )}
-          </Box>
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-            <AntCheckbox
-              checked={batchForm.updateBaseCity}
-              onChange={(e) => setBatchForm((f) => ({ ...f, updateBaseCity: e.target.checked }))}
-            >
-              {t('employee.batch.updateBaseCity')}
-            </AntCheckbox>
-            {batchForm.updateBaseCity && (
-              <Box sx={{ pl: 4 }}>
-                <Field label={t('employee.field.baseCity')}>
-                  <AntAutoComplete
-                    value={batchForm.base_city}
-                    options={baseCityOptions.map((city) => ({ value: city, label: city }))}
-                    placeholder={t('employee.placeholder.baseCity')}
-                    // the whole list stays on offer while the text is the chosen city: a person who already has
-                    // one must still be offered another
-                    filterOption={(input, option) => input === batchForm.base_city || String(option?.label ?? '').includes(input)}
-                    onChange={(value) => setBatchForm((f) => ({ ...f, base_city: String(value ?? '') }))}
-                  />
-                </Field>
-              </Box>
-            )}
-          </Box>
-        </Box>
+        </AntForm>
       </AntModal>
 
       {/* Add/Edit Dialog */}
@@ -1576,12 +1596,12 @@ export function EmployeeListPage() {
           <Box sx={{ display: 'flex', flexDirection: 'column', minWidth: 0, pr: 1 }}>
             <Text variant="h6" component="div" noWrap>
               {editingEmp
-                ? `${t('employee.dialog.editTitle')} · ${formData.name || editingEmp.name}`
+                ? `${t('employee.dialog.editTitle')} · ${nameValue || editingEmp.name}`
                 : t('employee.dialog.addTitle')}
             </Text>
             <Text variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
               {editingEmp
-                ? [`${t('employee.field.employeeNo')} ${formData.employee_no}`, t(`employee.status.${editingEmp.status}`, { defaultValue: editingEmp.status })].filter(Boolean).join(' · ')
+                ? [`${t('employee.field.employeeNo')} ${editingEmp.employee_no}`, t(`employee.status.${editingEmp.status}`, { defaultValue: editingEmp.status })].filter(Boolean).join(' · ')
                 : t('employee.message.employeeNoAuto')}
             </Text>
           </Box>
@@ -1591,254 +1611,241 @@ export function EmployeeListPage() {
           <AntButton
             key="ok"
             type="primary"
-            onClick={handleSubmit}
+            onClick={() => form.submit()}
             disabled={createMutation.isPending || updateMutation.isPending || candidateCreateMutation.isPending || candidateBlocked}
           >
             {editingEmp ? t('common.action.update') : t('common.action.create')}
           </AntButton>,
         ]}
       >
-        <Box>
-          {fromCandidate && candidateDraft && (
-            <CandidateEmployeeBanner
-              candidateName={candidateDraft.draft.name}
-              dropped={candidateDraft.dropped}
-              matches={candidateMatches}
-              confirmDuplicates={candidateOpts.confirmDuplicates}
-              onConfirmDuplicatesChange={(v) => setCandidateOpts({ ...candidateOpts, confirmDuplicates: v })}
-              canMarkOnboarded={candidateDraft.candidate_status === '待入职'}
-              markOnboarded={candidateOpts.markOnboarded}
-              onMarkOnboardedChange={(v) => setCandidateOpts({ ...candidateOpts, markOnboarded: v })}
-              salary={candidateDraft.salary?.value ?? null}
-              writeSalary={candidateOpts.writeSalary}
-              onWriteSalaryChange={(v) => setCandidateOpts({ ...candidateOpts, writeSalary: v })}
-              salaryElsewhere={!canViewSalary}
-              onLink={(id) => candidateLinkMutation.mutate(id)}
-              linking={candidateLinkMutation.isPending}
-            />
-          )}
-          <FormSection title={t('employee.label.sectionBasic')} first>
-            <Box sx={SPAN_THIRD}>
-              <Field label={t('employee.field.name')} required>
-                <AntInput
-                  value={formData.name}
-                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                />
-              </Field>
-            </Box>
-            <Box sx={SPAN_THIRD}>
-              <Field label={t('employee.field.englishName')}>
-                <AntInput
-                  value={formData.english_name}
-                  onChange={(e) => setFormData({ ...formData, english_name: e.target.value })}
-                />
-              </Field>
-            </Box>
-            <Box sx={SPAN_THIRD}>
-              <Field label={t('common.label.gender')}>
-                <AntSelect
-                  value={formData.gender}
-                  onChange={(value: string) => setFormData({ ...formData, gender: value })}
-                  options={[
-                    { value: '', label: t('common.option.none') },
-                    { value: 'male', label: t('common.gender.male') },
-                    { value: 'female', label: t('common.gender.female') },
-                  ]}
-                />
-              </Field>
-            </Box>
-          </FormSection>
-
-          <FormSection title={t('employee.label.sectionOrg')}>
-            <Box sx={SPAN_HALF_THIRD}>
-              <Field label={t('employee.field.company')} required>
-                <AntSelect
-                  value={formData.company_id}
-                  onChange={(value: string) => setFormData({ ...formData, company_id: value })}
-                  options={companies.map((c) => ({ value: String(c.id), label: c.name }))}
-                />
-              </Field>
-            </Box>
-            <Box sx={SPAN_HALF_THIRD}>
-              <DepartmentCascader
-                fullWidth
-                departments={deptData?.success ? deptData.data.departments : []}
-                label={t('common.label.department')}
-                value={formData.department_ids}
-                onChange={handleDeptChange}
+        <AntForm form={form} layout="vertical" onFinish={handleSubmit} initialValues={emptyEmployeeForm(defaultCompanyId)}>
+          <Box>
+            {fromCandidate && candidateDraft && (
+              <CandidateEmployeeBanner
+                candidateName={candidateDraft.draft.name}
+                dropped={candidateDraft.dropped}
+                matches={candidateMatches}
+                confirmDuplicates={candidateOpts.confirmDuplicates}
+                onConfirmDuplicatesChange={(v) => setCandidateOpts({ ...candidateOpts, confirmDuplicates: v })}
+                canMarkOnboarded={candidateDraft.candidate_status === '待入职'}
+                markOnboarded={candidateOpts.markOnboarded}
+                onMarkOnboardedChange={(v) => setCandidateOpts({ ...candidateOpts, markOnboarded: v })}
+                salary={candidateDraft.salary?.value ?? null}
+                writeSalary={candidateOpts.writeSalary}
+                onWriteSalaryChange={(v) => setCandidateOpts({ ...candidateOpts, writeSalary: v })}
+                salaryElsewhere={!canViewSalary}
+                onLink={(id) => candidateLinkMutation.mutate(id)}
+                linking={candidateLinkMutation.isPending}
               />
-            </Box>
-            <Box sx={SPAN_HALF_THIRD}>
-              <Field
-                label={t('employee.field.primaryDept')}
-                helperText={formData.department_ids.length === 0 ? t('employee.message.primaryDeptNoDept') : undefined}
-              >
-                <AntSelect
-                  disabled={formData.department_ids.length === 0}
-                  value={formData.department_ids.includes(Number(formData.primary_dept_id)) ? formData.primary_dept_id : ''}
-                  onChange={(value: string) => setFormData({ ...formData, primary_dept_id: value })}
-                  options={formData.department_ids.map((id) => ({ value: String(id), label: String(deptPathMap[id] ?? id) }))}
-                />
-              </Field>
-            </Box>
-            {editingEmp && (
-              <Box sx={SPAN_HALF_THIRD}>
-                <Field
-                  label={t('employee.field.effectiveDate')}
-                  helperText={effectiveInClosedMonth
-                    ? t('employee.message.effectiveDateClosedMonth', { month: closedThrough })
-                    : t('employee.message.effectiveDateHint')}
-                >
-                  <AntInput
-                    type="date"
-                    value={formData.effective_date}
-                    onChange={(e) => setFormData({ ...formData, effective_date: e.target.value })}
-                  />
-                </Field>
-              </Box>
             )}
-            <Box sx={SPAN_HALF_THIRD}>
-              <Field
-                label={t('employee.field.workplace')}
-                helperText={workplaceChoices().length === 0 ? t('employee.message.workplaceNoOptions') : t('employee.message.workplaceHint')}
-              >
-                <AntSelect
-                  value={formData.workplace_id}
-                  onChange={(value: string) => setFormData({ ...formData, workplace_id: value })}
-                  options={[
-                    { value: '', label: t('employee.placeholder.workplaceNone'), type: undefined as WorkplaceType | undefined },
-                    ...workplaceChoices().map((w) => ({ value: w.id, label: w.label, type: w.type })),
-                  ]}
-                  optionRender={(option) => (
-                    <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      {option.data.label}
-                      {option.data.type && (
-                        <AntTag
-                          color={option.data.type === 'own' ? 'blue' : undefined}
-                          variant="outlined"
-                          style={{ marginInlineStart: 'auto' }}
-                        >
-                          {t(`workplace.label.${option.data.type}`)}
-                        </AntTag>
-                      )}
-                    </span>
-                  )}
-                />
-              </Field>
-            </Box>
-            <Box sx={SPAN_HALF_THIRD}>
-              <Field label={t('employee.field.baseCity')} helperText={t('employee.message.baseCityHint')}>
-                <AntAutoComplete
-                  value={formData.base_city}
-                  options={baseCityOptions.map((city) => ({ value: city, label: city }))}
-                  placeholder={t('employee.placeholder.baseCity')}
-                  maxLength={50}
-                  // the whole list stays on offer while the text is the chosen city: a person who already has
-                  // one must still be offered another
-                  filterOption={(input, option) => input === formData.base_city || String(option?.label ?? '').includes(input)}
-                  onChange={(value) => setFormData((f) => ({ ...f, base_city: String(value ?? '') }))}
-                />
-              </Field>
-            </Box>
-            <Box sx={SPAN_HALF_THIRD}>
-              <Field label={t('employee.field.hireDate')}>
-                <AntInput
-                  type="date"
-                  value={formData.hire_date}
-                  onChange={(e) => setFormData({ ...formData, hire_date: e.target.value })}
-                />
-              </Field>
-            </Box>
-            <Box sx={SPAN_HALF_THIRD}>
-              <Field
-                label={t('employee.field.position')}
-                required
-                helperText={positionNotConfigured ? t('employee.warning.positionFromOffer', { name: formData.position }) : undefined}
-              >
-                <AntSelect
-                  showSearch
-                  optionFilterProp="label"
-                  value={formData.position || undefined}
-                  onChange={(value: string) => setFormData({ ...formData, position: value || '' })}
-                  options={(positionNotConfigured ? [...activePositions, formData.position] : activePositions)
-                    .map((position) => ({ value: position, label: position }))}
-                />
-              </Field>
-            </Box>
-            <Box sx={SPAN_HALF_THIRD}>
-              <Field label={t('employee.field.baseLevel')}>
-                <AntSelect
-                  value={formData.base_level}
-                  onChange={(value: BaseLevel) => setFormData({ ...formData, base_level: value })}
-                  options={(Object.keys(BASE_LEVEL_LABELS) as BaseLevel[]).map((value) => ({
-                    value,
-                    label: t(`employee.baseLevel.${value}`),
-                  }))}
-                />
-              </Field>
-            </Box>
-            <Box sx={SPAN_FULL}>
-              <Box sx={{ border: 1, borderColor: 'divider', borderRadius: 1, bgcolor: 'action.hover', px: 2, py: 1.5 }}>
-                <AntCheckbox
-                  checked={formData.is_project_resource}
-                  onChange={(e) => setFormData({ ...formData, is_project_resource: e.target.checked })}
+            <FormSection title={t('employee.label.sectionBasic')} first>
+              <Box sx={SPAN_THIRD}>
+                <AntForm.Item
+                  name="name"
+                  label={t('employee.field.name')}
+                  rules={[{ required: true, message: t('common.toast.requiredFields') }]}
+                  style={NO_ITEM_MARGIN}
                 >
-                  {t('employee.field.projectResource')}
-                </AntCheckbox>
-                <Text variant="caption" color="text.secondary" sx={{ display: 'block', ml: 4, mt: 0.5 }}>
-                  {t('employee.field.projectResourceHint')}
-                </Text>
+                  <AntInput />
+                </AntForm.Item>
               </Box>
-            </Box>
-          </FormSection>
+              <Box sx={SPAN_THIRD}>
+                <AntForm.Item name="english_name" label={t('employee.field.englishName')} style={NO_ITEM_MARGIN}>
+                  <AntInput />
+                </AntForm.Item>
+              </Box>
+              <Box sx={SPAN_THIRD}>
+                <AntForm.Item name="gender" label={t('common.label.gender')} style={NO_ITEM_MARGIN}>
+                  <AntSelect
+                    options={[
+                      { value: '', label: t('common.option.none') },
+                      { value: 'male', label: t('common.gender.male') },
+                      { value: 'female', label: t('common.gender.female') },
+                    ]}
+                  />
+                </AntForm.Item>
+              </Box>
+            </FormSection>
 
-          <FormSection title={t('employee.label.sectionContact')}>
-            <Box sx={SPAN_HALF}>
-              <Field label={t('employee.field.email')}>
-                <AntInput
-                  value={formData.email}
-                  onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                />
-              </Field>
-            </Box>
-            <Box sx={SPAN_HALF}>
-              <Field label={t('employee.field.phone')}>
-                <AntInput
-                  value={formData.phone}
-                  onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                />
-              </Field>
-            </Box>
-            <Box sx={SPAN_FULL}>
-              <Field label={t('employee.field.techStack')}>
-                <AntSelect
-                  mode="multiple"
-                  value={formData.tech_stack}
-                  onChange={(value: string[]) => setFormData({ ...formData, tech_stack: value })}
-                  options={techStackOptions.map((name) => ({ value: name, label: name }))}
-                />
-              </Field>
-            </Box>
-          </FormSection>
-
-          {!editingEmp && (
-            <FormSection title={t('employee.label.sectionProject')}>
-              <Box sx={SPAN_FULL}>
-                <Field label={t('employee.field.project')} helperText={t('employee.message.projectHint')}>
+            <FormSection title={t('employee.label.sectionOrg')}>
+              <Box sx={SPAN_HALF_THIRD}>
+                <AntForm.Item
+                  name="company_id"
+                  label={t('employee.field.company')}
+                  rules={[{ required: true, message: t('common.toast.requiredFields') }]}
+                  style={NO_ITEM_MARGIN}
+                >
+                  <AntSelect options={companies.map((c) => ({ value: String(c.id), label: c.name }))} />
+                </AntForm.Item>
+              </Box>
+              <Box sx={SPAN_HALF_THIRD}>
+                {/* The picker takes its value and its handler as required props; the item hands it both. */}
+                <AntForm.Item name="department_ids" style={NO_ITEM_MARGIN}>
+                  <DepartmentCascader
+                    fullWidth
+                    departments={deptData?.success ? deptData.data.departments : []}
+                    label={t('common.label.department')}
+                    value={departmentIds}
+                    onChange={handleDeptChange}
+                  />
+                </AntForm.Item>
+              </Box>
+              <Box sx={SPAN_HALF_THIRD}>
+                <AntForm.Item
+                  name="primary_dept_id"
+                  label={t('employee.field.primaryDept')}
+                  extra={departmentIds.length === 0 ? t('employee.message.primaryDeptNoDept') : undefined}
+                  style={NO_ITEM_MARGIN}
+                >
+                  <AntSelect disabled={departmentIds.length === 0} options={departmentIds.map((id) => ({ value: String(id), label: String(deptPathMap[id] ?? id) }))} />
+                </AntForm.Item>
+              </Box>
+              {editingEmp && (
+                <Box sx={SPAN_HALF_THIRD}>
+                  {/* the day a department change applies from; only an edit has one */}
+                  <AntForm.Item
+                    name="effective_date"
+                    label={t('employee.field.effectiveDate')}
+                    extra={effectiveInClosedMonth
+                      ? t('employee.message.effectiveDateClosedMonth', { month: closedThrough })
+                      : t('employee.message.effectiveDateHint')}
+                    style={NO_ITEM_MARGIN}
+                  >
+                    <AntInput type="date" />
+                  </AntForm.Item>
+                </Box>
+              )}
+              <Box sx={SPAN_HALF_THIRD}>
+                <AntForm.Item
+                  name="workplace_id"
+                  label={t('employee.field.workplace')}
+                  extra={workplaceChoices().length === 0 ? t('employee.message.workplaceNoOptions') : t('employee.message.workplaceHint')}
+                  style={NO_ITEM_MARGIN}
+                >
+                  <AntSelect
+                    options={[
+                      { value: '', label: t('employee.placeholder.workplaceNone'), type: undefined as WorkplaceType | undefined },
+                      ...workplaceChoices().map((w) => ({ value: w.id, label: w.label, type: w.type })),
+                    ]}
+                    optionRender={(option) => (
+                      <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        {option.data.label}
+                        {option.data.type && (
+                          <AntTag
+                            color={option.data.type === 'own' ? 'blue' : undefined}
+                            variant="outlined"
+                            style={{ marginInlineStart: 'auto' }}
+                          >
+                            {t(`workplace.label.${option.data.type}`)}
+                          </AntTag>
+                        )}
+                      </span>
+                    )}
+                  />
+                </AntForm.Item>
+              </Box>
+              <Box sx={SPAN_HALF_THIRD}>
+                <AntForm.Item
+                  name="base_city"
+                  label={t('employee.field.baseCity')}
+                  extra={t('employee.message.baseCityHint')}
+                  style={NO_ITEM_MARGIN}
+                >
+                  <AntAutoComplete
+                    options={baseCityOptions.map((city) => ({ value: city, label: city }))}
+                    placeholder={t('employee.placeholder.baseCity')}
+                    maxLength={50}
+                    // the whole list stays on offer while the text is the chosen city: a person who already has
+                    // one must still be offered another
+                    filterOption={(input, option) => input === baseCityValue || String(option?.label ?? '').includes(input)}
+                  />
+                </AntForm.Item>
+              </Box>
+              <Box sx={SPAN_HALF_THIRD}>
+                <AntForm.Item name="hire_date" label={t('employee.field.hireDate')} style={NO_ITEM_MARGIN}>
+                  <AntInput type="date" />
+                </AntForm.Item>
+              </Box>
+              <Box sx={SPAN_HALF_THIRD}>
+                {/* The offer a candidate accepted may name a position that is not configured yet: the field is
+                    marked as one to fill in, but a person can be saved without it. */}
+                <AntForm.Item
+                  name="position"
+                  label={t('employee.field.position')}
+                  required
+                  extra={positionNotConfigured ? t('employee.warning.positionFromOffer', { name: positionValue }) : undefined}
+                  style={NO_ITEM_MARGIN}
+                >
                   <AntSelect
                     showSearch
                     optionFilterProp="label"
-                    allowClear
-                    value={formData.project_id || undefined}
-                    onChange={(value?: string) => setFormData({ ...formData, project_id: value ?? '' })}
-                    notFoundContent={t('employee.message.noProject')}
-                    options={projectOptions.map((p) => ({ value: String(p.id), label: p.code ? `${p.name} (${p.code})` : p.name }))}
+                    options={(positionNotConfigured ? [...activePositions, positionValue] : activePositions)
+                      .map((position) => ({ value: position, label: position }))}
                   />
-                </Field>
+                </AntForm.Item>
+              </Box>
+              <Box sx={SPAN_HALF_THIRD}>
+                <AntForm.Item name="base_level" label={t('employee.field.baseLevel')} style={NO_ITEM_MARGIN}>
+                  <AntSelect
+                    options={(Object.keys(BASE_LEVEL_LABELS) as BaseLevel[]).map((value) => ({
+                      value,
+                      label: t(`employee.baseLevel.${value}`),
+                    }))}
+                  />
+                </AntForm.Item>
+              </Box>
+              <Box sx={SPAN_FULL}>
+                <Box sx={{ border: 1, borderColor: 'divider', borderRadius: 1, bgcolor: 'action.hover', px: 2, py: 1.5 }}>
+                  <AntForm.Item name="is_project_resource" valuePropName="checked" noStyle>
+                    <AntCheckbox>{t('employee.field.projectResource')}</AntCheckbox>
+                  </AntForm.Item>
+                  <Text variant="caption" color="text.secondary" sx={{ display: 'block', ml: 4, mt: 0.5 }}>
+                    {t('employee.field.projectResourceHint')}
+                  </Text>
+                </Box>
               </Box>
             </FormSection>
-          )}
-        </Box>
+
+            <FormSection title={t('employee.label.sectionContact')}>
+              <Box sx={SPAN_HALF}>
+                <AntForm.Item name="email" label={t('employee.field.email')} style={NO_ITEM_MARGIN}>
+                  <AntInput />
+                </AntForm.Item>
+              </Box>
+              <Box sx={SPAN_HALF}>
+                <AntForm.Item name="phone" label={t('employee.field.phone')} style={NO_ITEM_MARGIN}>
+                  <AntInput />
+                </AntForm.Item>
+              </Box>
+              <Box sx={SPAN_FULL}>
+                <AntForm.Item name="tech_stack" label={t('employee.field.techStack')} style={NO_ITEM_MARGIN}>
+                  <AntSelect mode="multiple" options={techStackOptions.map((name) => ({ value: name, label: name }))} />
+                </AntForm.Item>
+              </Box>
+            </FormSection>
+
+            {!editingEmp && (
+              <FormSection title={t('employee.label.sectionProject')}>
+                <Box sx={SPAN_FULL}>
+                  <AntForm.Item
+                    name="project_id"
+                    label={t('employee.field.project')}
+                    extra={t('employee.message.projectHint')}
+                    style={NO_ITEM_MARGIN}
+                  >
+                    <AntSelect
+                      showSearch
+                      optionFilterProp="label"
+                      allowClear
+                      notFoundContent={t('employee.message.noProject')}
+                      options={projectOptions.map((p) => ({ value: String(p.id), label: p.code ? `${p.name} (${p.code})` : p.name }))}
+                    />
+                  </AntForm.Item>
+                </Box>
+              </FormSection>
+            )}
+          </Box>
+        </AntForm>
       </AntModal>
 
       {/* Detail Drawer */}
@@ -2041,88 +2048,87 @@ export function EmployeeListPage() {
         width={480}
         footer={[
           <AntButton key="cancel" onClick={() => setResignEmp(null)} disabled={resignLoading}>{t('common.action.cancel')}</AntButton>,
-          <AntButton key="ok" color="orange" variant="solid" onClick={handleConfirmResign} disabled={resignLoading}>
+          <AntButton key="ok" color="orange" variant="solid" onClick={() => resignDialog.submit()} disabled={resignLoading}>
             {resignLoading ? t('lifecycle.resign.submitting') : t('lifecycle.resign.confirmBtn')}
           </AntButton>,
         ]}
       >
-        <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <AntAlert type="warning" showIcon title={t('lifecycle.resign.subtitle')} />
-          <Box sx={FORM_GRID}>
-            <Box sx={SPAN_HALF}>
-              <Field label={t('lifecycle.resign.resignDate')} required>
-                <AntInput
-                  type="date"
-                  value={resignForm.resignDate}
-                  onChange={(e) => setResignForm((f) => ({ ...f, resignDate: e.target.value }))}
-                />
-              </Field>
-            </Box>
-            <Box sx={SPAN_HALF}>
-              <Field label={t('lifecycle.resign.reason')}>
-                <AntInput
-                  value={resignForm.reason}
-                  placeholder={t('lifecycle.resign.reasonPlaceholder')}
-                  onChange={(e) => setResignForm((f) => ({ ...f, reason: e.target.value }))}
-                />
-              </Field>
-            </Box>
-          </Box>
-
-          {/* Active Allocations Check */}
-          <Box sx={{ p: 1.5, borderRadius: 1.5, border: '1px solid', borderColor: 'divider', bgcolor: 'grey.50' }}>
-            <Text variant="subtitle2" sx={{ mb: 1 }}>
-              {t('lifecycle.resign.sectionAllocations', { count: resignEndingAllocations.length })}
-            </Text>
-            {resignEndingAllocations.length === 0 ? (
-              <Text variant="body2" color="text.secondary">{t('lifecycle.resign.noAllocations')}</Text>
-            ) : (
-              <>
-                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75, mb: 1 }}>
-                  {resignEndingAllocations.map((a) => (
-                    <Box key={a.id} sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                      <Text variant="body2">{a.project?.name || `#${a.project_id}`} ({a.role || '-'})</Text>
-                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                        {a.status !== 'active' && (
-                          <AntTag variant="outlined">{t(`allocation.status.${a.status}`, { defaultValue: a.status })}</AntTag>
-                        )}
-                        <AntTag color="blue">{`${a.allocation_pct}%`}</AntTag>
-                      </Box>
-                    </Box>
-                  ))}
-                </Box>
-                <Text variant="body2" color="text.secondary">{t('lifecycle.resign.allocationsEnd')}</Text>
-              </>
-            )}
-          </Box>
-
-          {/* Assigned Assets Check */}
-          <Box sx={{ p: 1.5, borderRadius: 1.5, border: '1px solid', borderColor: 'divider', bgcolor: 'grey.50' }}>
-            <Text variant="subtitle2" sx={{ mb: 1 }}>
-              {t('lifecycle.resign.sectionAssets', { count: empAssignedAssets.length })}
-            </Text>
-            {empAssignedAssets.length === 0 ? (
-              <Text variant="body2" color="text.secondary">{t('lifecycle.resign.noAssets')}</Text>
-            ) : (
-              <>
-                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75, mb: 1 }}>
-                  {empAssignedAssets.map((asset) => (
-                    <Box key={asset.id} sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                      <Text variant="body2">{asset.name} ({asset.asset_no || '-'})</Text>
-                      <AntTag>{t(`asset.type.${asset.asset_type}`, { defaultValue: asset.asset_type })}</AntTag>
-                    </Box>
-                  ))}
-                </Box>
-                <AntCheckbox
-                  checked={resignForm.autoReturnAssets}
-                  onChange={(e) => setResignForm((f) => ({ ...f, autoReturnAssets: e.target.checked }))}
+        <AntForm form={resignDialog} layout="vertical" onFinish={handleConfirmResign} initialValues={emptyResignForm()}>
+          <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
+            <AntAlert type="warning" showIcon title={t('lifecycle.resign.subtitle')} />
+            <Box sx={FORM_GRID}>
+              <Box sx={SPAN_HALF}>
+                {/* The closing day is what the whole dialog hangs on, so the form asks for it itself. */}
+                <AntForm.Item
+                  name="resign_date"
+                  label={t('lifecycle.resign.resignDate')}
+                  rules={[{ required: true, message: t('lifecycle.resign.dateRequired') }]}
+                  style={NO_ITEM_MARGIN}
                 >
-                  <Text variant="body2" component="span">{t('lifecycle.resign.autoReturnAssets')}</Text>
-                </AntCheckbox>
-              </>
-            )}
+                  <AntInput type="date" />
+                </AntForm.Item>
+              </Box>
+              <Box sx={SPAN_HALF}>
+                <AntForm.Item name="reason" label={t('lifecycle.resign.reason')} style={NO_ITEM_MARGIN}>
+                  <AntInput placeholder={t('lifecycle.resign.reasonPlaceholder')} />
+                </AntForm.Item>
+              </Box>
+            </Box>
+
+            {/* Active Allocations Check */}
+            <Box sx={{ p: 1.5, borderRadius: 1.5, border: '1px solid', borderColor: 'divider', bgcolor: 'grey.50' }}>
+              <Text variant="subtitle2" sx={{ mb: 1 }}>
+                {t('lifecycle.resign.sectionAllocations', { count: resignEndingAllocations.length })}
+              </Text>
+              {resignEndingAllocations.length === 0 ? (
+                <Text variant="body2" color="text.secondary">{t('lifecycle.resign.noAllocations')}</Text>
+              ) : (
+                <>
+                  <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75, mb: 1 }}>
+                    {resignEndingAllocations.map((a) => (
+                      <Box key={a.id} sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                        <Text variant="body2">{a.project?.name || `#${a.project_id}`} ({a.role || '-'})</Text>
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                          {a.status !== 'active' && (
+                            <AntTag variant="outlined">{t(`allocation.status.${a.status}`, { defaultValue: a.status })}</AntTag>
+                          )}
+                          <AntTag color="blue">{`${a.allocation_pct}%`}</AntTag>
+                        </Box>
+                      </Box>
+                    ))}
+                  </Box>
+                  <Text variant="body2" color="text.secondary">{t('lifecycle.resign.allocationsEnd')}</Text>
+                </>
+              )}
+            </Box>
+
+            {/* Assigned Assets Check */}
+            <Box sx={{ p: 1.5, borderRadius: 1.5, border: '1px solid', borderColor: 'divider', bgcolor: 'grey.50' }}>
+              <Text variant="subtitle2" sx={{ mb: 1 }}>
+                {t('lifecycle.resign.sectionAssets', { count: empAssignedAssets.length })}
+              </Text>
+              {empAssignedAssets.length === 0 ? (
+                <Text variant="body2" color="text.secondary">{t('lifecycle.resign.noAssets')}</Text>
+              ) : (
+                <>
+                  <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75, mb: 1 }}>
+                    {empAssignedAssets.map((asset) => (
+                      <Box key={asset.id} sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                        <Text variant="body2">{asset.name} ({asset.asset_no || '-'})</Text>
+                        <AntTag>{t(`asset.type.${asset.asset_type}`, { defaultValue: asset.asset_type })}</AntTag>
+                      </Box>
+                    ))}
+                  </Box>
+                  <AntForm.Item name="return_assets" valuePropName="checked" noStyle>
+                    <AntCheckbox>
+                      <Text variant="body2" component="span">{t('lifecycle.resign.autoReturnAssets')}</Text>
+                    </AntCheckbox>
+                  </AntForm.Item>
+                </>
+              )}
+            </Box>
           </Box>
-        </Box>
+        </AntForm>
       </AntModal>
 
       {/* Onboarding Next Steps Guide Dialog */}

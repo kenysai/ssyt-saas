@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { formatDate } from '@/utils/date'
-import { Button, Input, Modal, Select, Skeleton, Tabs, Tag } from 'antd'
+import { Button, Form, Input, Modal, Select, Skeleton, Tabs, Tag } from 'antd'
 import { PlusOutlined as AddIcon, DeleteOutlined as DeleteIcon } from '@ant-design/icons'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -8,7 +8,7 @@ import { certificationApi, clientCertificationApi, type EmployeeClientCertificat
 import { projectApi } from '@/modules/project/api'
 import { useToast, clientLabel } from '@/components'
 import { apiErrorMessage } from '@/utils/apiError'
-import { Box, Field, Text } from '@/ui'
+import { Box, Text } from '@/ui'
 
 interface EmployeeProjectInfoProps {
   employeeId: number
@@ -21,6 +21,22 @@ interface Cert {
   certified_at: string
   notes?: string
 }
+
+// What a certification is entered with: the level, the day it was awarded and a note.
+interface CertFormValues {
+  level: string
+  certified_at: string
+  notes: string
+}
+
+interface ClientCertFormValues extends CertFormValues {
+  client_id?: number
+}
+
+const CERT_EMPTY: CertFormValues = { level: '', certified_at: '', notes: '' }
+const CLIENT_CERT_EMPTY: ClientCertFormValues = { ...CERT_EMPTY, client_id: undefined }
+// The box holding the dialog's fields already spaces them out; antd's own item margin would be added to it.
+const NO_ITEM_MARGIN = { marginBottom: 0 }
 
 // The colour of the level tag: antd has no `primary` / `secondary`, it has the palette names.
 const TAG_COLORS = { primary: 'blue', secondary: 'purple' } as const
@@ -61,12 +77,10 @@ export function EmployeeProjectInfo({ employeeId, employeeName }: EmployeeProjec
   const [certDialogOpen, setCertDialogOpen] = useState(false)
   const [clientCertDialogOpen, setClientCertDialogOpen] = useState(false)
   const [selectedProjectId, setSelectedProjectId] = useState<number>(0)
-  const [selectedClientId, setSelectedClientId] = useState<number>(0)
-  const [certForm, setCertForm] = useState({
-    level: '',
-    certified_at: '',
-    notes: '',
-  })
+  // Each dialog holds its own values and rules: the create button hands the form over, which refuses an
+  // empty level or date and writes the message under the field it is missing from.
+  const [certForm] = Form.useForm<CertFormValues>()
+  const [clientCertForm] = Form.useForm<ClientCertFormValues>()
   const toast = useToast()
   const queryClient = useQueryClient()
 
@@ -82,25 +96,35 @@ export function EmployeeProjectInfo({ employeeId, employeeName }: EmployeeProjec
   })
 
   const createCertMutation = useMutation({
-    mutationFn: (data: { employee_id: number; project_id: number; level: string; certified_at: string; notes?: string }) =>
-      certificationApi.create(data),
+    mutationFn: (values: CertFormValues) => certificationApi.create({
+      employee_id: employeeId,
+      project_id: selectedProjectId,
+      level: values.level,
+      certified_at: values.certified_at,
+      notes: values.notes,
+    }),
     onSuccess: () => {
       toast.success(t('employeeCert.toast.projectCreateSuccess'))
       queryClient.invalidateQueries({ queryKey: ['certifications', 'all', employeeId] })
       setCertDialogOpen(false)
-      setCertForm({ level: '', certified_at: '', notes: '' })
+      certForm.resetFields()
     },
     onError: (e: unknown) => toast.error(apiErrorMessage(e, t('employeeCert.toast.projectCreateFailed'))),
   })
 
   const createClientCertMutation = useMutation({
-    mutationFn: (data: { employee_id: number; client_id: number; level: string; certified_at: string; notes?: string }) =>
-      clientCertificationApi.create(data),
+    mutationFn: (values: ClientCertFormValues) => clientCertificationApi.create({
+      employee_id: employeeId,
+      client_id: Number(values.client_id),
+      level: values.level,
+      certified_at: values.certified_at,
+      notes: values.notes,
+    }),
     onSuccess: () => {
       toast.success(t('employeeCert.toast.clientCreateSuccess'))
       queryClient.invalidateQueries({ queryKey: ['certifications', 'all', employeeId] })
       setClientCertDialogOpen(false)
-      setCertForm({ level: '', certified_at: '', notes: '' })
+      clientCertForm.resetFields()
     },
     onError: (e: unknown) => toast.error(apiErrorMessage(e, t('employeeCert.toast.clientCreateFailed'))),
   })
@@ -250,48 +274,41 @@ export function EmployeeProjectInfo({ employeeId, employeeName }: EmployeeProjec
           <Button
             key="ok"
             type="primary"
-            onClick={() => {
-              if (!certForm.level || !certForm.certified_at) {
-                toast.error(t('employeeCert.toast.levelAndDateRequired'))
-                return
-              }
-              createCertMutation.mutate({
-                employee_id: employeeId,
-                project_id: selectedProjectId,
-                level: certForm.level,
-                certified_at: certForm.certified_at,
-                notes: certForm.notes,
-              })
-            }}
+            onClick={() => certForm.submit()}
             disabled={createCertMutation.isPending}
           >
             {t('common.action.create')}
           </Button>,
         ]}
       >
-        <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <Field label={t('employeeCert.field.level')} required>
-            <Input
-              value={certForm.level}
-              onChange={(e) => setCertForm({ ...certForm, level: e.target.value })}
-              placeholder={t('employeeCert.field.levelPlaceholder')}
-            />
-          </Field>
-          <Field label={t('employeeCert.field.certDate')} required>
-            <Input
-              type="date"
-              value={certForm.certified_at}
-              onChange={(e) => setCertForm({ ...certForm, certified_at: e.target.value })}
-            />
-          </Field>
-          <Field label={t('employeeCert.field.notes')}>
-            <Input.TextArea
-              value={certForm.notes}
-              onChange={(e) => setCertForm({ ...certForm, notes: e.target.value })}
-              autoSize={{ minRows: 2 }}
-            />
-          </Field>
-        </Box>
+        <Form
+          form={certForm}
+          layout="vertical"
+          onFinish={(values) => createCertMutation.mutate(values)}
+          initialValues={CERT_EMPTY}
+        >
+          <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
+            <Form.Item
+              name="level"
+              label={t('employeeCert.field.level')}
+              rules={[{ required: true, message: t('employeeCert.toast.levelAndDateRequired') }]}
+              style={NO_ITEM_MARGIN}
+            >
+              <Input placeholder={t('employeeCert.field.levelPlaceholder')} />
+            </Form.Item>
+            <Form.Item
+              name="certified_at"
+              label={t('employeeCert.field.certDate')}
+              rules={[{ required: true, message: t('employeeCert.toast.levelAndDateRequired') }]}
+              style={NO_ITEM_MARGIN}
+            >
+              <Input type="date" />
+            </Form.Item>
+            <Form.Item name="notes" label={t('employeeCert.field.notes')} style={NO_ITEM_MARGIN}>
+              <Input.TextArea autoSize={{ minRows: 2 }} />
+            </Form.Item>
+          </Box>
+        </Form>
       </Modal>
 
       {/* Add Client Cert Dialog */}
@@ -305,55 +322,49 @@ export function EmployeeProjectInfo({ employeeId, employeeName }: EmployeeProjec
           <Button
             key="ok"
             type="primary"
-            onClick={() => {
-              if (!selectedClientId || !certForm.level || !certForm.certified_at) {
-                toast.error(t('employeeCert.toast.clientLevelDateRequired'))
-                return
-              }
-              createClientCertMutation.mutate({
-                employee_id: employeeId,
-                client_id: selectedClientId,
-                level: certForm.level,
-                certified_at: certForm.certified_at,
-                notes: certForm.notes,
-              })
-            }}
+            onClick={() => clientCertForm.submit()}
             disabled={createClientCertMutation.isPending}
           >
             {t('common.action.create')}
           </Button>,
         ]}
       >
-        <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <Field label={t('employeeCert.field.client')} required>
-            <Select
-              value={selectedClientId}
-              onChange={(value: number) => setSelectedClientId(value)}
-              options={clients.map((client) => ({ value: client.id, label: clientLabel(client.shortName, client.name) }))}
-            />
-          </Field>
-          <Field label={t('employeeCert.field.level')} required>
-            <Input
-              value={certForm.level}
-              onChange={(e) => setCertForm({ ...certForm, level: e.target.value })}
-              placeholder={t('employeeCert.field.levelPlaceholder')}
-            />
-          </Field>
-          <Field label={t('employeeCert.field.certDate')} required>
-            <Input
-              type="date"
-              value={certForm.certified_at}
-              onChange={(e) => setCertForm({ ...certForm, certified_at: e.target.value })}
-            />
-          </Field>
-          <Field label={t('employeeCert.field.notes')}>
-            <Input.TextArea
-              value={certForm.notes}
-              onChange={(e) => setCertForm({ ...certForm, notes: e.target.value })}
-              autoSize={{ minRows: 2 }}
-            />
-          </Field>
-        </Box>
+        <Form
+          form={clientCertForm}
+          layout="vertical"
+          onFinish={(values) => createClientCertMutation.mutate(values)}
+          initialValues={CLIENT_CERT_EMPTY}
+        >
+          <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
+            <Form.Item
+              name="client_id"
+              label={t('employeeCert.field.client')}
+              rules={[{ required: true, message: t('employeeCert.toast.clientLevelDateRequired') }]}
+              style={NO_ITEM_MARGIN}
+            >
+              <Select options={clients.map((client) => ({ value: client.id, label: clientLabel(client.shortName, client.name) }))} />
+            </Form.Item>
+            <Form.Item
+              name="level"
+              label={t('employeeCert.field.level')}
+              rules={[{ required: true, message: t('employeeCert.toast.clientLevelDateRequired') }]}
+              style={NO_ITEM_MARGIN}
+            >
+              <Input placeholder={t('employeeCert.field.levelPlaceholder')} />
+            </Form.Item>
+            <Form.Item
+              name="certified_at"
+              label={t('employeeCert.field.certDate')}
+              rules={[{ required: true, message: t('employeeCert.toast.clientLevelDateRequired') }]}
+              style={NO_ITEM_MARGIN}
+            >
+              <Input type="date" />
+            </Form.Item>
+            <Form.Item name="notes" label={t('employeeCert.field.notes')} style={NO_ITEM_MARGIN}>
+              <Input.TextArea autoSize={{ minRows: 2 }} />
+            </Form.Item>
+          </Box>
+        </Form>
       </Modal>
     </Box>
   )
