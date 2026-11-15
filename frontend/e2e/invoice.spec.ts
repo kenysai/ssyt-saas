@@ -88,7 +88,8 @@ test.describe('invoice tool', () => {
     await createSeller(uniq('E2ESeller'))
     await page.goto('/tools/invoice')
     await page.getByRole('button', { name: t('invoice.action.generate') }).click()
-    await expect(page.getByRole('alert').filter({ hasText: t('common.toast.requiredFields') })).toBeVisible()
+    // the fields that are missing say so under themselves, and nothing is issued
+    await expect(page.getByText(t('common.toast.requiredFields')).first()).toBeVisible()
   })
 
   test('voiding needs a reason, marks the invoice void and takes the void button away', async ({ page }) => {

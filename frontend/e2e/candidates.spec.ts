@@ -28,9 +28,9 @@ test.describe('recruitment candidates', () => {
     // "录入候选人" opens the resume upload; the manual form is the link inside it
     await page.getByRole('dialog').getByRole('button', { name: t('recruit.intake.upload.manualLink') }).click()
     const dialog = page.getByRole('dialog')
-    // required fields are checked before anything is sent
+    // required fields are checked before anything is sent, and said under the field
     await dialog.getByRole('button', { name: t('common.action.create') }).click()
-    await expect(toast(page, t('recruit.message.nameRequired'))).toBeVisible()
+    await expect(dialog.getByText(t('recruit.message.nameRequired'))).toBeVisible()
     await dialog.getByLabel(t('recruit.field.name')).fill(name)
     await dialog.getByLabel(t('recruit.field.phone')).fill(`13${String(Date.now()).slice(-9)}`)
     await dialog.getByRole('combobox', { name: t('recruit.field.job_id') }).click()

@@ -50,7 +50,8 @@ test.describe('recruitment project teams and jobs', () => {
     await dialog.getByLabel(t('recruit.field.salary_min')).fill('30')
     await dialog.getByLabel(t('recruit.field.salary_max')).fill('20')
     await dialog.getByRole('button', { name: t('common.action.save') }).click()
-    await expect(toast(page, t('recruit.message.salaryRange'))).toBeVisible()
+    // the rule is said under the ceiling's box, and nothing was created
+    await expect(dialog.getByText(t('recruit.message.salaryRange'))).toBeVisible()
     await dialog.getByLabel(t('recruit.field.salary_min')).fill('15')
     await dialog.getByLabel(t('recruit.field.salary_max')).fill('25')
     await dialog.getByRole('button', { name: t('common.action.save') }).click()
