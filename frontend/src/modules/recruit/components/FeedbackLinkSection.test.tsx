@@ -139,6 +139,20 @@ describe('FeedbackLinkSection', () => {
     })))
   })
 
+  it('asks for a recipient under its own box when none was filled in, and sends nothing', async () => {
+    vi.spyOn(employeeApi, 'list').mockResolvedValue({ success: true, data: { items: [], total: 0, page: 1, pageSize: 20 } })
+    const sendSpy = vi.spyOn(wecomApi.notifications, 'send')
+    const issue = vi.spyOn(interviewApi, 'feedbackToken')
+
+    show(waiting())
+    await userEvent.click(screen.getByRole('button', { name: '企微推送面试官' }))
+    expect(await screen.findByText(/未匹配到面试官/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: '立即发送' }))
+    expect(await screen.findByText('请填写接收人企微账号')).toBeInTheDocument()
+    expect(sendSpy).not.toHaveBeenCalled()
+    expect(issue).not.toHaveBeenCalled()
+  })
+
   it('warns when interviewer has no matching WeCom userid and resolves manually typed employee name to userid', async () => {
     const listSpy = vi.spyOn(employeeApi, 'list').mockImplementation(async (params) => {
       if (params?.name === '李四') {

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Alert, Button, Checkbox, Input, Modal, Select, Tag } from 'antd'
+import { Alert, Button, Checkbox, Form, Input, Modal, Select, Tag } from 'antd'
 import {
   CheckOutlined as AcceptIcon, CloseOutlined as RejectIcon, CopyOutlined as CopyIcon, DeleteOutlined as DeleteIcon,
   EditOutlined as EditIcon, FilePdfOutlined as PdfIcon, FileTextOutlined as OfferIcon, HourglassOutlined as PendingIcon,
@@ -8,7 +8,7 @@ import {
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ConfirmDialog, InfoHint, useToast } from '@/components'
-import { Box, Field, Text, type Sx } from '@/ui'
+import { Box, Text, type Sx } from '@/ui'
 import palette from '@/theme/palette'
 import { companyApi, type Company } from '@/modules/company/api'
 import { workplaceApi, type Workplace } from '@/modules/workplace/api'
@@ -60,6 +60,21 @@ function LetterBox({ children }: { children: ReactNode }) {
 
 const EMPTY_REJECT = { reason: '', note: '', move: false }
 
+// A column of fields spaces its rows with its own gap, so a form item in one adds no margin of its own.
+const NO_ITEM_MARGIN = { marginBottom: 0 }
+
+interface RejectValues {
+  reason: string
+  note: string
+  move: boolean
+}
+
+interface OfferEmailValues {
+  to: string
+  subject: string
+  body: string
+}
+
 // What a response that is not a success means: the server's own refusal, thrown so the caller treats it like any
 // failed call.
 function data<T>(res: { success?: boolean; data?: T } | undefined): T {
@@ -79,7 +94,17 @@ export function OfferTab({ candidate, canOffer }: { candidate: CandidateDetail; 
   const [form, setForm] = useState<OfferFormState>(() => emptyOfferForm(candidate.job_title ?? ''))
   const [confirm, setConfirm] = useState<Confirm | null>(null)
   const [rejecting, setRejecting] = useState<number | null>(null)
-  const [reject, setReject] = useState(EMPTY_REJECT)
+  // What a refusal is recorded with lives in the form of the panel: its reason, its note and whether the candidate is
+  // moved along with it.
+  const [rejectForm] = Form.useForm<RejectValues>()
+  const rejectMove = Form.useWatch('move', rejectForm) ?? false
+  const rejectReason = Form.useWatch('reason', rejectForm) ?? ''
+  // The draft of the offer email lives in the form of its dialog; the buttons around it (the two copies, and the mail
+  // client) read it while it is typed in.
+  const [emailForm] = Form.useForm<OfferEmailValues>()
+  const emailTo = Form.useWatch('to', emailForm)
+  const emailSubject = Form.useWatch('subject', emailForm)
+  const emailBody = Form.useWatch('body', emailForm)
   const [print, setPrint] = useState<OfferLetterData | null>(null)
   const [busy, setBusy] = useState(false)
   const [linkCopied, setLinkCopied] = useState<number | null>(null)
@@ -87,6 +112,24 @@ export function OfferTab({ candidate, canOffer }: { candidate: CandidateDetail; 
   const [emailDialog, setEmailDialog] = useState<{ to: string; subject: string; body: string } | null>(null)
   const timers = useRef<number[]>([])
   useEffect(() => () => timers.current.forEach(window.clearTimeout), [])
+  // The refusal panel is opened for one offer at a time and its form outlives it, so what was left in it is put back
+  // to the empty refusal when it opens for one.
+  useEffect(() => {
+    if (rejecting !== null) rejectForm.resetFields()
+  }, [rejecting, rejectForm])
+  // The same for the offer email: its form outlives the dialog, and is filled from the offer each time it opens.
+  useEffect(() => {
+    if (emailDialog === null) return
+    emailForm.resetFields()
+    emailForm.setFieldsValue(emailDialog)
+  }, [emailDialog, emailForm])
+  // The draft of the email as it stands: what is typed in the form, or what the dialog was opened with before the form
+  // has taken it over.
+  const email = {
+    to: emailTo ?? emailDialog?.to ?? '',
+    subject: emailSubject ?? emailDialog?.subject ?? '',
+    body: emailBody ?? emailDialog?.body ?? '',
+  }
   const flash = (set: (id: number | null) => void, id: number) => {
     set(id)
     timers.current.push(window.setTimeout(() => set(null), FEEDBACK_MS))
@@ -212,15 +255,14 @@ export function OfferTab({ candidate, canOffer }: { candidate: CandidateDetail; 
     }
   })
 
-  const submitReject = (offerId: number) => run(async () => {
+  const submitReject = (offerId: number, values: RejectValues) => run(async () => {
     try {
-      data(await offerApi.reject(cid, offerId, { reason: reject.reason, note: reject.note.trim(), move_to_rejected: reject.move }))
+      data(await offerApi.reject(cid, offerId, { reason: values.reason, note: values.note.trim(), move_to_rejected: values.move }))
     } catch (err) {
       fail(err, t('recruit.toast.offerActionFailed'))
       return
     }
     setRejecting(null)
-    setReject(EMPTY_REJECT)
     refresh()
     toast.success(t('recruit.toast.offer_reject'))
   })
@@ -366,7 +408,7 @@ export function OfferTab({ candidate, canOffer }: { candidate: CandidateDetail; 
                       <Button size="small" type="primary" icon={<AcceptIcon aria-hidden />} disabled={busy || inPool} onClick={() => setConfirm({ kind: 'accept', offer: o })}>
                         {t('recruit.action.offerMarkAccepted')}
                       </Button>
-                      <Button size="small" danger icon={<RejectIcon aria-hidden />} disabled={busy || inPool} onClick={() => { setRejecting(o.id); setReject(EMPTY_REJECT) }}>
+                      <Button size="small" danger icon={<RejectIcon aria-hidden />} disabled={busy || inPool} onClick={() => setRejecting(o.id)}>
                         {t('recruit.action.offerMarkRejected')}
                       </Button>
                       <Button size="small" icon={<WithdrawIcon aria-hidden />} disabled={busy} onClick={() => setConfirm({ kind: 'withdraw', offer: o })}>
@@ -420,39 +462,44 @@ export function OfferTab({ candidate, canOffer }: { candidate: CandidateDetail; 
               {rejecting === o.id && (
                 <Box sx={{ p: 1.5, border: '1px solid', borderColor: 'error.light', borderRadius: 1, bgcolor: 'background.paper', display: 'flex', flexDirection: 'column', gap: 1.5 }} role="group" aria-label={t('recruit.label.offer.rejectTitle')}>
                   <Text variant="subtitle2" color="error.main">{t('recruit.label.offer.rejectTitle')}</Text>
-                  <Field label={t('recruit.label.offer.rejectReason')}>
-                    <Select
-                      value={reject.reason}
-                      onChange={(reason: string) => setReject({ ...reject, reason })}
-                      options={[
-                        { value: '', label: t('recruit.label.offer.pleaseChoose') },
-                        ...OFFER_REJECT_REASONS.map((r) => ({ value: r, label: offerReasonLabel(t, r) })),
-                      ]}
-                    />
-                  </Field>
-                  <Field label={t('recruit.label.offer.rejectNote')}>
-                    <Input.TextArea
-                      autoSize={{ minRows: 2 }}
-                      maxLength={500}
-                      placeholder={t('recruit.placeholder.offerRejectNote')}
-                      value={reject.note}
-                      onChange={(e) => setReject({ ...reject, note: e.target.value })}
-                    />
-                  </Field>
-                  <Box>
-                    <Checkbox checked={reject.move} onChange={(e) => setReject({ ...reject, move: e.target.checked })}>
-                      {t('recruit.label.offer.rejectMove')}
-                    </Checkbox>
-                    {reject.move && !reject.reason && (
-                      <Text variant="caption" color="error.main" sx={{ display: 'block', ml: 1.75 }}>{t('recruit.message.offerRejectReasonRequired')}</Text>
-                    )}
-                  </Box>
-                  <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1 }}>
-                    <Button size="small" onClick={() => setRejecting(null)}>{t('common.action.cancel')}</Button>
-                    <Button size="small" type="primary" danger disabled={busy || (reject.move && !reject.reason)} onClick={() => submitReject(o.id)}>
-                      {t('recruit.action.offerRejectConfirm')}
-                    </Button>
-                  </Box>
+                  <Form form={rejectForm} layout="vertical" initialValues={EMPTY_REJECT} onFinish={(values) => submitReject(o.id, values)}>
+                    {/* The tick of the candidate is the reason's rule: a refusal that moves them needs one, told under the
+                        reason's own box. */}
+                    <Form.Item
+                      name="reason"
+                      label={t('recruit.label.offer.rejectReason')}
+                      dependencies={['move']}
+                      rules={[{
+                        validator: (_, value: string) =>
+                          (rejectForm.getFieldValue('move') && !value ? Promise.reject(new Error(t('recruit.message.offerRejectReasonRequired'))) : Promise.resolve()),
+                      }]}
+                    >
+                      <Select
+                        options={[
+                          { value: '', label: t('recruit.label.offer.pleaseChoose') },
+                          ...OFFER_REJECT_REASONS.map((r) => ({ value: r, label: offerReasonLabel(t, r) })),
+                        ]}
+                      />
+                    </Form.Item>
+                    <Form.Item name="note" label={t('recruit.label.offer.rejectNote')}>
+                      <Input.TextArea
+                        autoSize={{ minRows: 2 }}
+                        maxLength={500}
+                        placeholder={t('recruit.placeholder.offerRejectNote')}
+                      />
+                    </Form.Item>
+                    <Box>
+                      <Form.Item name="move" valuePropName="checked" noStyle>
+                        <Checkbox>{t('recruit.label.offer.rejectMove')}</Checkbox>
+                      </Form.Item>
+                    </Box>
+                    <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1 }}>
+                      <Button size="small" onClick={() => setRejecting(null)}>{t('common.action.cancel')}</Button>
+                      <Button size="small" type="primary" danger disabled={busy || (rejectMove && !rejectReason)} onClick={() => rejectForm.submit()}>
+                        {t('recruit.action.offerRejectConfirm')}
+                      </Button>
+                    </Box>
+                  </Form>
                 </Box>
               )}
 
@@ -518,7 +565,7 @@ export function OfferTab({ candidate, canOffer }: { candidate: CandidateDetail; 
             key="subject"
             icon={<CopyIcon aria-hidden />}
             onClick={async () => {
-              if (await copyText(emailDialog.subject)) toast.success(t('projectLink.offerEmailCopied'))
+              if (await copyText(email.subject)) toast.success(t('projectLink.offerEmailCopied'))
             }}
           >
             {t('projectLink.offerEmailCopySubject')}
@@ -527,7 +574,7 @@ export function OfferTab({ candidate, canOffer }: { candidate: CandidateDetail; 
             key="body"
             icon={<CopyIcon aria-hidden />}
             onClick={async () => {
-              if (await copyText(emailDialog.body)) toast.success(t('projectLink.offerEmailCopied'))
+              if (await copyText(email.body)) toast.success(t('projectLink.offerEmailCopied'))
             }}
           >
             {t('projectLink.offerEmailCopyBody')}
@@ -536,38 +583,29 @@ export function OfferTab({ candidate, canOffer }: { candidate: CandidateDetail; 
             key="send"
             type="primary"
             icon={<EmailIcon aria-hidden />}
-            href={`mailto:${encodeURIComponent(emailDialog.to.trim())}?subject=${encodeURIComponent(emailDialog.subject)}&body=${encodeURIComponent(emailDialog.body)}`}
+            href={`mailto:${encodeURIComponent(email.to.trim())}?subject=${encodeURIComponent(email.subject)}&body=${encodeURIComponent(email.body)}`}
           >
             {t('projectLink.offerEmailOpenClient')}
           </Button>,
         ]}
       >
         {emailDialog && (
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 1 }}>
-            {!emailDialog.to.trim() && (
-              <Alert type="warning" title={t('projectLink.offerEmailMissingWarn')} />
-            )}
-            <Field label={t('projectLink.offerEmailToLabel')}>
-              <Input
-                placeholder={t('projectLink.offerEmailToPlaceholder')}
-                value={emailDialog.to}
-                onChange={(e) => setEmailDialog({ ...emailDialog, to: e.target.value })}
-              />
-            </Field>
-            <Field label={t('projectLink.offerEmailSubjectLabel')}>
-              <Input
-                value={emailDialog.subject}
-                onChange={(e) => setEmailDialog({ ...emailDialog, subject: e.target.value })}
-              />
-            </Field>
-            <Field label={t('projectLink.offerEmailBodyLabel')}>
-              <Input.TextArea
-                autoSize={{ minRows: 12, maxRows: 18 }}
-                value={emailDialog.body}
-                onChange={(e) => setEmailDialog({ ...emailDialog, body: e.target.value })}
-              />
-            </Field>
-          </Box>
+          <Form form={emailForm} layout="vertical" initialValues={emailDialog}>
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 1 }}>
+              {!email.to.trim() && (
+                <Alert type="warning" title={t('projectLink.offerEmailMissingWarn')} />
+              )}
+              <Form.Item name="to" label={t('projectLink.offerEmailToLabel')} style={NO_ITEM_MARGIN}>
+                <Input placeholder={t('projectLink.offerEmailToPlaceholder')} />
+              </Form.Item>
+              <Form.Item name="subject" label={t('projectLink.offerEmailSubjectLabel')} style={NO_ITEM_MARGIN}>
+                <Input />
+              </Form.Item>
+              <Form.Item name="body" label={t('projectLink.offerEmailBodyLabel')} style={NO_ITEM_MARGIN}>
+                <Input.TextArea autoSize={{ minRows: 12, maxRows: 18 }} />
+              </Form.Item>
+            </Box>
+          </Form>
         )}
       </Modal>
       <ConfirmDialog

@@ -108,6 +108,16 @@ describe('ResumeUploadDialog form', () => {
     expect(await screen.findByText('文件太大，不能超过 20 MB')).toBeInTheDocument()
     expect(spy).not.toHaveBeenCalled()
   })
+
+  it('wants a vacancy under its own box when the form is sent with none', async () => {
+    const { spy } = stream([])
+    open()
+    await pickFile()
+    // Without a vacancy the footer button stays off, so the form's own submit is what reaches the rule.
+    fireEvent.submit(document.querySelector('form.ant-form')!)
+    expect(await screen.findByText('请选择目标职位（AI 分析按职位做人岗匹配）')).toBeInTheDocument()
+    expect(spy).not.toHaveBeenCalled()
+  })
 })
 
 describe('ResumeUploadDialog results', () => {

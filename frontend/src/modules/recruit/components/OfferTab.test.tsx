@@ -321,7 +321,9 @@ describe('OfferTab: actions on an offer', () => {
     const confirm = within(panel).getByRole('button', { name: '确认拒绝' })
     await userEvent.click(within(panel).getByRole('checkbox'))
     expect(confirm).toBeDisabled() // moving the candidate to rejected needs a reason
-    expect(within(panel).getByText('勾选「移入淘汰」时必须填写拒绝原因')).toBeInTheDocument()
+    // the wording is the reason's own rule now, so it comes with the form's validation, a frame after the tick
+    expect(await within(panel).findByText('勾选「移入淘汰」时必须填写拒绝原因')).toBeInTheDocument()
+    expect(reject).not.toHaveBeenCalled() // and nothing was recorded on the way
     await userEvent.click(within(panel).getByRole('combobox'))
     // antd's pickable options are the popup's own items; its role="option" nodes are hidden copies of the three
     // around the active one, so the list is read where it is drawn.

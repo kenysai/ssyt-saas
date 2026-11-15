@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Alert, Button, Input, Modal, Spin, Tooltip } from 'antd'
+import { Alert, Button, Form, Input, Modal, Spin, Tooltip } from 'antd'
 import {
   CheckCircleOutlined as DoneIcon, ClockCircleOutlined as ClockIcon, CopyOutlined as CopyIcon, ExclamationCircleOutlined as WarnIcon,
   SendOutlined as SendIcon, SyncOutlined as RecycleIcon, WechatOutlined as WecomIcon,
@@ -24,6 +24,13 @@ interface FeedbackLinkSectionProps {
   canEdit: boolean
 }
 
+interface WecomPushValues {
+  wecom_user_ids: string
+}
+
+// The recipients as they were typed: a comma (either kind), a bar or a space stands between them.
+const wecomTokens = (raw: string) => raw.split(/[,，|\s]+/).map((s) => s.trim()).filter(Boolean)
+
 // The interviewer's feedback link of one interview: make it, copy the message that carries it, make a new one (the
 // old one stops working), or see that the answer came. The address is never shown: only the message to paste.
 export function FeedbackLinkSection({ candidateId, candidateName, jobTitle, interview, canEdit }: FeedbackLinkSectionProps) {
@@ -33,7 +40,10 @@ export function FeedbackLinkSection({ candidateId, candidateName, jobTitle, inte
   const [copied, setCopied] = useState(false)
   const [manual, setManual] = useState<string | null>(null) // the message, when the browser would not copy it
   const [wecomDialogOpen, setWecomDialogOpen] = useState(false)
-  const [wecomUserIds, setWecomUserIds] = useState('')
+  // The recipients live in the form of the push dialog: it holds them, refuses an empty list under the box and hands
+  // over only what was typed.
+  const [wecomForm] = Form.useForm<WecomPushValues>()
+  const wecomUserIds = Form.useWatch('wecom_user_ids', wecomForm) ?? ''
   const [wecomTargetName, setWecomTargetName] = useState('')
   const [wecomMatching, setWecomMatching] = useState(false)
   const [wecomMatchState, setWecomMatchState] = useState<'idle' | 'matched' | 'unmatched'>('idle')
@@ -44,7 +54,7 @@ export function FeedbackLinkSection({ candidateId, candidateName, jobTitle, inte
     const targetName = rawName.trim()
     if (isAutoInit) setWecomTargetName(targetName || interview.interviewer_name)
     if (!targetName) {
-      if (isAutoInit) setWecomUserIds('')
+      if (isAutoInit) wecomForm.setFieldValue('wecom_user_ids', '')
       setWecomMatchState('unmatched')
       return
     }
@@ -58,10 +68,10 @@ export function FeedbackLinkSection({ candidateId, candidateName, jobTitle, inte
       const exactWithWecom = exactAll.filter((emp) => Boolean(emp.wecom_userid?.trim()))
       if (exactWithWecom.length === 1 && exactWithWecom[0].wecom_userid) {
         setWecomTargetName(targetName)
-        setWecomUserIds(exactWithWecom[0].wecom_userid.trim())
+        wecomForm.setFieldValue('wecom_user_ids', exactWithWecom[0].wecom_userid.trim())
         setWecomMatchState('matched')
       } else if (isAutoInit) {
-        setWecomUserIds('')
+        wecomForm.setFieldValue('wecom_user_ids', '')
         setWecomMatchState('unmatched')
       } else if (exactAll.length > 0) {
         setWecomTargetName(targetName)
@@ -69,7 +79,7 @@ export function FeedbackLinkSection({ candidateId, candidateName, jobTitle, inte
       }
     } catch {
       if (isAutoInit) {
-        setWecomUserIds('')
+        wecomForm.setFieldValue('wecom_user_ids', '')
         setWecomMatchState('unmatched')
       }
     } finally {
@@ -102,19 +112,13 @@ export function FeedbackLinkSection({ candidateId, candidateName, jobTitle, inte
     return resolved
   }
 
-  const handlePushWecom = async () => {
-    const rawTokens = wecomUserIds
-      .split(/[,，|\s]+/)
-      .map((s) => s.trim())
-      .filter(Boolean)
-    if (rawTokens.length === 0) {
-      toast.error(t('projectLink.wecomUserIdRequired'))
-      return
-    }
+  const handlePushWecom = async (raw: string) => {
+    // The rule of the box has already answered: there is at least one recipient to resolve.
+    const rawTokens = wecomTokens(raw)
     setWecomSending(true)
     try {
       const ids = await resolveTokensToUserIds(rawTokens)
-      setWecomUserIds(ids.join(' | '))
+      wecomForm.setFieldValue('wecom_user_ids', ids.join(' | '))
       const tokenRes = await interviewApi.feedbackToken(candidateId, interview.id, false)
       await queryClient.invalidateQueries({ queryKey: ['interviews'] })
       const linkUrl = tokenRes.success && tokenRes.data ? window.location.origin + tokenRes.data.link : ''
@@ -250,45 +254,52 @@ export function FeedbackLinkSection({ candidateId, candidateName, jobTitle, inte
         onCancel={() => setWecomDialogOpen(false)}
         footer={[
           <Button key="cancel" onClick={() => setWecomDialogOpen(false)}>{t('common.action.cancel')}</Button>,
-          <Button key="ok" type="primary" disabled={wecomSending || wecomMatching} onClick={handlePushWecom}>
+          <Button key="ok" type="primary" disabled={wecomSending || wecomMatching} onClick={() => wecomForm.submit()}>
             {t('projectLink.wecomSendBtn')}
           </Button>,
         ]}
       >
-        <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-          {wecomMatching && (
-            <Loading size="small" sx={{ justifyContent: 'flex-start' }} />
-          )}
-          {!wecomMatching && wecomMatchState === 'matched' && (
-            <Alert
-              type="success"
-              showIcon
-              style={{ paddingTop: 4, paddingBottom: 4 }}
-              title={t('projectLink.wecomMatchedInfo', { name: wecomTargetName || interview.interviewer_name, userid: wecomUserIds })}
-            />
-          )}
-          {!wecomMatching && wecomMatchState === 'unmatched' && (
-            <Alert
-              type="warning"
-              showIcon
-              style={{ paddingTop: 4, paddingBottom: 4 }}
-              title={t('projectLink.wecomNoMatchWarn', { name: wecomTargetName || interview.interviewer_name })}
-            />
-          )}
-          <Field label={t('projectLink.wecomUserIdLabel')}>
-            <Input
-              placeholder={t('projectLink.wecomUserIdPlaceholder')}
-              value={wecomUserIds}
-              onChange={(e) => setWecomUserIds(e.target.value)}
-              onBlur={() => {
-                const trimmed = wecomUserIds.trim()
-                if (trimmed && !/[,，|\s]/.test(trimmed)) {
-                  void matchWecomByName(trimmed, false)
-                }
-              }}
-            />
-          </Field>
-        </Box>
+        <Form form={wecomForm} layout="vertical" onFinish={(values) => void handlePushWecom(values.wecom_user_ids)}>
+          <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+            {wecomMatching && (
+              <Loading size="small" sx={{ justifyContent: 'flex-start' }} />
+            )}
+            {!wecomMatching && wecomMatchState === 'matched' && (
+              <Alert
+                type="success"
+                showIcon
+                style={{ paddingTop: 4, paddingBottom: 4 }}
+                title={t('projectLink.wecomMatchedInfo', { name: wecomTargetName || interview.interviewer_name, userid: wecomUserIds })}
+              />
+            )}
+            {!wecomMatching && wecomMatchState === 'unmatched' && (
+              <Alert
+                type="warning"
+                showIcon
+                style={{ paddingTop: 4, paddingBottom: 4 }}
+                title={t('projectLink.wecomNoMatchWarn', { name: wecomTargetName || interview.interviewer_name })}
+              />
+            )}
+            <Form.Item
+              name="wecom_user_ids"
+              label={t('projectLink.wecomUserIdLabel')}
+              rules={[{
+                validator: (_, value: string) =>
+                  (wecomTokens(String(value ?? '')).length > 0 ? Promise.resolve() : Promise.reject(new Error(t('projectLink.wecomUserIdRequired')))),
+              }]}
+            >
+              <Input
+                placeholder={t('projectLink.wecomUserIdPlaceholder')}
+                onBlur={() => {
+                  const trimmed = wecomUserIds.trim()
+                  if (trimmed && !/[,，|\s]/.test(trimmed)) {
+                    void matchWecomByName(trimmed, false)
+                  }
+                }}
+              />
+            </Form.Item>
+          </Box>
+        </Form>
       </Modal>
     </Box>
   )

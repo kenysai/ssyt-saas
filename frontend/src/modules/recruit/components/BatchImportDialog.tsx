@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Alert, Button, Modal, Progress, Select, Spin, Tag } from 'antd'
+import { Alert, Button, Form, Modal, Progress, Select, Spin, Tag } from 'antd'
 import { CloseOutlined as CloseIcon, DeleteOutlined as RemoveIcon, UploadOutlined as UploadIcon } from '@ant-design/icons'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useToast } from '@/components'
-import { Box, Field, Loading, Text } from '@/ui'
+import { Box, Loading, Text } from '@/ui'
 import palette from '@/theme/palette'
 import { RESERVE_DIRECTIONS, RESERVE_REASONS, batchApi, jobApi, type BatchLog, type Job } from '../api'
 import { batchLogText } from '../analysis'
@@ -21,6 +21,12 @@ interface BatchImportDialogProps {
 }
 
 export const BATCH_POLL_MS = 800
+
+interface BatchFormValues {
+  job_id: string
+  reserve_direction: string
+  reserve_reason: string
+}
 
 const LOG_COLOR: Record<BatchLog['level'], string> = {
   // the log is on a dark ground: every colour is one that reads on it
@@ -42,10 +48,10 @@ export function BatchImportDialog({ onClose, onOpenCandidate, defaultScope = 'pi
   const { t } = useTranslation()
   const toast = useToast()
   const queryClient = useQueryClient()
+  // The vacancy (or the pool words) live in the form: it holds them and hands over what was picked.
+  const [form] = Form.useForm<BatchFormValues>()
+  const jobId = Form.useWatch('job_id', form) ?? ''
   const [scope, setScope] = useState<'pipeline' | 'pool'>(defaultScope)
-  const [jobId, setJobId] = useState('')
-  const [reserveReason, setReserveReason] = useState('')
-  const [reserveDirection, setReserveDirection] = useState('')
   const [files, setFiles] = useState<File[]>([])
   const [dragOver, setDragOver] = useState(false)
   const [taskId, setTaskId] = useState<string | null>(null)
@@ -56,8 +62,8 @@ export function BatchImportDialog({ onClose, onOpenCandidate, defaultScope = 'pi
   const jobs = listOf<Job>(jobsRes)
   // The first vacancy that is hiring is the default, as in rims.
   useEffect(() => {
-    if (!jobId && jobs.length > 0) setJobId(String(jobs[0].id))
-  }, [jobs, jobId])
+    if (!jobId && jobs.length > 0) form.setFieldValue('job_id', String(jobs[0].id))
+  }, [jobs, jobId, form])
 
   const progressQuery = useQuery({
     queryKey: ['resume-batch', taskId],
@@ -83,17 +89,17 @@ export function BatchImportDialog({ onClose, onOpenCandidate, defaultScope = 'pi
   }, [logCount])
 
   const start = useMutation({
-    mutationFn: () => {
-      const form = new FormData()
+    mutationFn: (values: BatchFormValues) => {
+      const body = new FormData()
       if (scope === 'pool') {
-        form.append('to_pool', 'true')
-        if (reserveReason) form.append('reserve_reason', reserveReason)
-        if (reserveDirection) form.append('reserve_direction', reserveDirection)
+        body.append('to_pool', 'true')
+        if (values.reserve_reason) body.append('reserve_reason', values.reserve_reason)
+        if (values.reserve_direction) body.append('reserve_direction', values.reserve_direction)
       } else {
-        form.append('job_id', jobId)
+        body.append('job_id', values.job_id)
       }
-      for (const f of files) form.append('files', f)
-      return batchApi.upload(form)
+      for (const f of files) body.append('files', f)
+      return batchApi.upload(body)
     },
     onSuccess: (res) => setTaskId(res.data.task_id),
     onError: (err) => toast.error(errorMessage(t, err, t('recruit.intake.batch.startFailed'))),
@@ -146,7 +152,7 @@ export function BatchImportDialog({ onClose, onOpenCandidate, defaultScope = 'pi
       footer={
         phase === 'select' ? [
           <Button key="cancel" onClick={onClose} disabled={start.isPending}>{t('common.action.cancel')}</Button>,
-          <Button key="start" type="primary" disabled={!canStart} onClick={() => start.mutate()}>
+          <Button key="start" type="primary" disabled={!canStart} onClick={() => form.submit()}>
             {t(scope === 'pool' ? 'recruit.intake.batch.startPool' : 'recruit.intake.batch.start')}
           </Button>,
         ] : (phase === 'done' || lost) ? [
@@ -156,121 +162,124 @@ export function BatchImportDialog({ onClose, onOpenCandidate, defaultScope = 'pi
       }
     >
       {phase === 'select' && (
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <Box>
-            <Text variant="caption" color="text.secondary">{t('recruit.intake.batch.scopeLabel')}</Text>
-            <Box role="group" aria-label={t('recruit.intake.batch.scopeLabel')} sx={CHOICES}>
-              <Button
-                size="small"
-                aria-pressed={scope === 'pipeline'}
-                type={scope === 'pipeline' ? 'primary' : 'default'}
-                onClick={() => setScope('pipeline')}
-              >
-                {t('recruit.intake.upload.scopePipeline')}
-              </Button>
-              <Button
-                size="small"
-                aria-pressed={scope === 'pool'}
-                type={scope === 'pool' ? 'primary' : 'default'}
-                onClick={() => setScope('pool')}
-              >
-                {t('recruit.intake.upload.scopePool')}
-              </Button>
+        <Form
+          form={form}
+          layout="vertical"
+          initialValues={{ job_id: '', reserve_direction: '', reserve_reason: '' }}
+          onFinish={(values) => start.mutate(values)}
+        >
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+            <Box>
+              <Text variant="caption" color="text.secondary">{t('recruit.intake.batch.scopeLabel')}</Text>
+              <Box role="group" aria-label={t('recruit.intake.batch.scopeLabel')} sx={CHOICES}>
+                <Button
+                  size="small"
+                  aria-pressed={scope === 'pipeline'}
+                  type={scope === 'pipeline' ? 'primary' : 'default'}
+                  onClick={() => setScope('pipeline')}
+                >
+                  {t('recruit.intake.upload.scopePipeline')}
+                </Button>
+                <Button
+                  size="small"
+                  aria-pressed={scope === 'pool'}
+                  type={scope === 'pool' ? 'primary' : 'default'}
+                  onClick={() => setScope('pool')}
+                >
+                  {t('recruit.intake.upload.scopePool')}
+                </Button>
+              </Box>
             </Box>
-          </Box>
-          {scope === 'pipeline' ? (
-            <Field label={t('recruit.intake.batch.targetJob')} required helperText={t('recruit.intake.batch.targetJobHint')}>
-              <Select value={jobId} onChange={(value: string) => setJobId(value)} options={jobOptions} />
-            </Field>
-          ) : (
-            <>
-              <Alert type="warning" title={t('recruit.intake.upload.poolHint')} />
-              <Box sx={{ display: 'flex', gap: 2 }}>
-                <Box sx={{ flex: 1 }}>
-                  <Field label={t('recruit.field.direction')}>
-                    <Select
-                      value={reserveDirection}
-                      onChange={(value: string) => setReserveDirection(value)}
-                      options={[
-                        { value: '', label: t('recruit.label.directionAny') },
-                        ...RESERVE_DIRECTIONS.map((d) => ({ value: d, label: directionLabel(t, d) })),
-                      ]}
-                    />
-                  </Field>
-                </Box>
-                <Box sx={{ flex: 1 }}>
-                  <Field label={t('recruit.field.reserveReason')}>
-                    <Select
-                      value={reserveReason}
-                      onChange={(value: string) => setReserveReason(value)}
-                      options={[
-                        { value: '', label: t('recruit.label.reasonUnset') },
-                        ...RESERVE_REASONS.map((r) => ({ value: r, label: reasonLabel(t, r) })),
-                      ]}
-                    />
-                  </Field>
-                </Box>
-              </Box>
-            </>
-          )}
-
-          <Box
-            onDragOver={(e) => { e.preventDefault(); setDragOver(true) }}
-            onDragLeave={() => setDragOver(false)}
-            onDrop={(e) => { e.preventDefault(); setDragOver(false); addFiles(Array.from(e.dataTransfer.files)) }}
-            onClick={() => input.current?.click()}
-            sx={{
-              p: 4, textAlign: 'center', cursor: 'pointer', border: '1px dashed',
-              borderColor: dragOver ? 'primary.main' : 'divider',
-              borderRadius: 1,
-              bgcolor: dragOver ? 'action.hover' : 'background.paper',
-            }}
-          >
-            <UploadIcon aria-hidden style={{ fontSize: 36, color: palette.primary.main }} />
-            <Text sx={{ fontWeight: 600, display: 'block' }}>{t('recruit.intake.batch.drop')}</Text>
-            <Text variant="caption" color="text.secondary">{t('recruit.intake.batch.dropHint', { advised: ADVISED_BATCH_FILES, max_mb: MAX_FILE_BYTES >> 20 })}</Text>
-            <input
-              ref={input}
-              type="file"
-              multiple
-              hidden
-              accept={RESUME_ACCEPT}
-              aria-label={t('recruit.intake.batch.fileInput')}
-              onClick={(e) => e.stopPropagation()}
-              onChange={(e) => { addFiles(Array.from(e.target.files ?? [])); e.target.value = '' }}
-            />
-          </Box>
-
-          {files.length > 0 && (
-            <>
-              <Text variant="body2">{t('recruit.intake.batch.selected', { count: files.length, size: formatFileSize(totalSize) })}</Text>
-              {files.length > ADVISED_BATCH_FILES && !tooMany && <Alert type="info" title={t('recruit.intake.batch.advised', { count: ADVISED_BATCH_FILES })} />}
-              {tooMany && <Alert type="error" title={t('recruit.message.batchTooManyFiles', { max: MAX_BATCH_FILES })} />}
-              {tooBig && <Alert type="error" title={t('recruit.message.fileTooLarge', { max_mb: MAX_BATCH_BYTES >> 20 })} />}
-              <Box sx={{ maxHeight: 224, overflow: 'auto', border: '1px solid', borderColor: 'divider', borderRadius: 1 }}>
-                {files.map((f) => (
-                  <Box
-                    key={fileKey(f)}
-                    sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1.5, py: 0.5, borderBottom: 1, borderColor: 'divider', '&:last-of-type': { borderBottom: 'none' } }}
-                  >
-                    <Box sx={{ flex: 1, minWidth: 0 }}>
-                      <Text variant="body2" noWrap>{f.name}</Text>
-                      <Text variant="caption" color="text.secondary" component="div">{formatFileSize(f.size)}</Text>
-                    </Box>
-                    <Button
-                      type="text"
-                      size="small"
-                      aria-label={`${t('recruit.intake.batch.remove')} ${f.name}`}
-                      icon={<RemoveIcon aria-hidden />}
-                      onClick={() => setFiles((p) => p.filter((x) => x !== f))}
-                    />
+            {scope === 'pipeline' ? (
+              <Form.Item name="job_id" label={t('recruit.intake.batch.targetJob')} extra={t('recruit.intake.batch.targetJobHint')} required>
+                <Select options={jobOptions} />
+              </Form.Item>
+            ) : (
+              <>
+                <Alert type="warning" title={t('recruit.intake.upload.poolHint')} />
+                <Box sx={{ display: 'flex', gap: 2 }}>
+                  <Box sx={{ flex: 1 }}>
+                    <Form.Item name="reserve_direction" label={t('recruit.field.direction')}>
+                      <Select
+                        options={[
+                          { value: '', label: t('recruit.label.directionAny') },
+                          ...RESERVE_DIRECTIONS.map((d) => ({ value: d, label: directionLabel(t, d) })),
+                        ]}
+                      />
+                    </Form.Item>
                   </Box>
-                ))}
-              </Box>
-            </>
-          )}
-          <Text variant="caption" color="text.secondary">{t('recruit.intake.batch.dedupHint')}</Text>
-        </Box>
+                  <Box sx={{ flex: 1 }}>
+                    <Form.Item name="reserve_reason" label={t('recruit.field.reserveReason')}>
+                      <Select
+                        options={[
+                          { value: '', label: t('recruit.label.reasonUnset') },
+                          ...RESERVE_REASONS.map((r) => ({ value: r, label: reasonLabel(t, r) })),
+                        ]}
+                      />
+                    </Form.Item>
+                  </Box>
+                </Box>
+              </>
+            )}
+
+            <Box
+              onDragOver={(e) => { e.preventDefault(); setDragOver(true) }}
+              onDragLeave={() => setDragOver(false)}
+              onDrop={(e) => { e.preventDefault(); setDragOver(false); addFiles(Array.from(e.dataTransfer.files)) }}
+              onClick={() => input.current?.click()}
+              sx={{
+                p: 4, textAlign: 'center', cursor: 'pointer', border: '1px dashed',
+                borderColor: dragOver ? 'primary.main' : 'divider',
+                borderRadius: 1,
+                bgcolor: dragOver ? 'action.hover' : 'background.paper',
+              }}
+            >
+              <UploadIcon aria-hidden style={{ fontSize: 36, color: palette.primary.main }} />
+              <Text sx={{ fontWeight: 600, display: 'block' }}>{t('recruit.intake.batch.drop')}</Text>
+              <Text variant="caption" color="text.secondary">{t('recruit.intake.batch.dropHint', { advised: ADVISED_BATCH_FILES, max_mb: MAX_FILE_BYTES >> 20 })}</Text>
+              <input
+                ref={input}
+                type="file"
+                multiple
+                hidden
+                accept={RESUME_ACCEPT}
+                aria-label={t('recruit.intake.batch.fileInput')}
+                onClick={(e) => e.stopPropagation()}
+                onChange={(e) => { addFiles(Array.from(e.target.files ?? [])); e.target.value = '' }}
+              />
+            </Box>
+
+            {files.length > 0 && (
+              <>
+                <Text variant="body2">{t('recruit.intake.batch.selected', { count: files.length, size: formatFileSize(totalSize) })}</Text>
+                {files.length > ADVISED_BATCH_FILES && !tooMany && <Alert type="info" title={t('recruit.intake.batch.advised', { count: ADVISED_BATCH_FILES })} />}
+                {tooMany && <Alert type="error" title={t('recruit.message.batchTooManyFiles', { max: MAX_BATCH_FILES })} />}
+                {tooBig && <Alert type="error" title={t('recruit.message.fileTooLarge', { max_mb: MAX_BATCH_BYTES >> 20 })} />}
+                <Box sx={{ maxHeight: 224, overflow: 'auto', border: '1px solid', borderColor: 'divider', borderRadius: 1 }}>
+                  {files.map((f) => (
+                    <Box
+                      key={fileKey(f)}
+                      sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1.5, py: 0.5, borderBottom: 1, borderColor: 'divider', '&:last-of-type': { borderBottom: 'none' } }}
+                    >
+                      <Box sx={{ flex: 1, minWidth: 0 }}>
+                        <Text variant="body2" noWrap>{f.name}</Text>
+                        <Text variant="caption" color="text.secondary" component="div">{formatFileSize(f.size)}</Text>
+                      </Box>
+                      <Button
+                        type="text"
+                        size="small"
+                        aria-label={`${t('recruit.intake.batch.remove')} ${f.name}`}
+                        icon={<RemoveIcon aria-hidden />}
+                        onClick={() => setFiles((p) => p.filter((x) => x !== f))}
+                      />
+                    </Box>
+                  ))}
+                </Box>
+              </>
+            )}
+            <Text variant="caption" color="text.secondary">{t('recruit.intake.batch.dedupHint')}</Text>
+          </Box>
+        </Form>
       )}
 
       {phase !== 'select' && (

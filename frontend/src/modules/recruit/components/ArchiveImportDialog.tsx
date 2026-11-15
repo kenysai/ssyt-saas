@@ -1,10 +1,10 @@
 import { useRef, useState } from 'react'
-import { Alert, Button, Modal, Select, Table } from 'antd'
+import { Alert, Button, Form, Modal, Select, Table } from 'antd'
 import { UploadOutlined as UploadIcon } from '@ant-design/icons'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useToast, InfoHint } from '@/components'
-import { Box, Field, Text } from '@/ui'
+import { Box, Text } from '@/ui'
 import palette from '@/theme/palette'
 import { ARCHIVE_MAX_BYTES, archiveApi, type ArchiveImportResult } from '../api'
 import { DEFAULT_RETENTION, RETENTION_OPTIONS, archiveFileTooBig, isArchiveFile, retentionDays, type RetentionKey } from '../archiveUtils'
@@ -15,6 +15,10 @@ interface ArchiveImportDialogProps {
   onClose: () => void
 }
 
+interface ArchiveImportValues {
+  retention: RetentionKey
+}
+
 // Imports a sheet of old resume records (.xlsx or .csv) into the library, then lets the importer choose which of its
 // columns the recruiters see on a duplicate hit. The batch is stored at once with no column opened, so closing the
 // dialog at the result leaves the safe default.
@@ -23,7 +27,8 @@ export function ArchiveImportDialog({ onClose }: ArchiveImportDialogProps) {
   const toast = useToast()
   const queryClient = useQueryClient()
   const [file, setFile] = useState<File | null>(null)
-  const [retention, setRetention] = useState<RetentionKey>(DEFAULT_RETENTION)
+  // How long the batch is kept lives in the form, together with the import it goes with.
+  const [form] = Form.useForm<ArchiveImportValues>()
   const [result, setResult] = useState<ArchiveImportResult | null>(null)
   const [pub, setPub] = useState<string[]>([])
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -31,7 +36,7 @@ export function ArchiveImportDialog({ onClose }: ArchiveImportDialogProps) {
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['resume-archive'] })
 
   const importing = useMutation({
-    mutationFn: () => archiveApi.import(file!, retentionDays(retention)),
+    mutationFn: (retention: RetentionKey) => archiveApi.import(file!, retentionDays(retention)),
     onSuccess: (res) => {
       setResult(res.data)
       refresh()
@@ -72,7 +77,7 @@ export function ArchiveImportDialog({ onClose }: ArchiveImportDialogProps) {
       onCancel={busy ? undefined : onClose}
       footer={!result ? [
         <Button key="cancel" onClick={onClose} disabled={busy}>{t('common.action.cancel')}</Button>,
-        <Button key="ok" type="primary" disabled={!file || busy} onClick={() => importing.mutate()}>
+        <Button key="ok" type="primary" disabled={!file || busy} onClick={() => form.submit()}>
           {t(importing.isPending ? 'recruit.archiveLib.import.working' : 'recruit.archiveLib.import.start')}
         </Button>,
       ] : [
@@ -81,45 +86,45 @@ export function ArchiveImportDialog({ onClose }: ArchiveImportDialogProps) {
       ]}
     >
       {!result ? (
-        <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <Box
-            sx={{
-              p: 2,
-              display: 'flex',
-              alignItems: 'center',
-              gap: 2,
-              border: '1px dashed',
-              borderColor: 'divider',
-              borderRadius: '12px',
-            }}
-          >
-            <UploadIcon aria-hidden style={{ fontSize: 24, color: palette.primary.main }} />
-            <Box sx={{ flex: 1, minWidth: 0 }}>
-              <Text variant="body2" sx={{ fontWeight: 600 }} noWrap>{file ? file.name : t('recruit.archiveLib.import.chooseFile')}</Text>
-              <Text variant="caption" color="text.secondary">{t('recruit.archiveLib.import.fileHint')}</Text>
+        <Form form={form} layout="vertical" initialValues={{ retention: DEFAULT_RETENTION }} onFinish={(values) => importing.mutate(values.retention)}>
+          <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
+            <Box
+              sx={{
+                p: 2,
+                display: 'flex',
+                alignItems: 'center',
+                gap: 2,
+                border: '1px dashed',
+                borderColor: 'divider',
+                borderRadius: '12px',
+              }}
+            >
+              <UploadIcon aria-hidden style={{ fontSize: 24, color: palette.primary.main }} />
+              <Box sx={{ flex: 1, minWidth: 0 }}>
+                <Text variant="body2" sx={{ fontWeight: 600 }} noWrap>{file ? file.name : t('recruit.archiveLib.import.chooseFile')}</Text>
+                <Text variant="caption" color="text.secondary">{t('recruit.archiveLib.import.fileHint')}</Text>
+              </Box>
+              {file && <Button size="small" danger disabled={busy} onClick={() => setFile(null)}>{t('recruit.intake.upload.clearFile')}</Button>}
+              <Button size="small" disabled={busy} onClick={() => fileInputRef.current?.click()}>
+                {t('recruit.intake.upload.pick')}
+              </Button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                hidden
+                accept=".xlsx,.csv"
+                aria-label={t('recruit.archiveLib.import.fileInput')}
+                onChange={(e) => { const f = e.target.files?.[0] ?? null; e.target.value = ''; pick(f) }}
+              />
             </Box>
-            {file && <Button size="small" danger disabled={busy} onClick={() => setFile(null)}>{t('recruit.intake.upload.clearFile')}</Button>}
-            <Button size="small" disabled={busy} onClick={() => fileInputRef.current?.click()}>
-              {t('recruit.intake.upload.pick')}
-            </Button>
-            <input
-              ref={fileInputRef}
-              type="file"
-              hidden
-              accept=".xlsx,.csv"
-              aria-label={t('recruit.archiveLib.import.fileInput')}
-              onChange={(e) => { const f = e.target.files?.[0] ?? null; e.target.value = ''; pick(f) }}
-            />
+            <Form.Item name="retention" label={t('recruit.archiveLib.retention.label')} extra={t('recruit.archiveLib.retention.hint')}>
+              <Select
+                disabled={busy}
+                options={RETENTION_OPTIONS.map((o) => ({ value: o.key, label: t(`recruit.archiveLib.retention.option.${o.key}`) }))}
+              />
+            </Form.Item>
           </Box>
-          <Field label={t('recruit.archiveLib.retention.label')} helperText={t('recruit.archiveLib.retention.hint')}>
-            <Select
-              value={retention}
-              disabled={busy}
-              onChange={(value: RetentionKey) => setRetention(value)}
-              options={RETENTION_OPTIONS.map((o) => ({ value: o.key, label: t(`recruit.archiveLib.retention.option.${o.key}`) }))}
-            />
-          </Field>
-        </Box>
+        </Form>
       ) : (
         <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
           <Alert
