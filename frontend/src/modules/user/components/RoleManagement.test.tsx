@@ -2,8 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/render'
-import { userApi } from '../api'
+import { userApi, type Role } from '../api'
 import { RoleManagement } from './RoleManagement'
+
+const role = (extra: Partial<Role> = {}): Role => ({
+  id: 1, code: 'hr', name: '人事', description: '人事角色', menu_codes: [], is_system: false,
+  data_scope: 'all', recruit_data_scope: 'all', project_data_scope: 'own', ...extra,
+})
 
 // What axios rejects with for a non-2xx answer: its own English text, and the server's envelope in response.data.
 const httpError = (status: number, error: object) =>
@@ -45,5 +50,32 @@ describe('RoleManagement error messages', () => {
     vi.spyOn(userApi, 'createRole').mockRejectedValue(new Error('Network Error'))
     await createRole()
     expect(await screen.findByText('创建角色失败')).toBeInTheDocument()
+  })
+
+  // The code and the name were one toast before; now each empty box says it under itself.
+  it('says the code and the name are missing without creating anything', async () => {
+    const createRole = vi.spyOn(userApi, 'createRole')
+    renderWithProviders(<RoleManagement />)
+    await userEvent.click(screen.getByRole('button', { name: '创建角色' }))
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '创建' }))
+
+    expect(await screen.findAllByText('角色代码和名称不能为空')).not.toHaveLength(0)
+    expect(createRole).not.toHaveBeenCalled()
+  })
+
+  it('says the name is missing when an edit leaves it empty', async () => {
+    vi.spyOn(userApi, 'listRoles').mockResolvedValue({ success: true, data: { items: [role()], total: 1 } })
+    vi.spyOn(userApi, 'getRolePermissions').mockResolvedValue({ success: true, data: { permission_codes: [] } })
+    const updateRole = vi.spyOn(userApi, 'updateRole')
+    renderWithProviders(<RoleManagement />)
+
+    await userEvent.click(await screen.findByText('人事'))
+    const dialog = await screen.findByRole('dialog')
+    // the required mark is drawn, not typed: the name of the box is exactly its label
+    await userEvent.clear(within(dialog).getByLabelText('角色名称'))
+    await userEvent.click(within(dialog).getByRole('button', { name: '保存' }))
+
+    expect(await screen.findByText('角色名称不能为空')).toBeInTheDocument()
+    expect(updateRole).not.toHaveBeenCalled()
   })
 })

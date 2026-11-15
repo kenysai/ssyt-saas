@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Avatar, Button, Modal, Select, Skeleton, Table, Tag, Tooltip } from 'antd'
+import { Avatar, Button, Form, Modal, Select, Skeleton, Table, Tag, Tooltip } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
-import { Box, Field, Text } from '@/ui'
+import { Box, Text } from '@/ui'
 import { SwapOutlined as AdjustDeptIcon } from '@ant-design/icons'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Employee, EmployeeProjectCertification, EmployeeClientCertification } from '@/modules/employee/api'
@@ -36,7 +36,8 @@ export function DeptDetailPanel({ departmentId, departmentName, department, depa
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [adjustingEmp, setAdjustingEmp] = useState<Employee | null>(null)
   const [deptIds, setDeptIds] = useState<number[]>([])
-  const [primaryDeptId, setPrimaryDeptId] = useState<string>('')
+  // The primary department lives in the form: the dialog hands it over with the departments the person is in.
+  const [adjustForm] = Form.useForm<{ primary_dept_id: string }>()
   const { t } = useTranslation()
   const toast = useToast()
   const queryClient = useQueryClient()
@@ -64,13 +65,13 @@ export function DeptDetailPanel({ departmentId, departmentName, department, depa
     const primary = emp.departments?.find((d) => d.is_primary)?.department_id ?? currentIds[0]
     setAdjustingEmp(emp)
     setDeptIds(currentIds)
-    setPrimaryDeptId(primary ? String(primary) : '')
+    adjustForm.setFieldsValue({ primary_dept_id: primary ? String(primary) : '' })
   }
 
   const handleDeptIdsChange = (ids: number[]) => {
     setDeptIds(ids)
-    if (!ids.includes(Number(primaryDeptId))) {
-      setPrimaryDeptId(ids[0] ? String(ids[0]) : '')
+    if (!ids.includes(Number(adjustForm.getFieldValue('primary_dept_id')))) {
+      adjustForm.setFieldValue('primary_dept_id', ids[0] ? String(ids[0]) : '')
     }
   }
 
@@ -89,9 +90,9 @@ export function DeptDetailPanel({ departmentId, departmentName, department, depa
     onError: (e: unknown) => toast.error(apiErrorMessage(e, t('org.deptDetail.adjustDeptError'))),
   })
 
-  const handleAdjustDeptSubmit = () => {
+  const handleAdjustDeptSubmit = ({ primary_dept_id }: { primary_dept_id: string }) => {
     if (!adjustingEmp) return
-    const primary = deptIds.includes(Number(primaryDeptId)) ? Number(primaryDeptId) : deptIds[0]
+    const primary = deptIds.includes(Number(primary_dept_id)) ? Number(primary_dept_id) : deptIds[0]
     adjustDeptMutation.mutate({
       id: adjustingEmp.id,
       department_ids: deptIds,
@@ -361,28 +362,28 @@ export function DeptDetailPanel({ departmentId, departmentName, department, depa
         onCancel={() => setAdjustingEmp(null)}
         footer={[
           <Button key="cancel" onClick={() => setAdjustingEmp(null)}>{t('common.action.cancel')}</Button>,
-          <Button key="ok" type="primary" disabled={adjustDeptMutation.isPending} onClick={handleAdjustDeptSubmit}>
+          <Button key="ok" type="primary" disabled={adjustDeptMutation.isPending} onClick={() => adjustForm.submit()}>
             {t('common.action.save')}
           </Button>,
         ]}
       >
-        <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <DepartmentCascader
-            fullWidth
-            departments={deptTree}
-            label={t('common.label.department')}
-            value={deptIds}
-            onChange={handleDeptIdsChange}
-          />
-          <Field label={t('employee.field.primaryDept')}>
-            <Select
-              value={deptIds.includes(Number(primaryDeptId)) ? primaryDeptId : ''}
-              disabled={deptIds.length === 0}
-              onChange={(value: string) => setPrimaryDeptId(value)}
-              options={deptIds.map((id) => ({ value: String(id), label: deptPathMap[id] ?? id }))}
+        <Form form={adjustForm} layout="vertical" onFinish={handleAdjustDeptSubmit} initialValues={{ primary_dept_id: '' }}>
+          <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
+            <DepartmentCascader
+              fullWidth
+              departments={deptTree}
+              label={t('common.label.department')}
+              value={deptIds}
+              onChange={handleDeptIdsChange}
             />
-          </Field>
-        </Box>
+            <Form.Item name="primary_dept_id" label={t('employee.field.primaryDept')} style={{ marginBottom: 0 }}>
+              <Select
+                disabled={deptIds.length === 0}
+                options={deptIds.map((id) => ({ value: String(id), label: deptPathMap[id] ?? id }))}
+              />
+            </Form.Item>
+          </Box>
+        </Form>
       </Modal>
 
       {/* 员工详情 Drawer */}

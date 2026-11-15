@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Alert, Button, Input, Spin } from 'antd'
+import { Alert, Button, Form, Input, Spin } from 'antd'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { Box, Field, Text } from '@/ui'
+import { Box, Text } from '@/ui'
 import { useAuthStore } from '@/store/authStore'
 import { activationApi } from '@/modules/user/api'
 import { authApi } from '@/api/client'
@@ -32,7 +32,8 @@ export function ActivatePage() {
 
   const [phase, setPhase] = useState<Phase>('checking')
   const [who, setWho] = useState<{ name: string; username?: string } | null>(null)
-  const [deviceName, setDeviceName] = useState('')
+  // The name of the device lives in the form: the page asks for it only when the device can hold a Passkey.
+  const [activateForm] = Form.useForm<{ deviceName: string }>()
   const [error, setError] = useState<string | null>(null)
   const [invalidReason, setInvalidReason] = useState<ApiErrorBody | null>(null) // null: the link is invalid or expired
 
@@ -125,7 +126,7 @@ export function ActivatePage() {
     setPhase(previous)
   }
 
-  const activate = async () => {
+  const activate = async ({ deviceName }: { deviceName: string }) => {
     setError(null)
     setPhase('registering')
     try {
@@ -137,7 +138,7 @@ export function ActivatePage() {
       const options = prepareCreationOptions(begin.data as Record<string, unknown>)
       const cred = await navigator.credentials.create(options) as PublicKeyCredential | null
       if (!cred) throw new Error('cancelled')
-      const done = await activationApi.finish(token, serializeCredential(cred), deviceName.trim() || t('activate.defaultDeviceName'))
+      const done = await activationApi.finish(token, serializeCredential(cred), (deviceName ?? '').trim() || t('activate.defaultDeviceName'))
       if (!done.success) {
         showFailure(done.error, t('activate.failed'))
         return
@@ -228,17 +229,17 @@ export function ActivatePage() {
               {t('activate.account')}: <strong>{who.username}</strong>
             </Text>
           )}
-          <Field label={t('activate.deviceName')} sx={{ mb: 2 }}>
-            <Input
-              placeholder={t('activate.deviceNamePlaceholder')}
-              value={deviceName}
-              onChange={(e) => setDeviceName(e.target.value)}
-              disabled={phase === 'registering'}
-            />
-          </Field>
-          <Button block type="primary" onClick={activate} disabled={phase === 'registering'}>
-            {phase === 'registering' ? t('activate.registering') : t('activate.submit')}
-          </Button>
+          <Form form={activateForm} layout="vertical" onFinish={activate} initialValues={{ deviceName: '' }}>
+            <Form.Item name="deviceName" label={t('activate.deviceName')}>
+              <Input
+                placeholder={t('activate.deviceNamePlaceholder')}
+                disabled={phase === 'registering'}
+              />
+            </Form.Item>
+            <Button block type="primary" onClick={() => activateForm.submit()} disabled={phase === 'registering'}>
+              {phase === 'registering' ? t('activate.registering') : t('activate.submit')}
+            </Button>
+          </Form>
           {wecomButton}
           <Text variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1.5 }}>
             {t('activate.wecomHint')}

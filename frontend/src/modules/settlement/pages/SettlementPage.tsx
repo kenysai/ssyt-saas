@@ -1,12 +1,12 @@
 import { useMemo, useState, type ReactNode } from 'react'
-import { Alert, Button, Input, Modal, Spin, Tag } from 'antd'
+import { Alert, Button, Form, Input, Modal, Spin, Tag } from 'antd'
 import { DownloadOutlined as DownloadIcon, LockOutlined as LockIcon, ReloadOutlined as RefreshIcon } from '@ant-design/icons'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 import { ConfirmDialog, ListPageShell, PageStats, useToast } from '@/components'
 import { FilterSelect } from '@/components/antd/FilterControls'
-import { Box, Field, Table, Td, Text, Th } from '@/ui'
+import { Box, Table, Td, Text, Th } from '@/ui'
 import { useAuthStore } from '@/store/authStore'
 import { apiErrorMessage } from '@/utils/apiError'
 import { formatDateTime } from '@/utils/date'
@@ -46,7 +46,9 @@ export function SettlementPage() {
   const [month, setMonth] = useState(currentMonth)
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [correctionMonth, setCorrectionMonth] = useState<string | null>(null)
-  const [correctionReason, setCorrectionReason] = useState('')
+  // The reason for the correction lives in the form: the dialog sends it and nothing else.
+  const [correctionForm] = Form.useForm<{ reason: string }>()
+  const correctionReason = Form.useWatch('reason', correctionForm) ?? ''
   const [format, setFormat] = useState<'xlsx' | 'csv'>('xlsx')
 
   const { data, isError } = useQuery({
@@ -72,11 +74,11 @@ export function SettlementPage() {
   })
 
   const correctionMutation = useMutation({
-    mutationFn: () => settlementApi.correctContext(correctionMonth!, correctionReason.trim()),
+    mutationFn: (values: { reason: string }) => settlementApi.correctContext(correctionMonth!, values.reason.trim()),
     onSuccess: () => {
       toast.success(t('settlement.correction.success'))
       setCorrectionMonth(null)
-      setCorrectionReason('')
+      correctionForm.resetFields()
       queryClient.invalidateQueries({ queryKey: ['settlement-month'] })
     },
     onError: (e) => toast.error(apiErrorMessage(e, t('settlement.correction.error'))),
@@ -176,7 +178,7 @@ export function SettlementPage() {
             {t('settlement.month.action.close')}
           </Button>
           {canManage && closed && (
-            <Button onClick={() => { setCorrectionReason(''); setCorrectionMonth(month) }}>
+            <Button onClick={() => { correctionForm.resetFields(); setCorrectionMonth(month) }}>
               {t('settlement.correction.title')}
             </Button>
           )}
@@ -324,15 +326,16 @@ export function SettlementPage() {
               {t('common.action.cancel')}
             </Button>,
             <Button key="submit" type="primary" disabled={!correctionReason.trim() || correctionMutation.isPending}
-              onClick={() => correctionMutation.mutate()}>{t('settlement.correction.submit')}</Button>,
+              onClick={() => correctionForm.submit()}>{t('settlement.correction.submit')}</Button>,
           ]}
         >
           <Alert type="warning" style={{ marginBottom: 16 }} title={t('settlement.correction.description')} />
-          <Field label={t('settlement.correction.reason')}>
-            <Input.TextArea autoFocus autoSize={{ minRows: 2, maxRows: 6 }} maxLength={1000}
-              value={correctionReason} onChange={(e) => setCorrectionReason(e.target.value)}
-              disabled={correctionMutation.isPending} />
-          </Field>
+          <Form form={correctionForm} layout="vertical" onFinish={(values) => correctionMutation.mutate(values)} initialValues={{ reason: '' }}>
+            <Form.Item name="reason" label={t('settlement.correction.reason')} style={{ marginBottom: 0 }}>
+              <Input.TextArea autoFocus autoSize={{ minRows: 2, maxRows: 6 }} maxLength={1000}
+                disabled={correctionMutation.isPending} />
+            </Form.Item>
+          </Form>
         </Modal>
         <ConfirmDialog
           open={confirmOpen}

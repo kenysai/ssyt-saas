@@ -1,7 +1,7 @@
 import { useState, useMemo, useCallback } from 'react'
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { Alert, Button, Dropdown, Input, Modal, Select, Tag, Tooltip, type MenuProps } from 'antd'
+import { Alert, Button, Dropdown, Form, Input, Modal, Select, Tag, Tooltip, type MenuProps } from 'antd'
 import {
   PlusOutlined as AddIcon,
   ReloadOutlined as RefreshIcon,
@@ -39,6 +39,24 @@ function employeeLabel(opt: EmployeeOption): string {
 }
 
 const DIALOG_FIELDS = { pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }
+// The fields are spaced by the dialog's own gap, so a form item brings no margin of its own.
+const NO_ITEM_MARGIN = { marginBottom: 0 }
+
+// The new account: who they are, and the person record they are, if any.
+interface CreateUserValues {
+  username: string
+  name: string
+  employee_id?: number
+}
+
+// The account being edited: the name and the person record it belongs to are what can change.
+interface EditUserValues {
+  name: string
+  employee_id: number | null
+}
+
+const EMPTY_CREATE_USER: CreateUserValues = { username: '', name: '' }
+const EMPTY_EDIT_USER: EditUserValues = { name: '', employee_id: null }
 
 export function UserListPage({ embedded = false }: { embedded?: boolean }) {
   const [search, setSearch] = useState('')
@@ -54,16 +72,18 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
 
   // Create user dialog. A new account has no password: its owner activates it with a
   // one-time link and signs in with a Passkey, so the form only asks who they are.
+  // The fields live in the form: it holds the values and marks what is empty, and hands over only a filled account.
+  const [createForm] = Form.useForm<CreateUserValues>()
   const [createDialogOpen, setCreateDialogOpen] = useState(false)
-  const [newUserForm, setNewUserForm] = useState<{ username: string; name: string; employee_id?: number }>({ username: '', name: '' })
 
   // The activation link just issued. It is shown once (the server keeps only a hash),
   // so the dialog stays until the admin has copied it.
   const [issuedLink, setIssuedLink] = useState<{ name: string; url: string; expires_at: string } | null>(null)
 
-  // Edit user dialog
+  // Edit user dialog: the name and the person record live in the form, the id is what the account already is.
+  const [editForm] = Form.useForm<EditUserValues>()
   const [editDialogOpen, setEditDialogOpen] = useState(false)
-  const [editUserForm, setEditUserForm] = useState<{ id: string; name: string; employee_id: number | null }>({ id: '', name: '', employee_id: null })
+  const [editUserId, setEditUserId] = useState('')
 
   // Delete user dialog
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
@@ -165,7 +185,7 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
     onSuccess: (created) => {
       toast.success(t('user.toast.createSuccess'))
       setCreateDialogOpen(false)
-      setNewUserForm({ username: '', name: '' })
+      createForm.resetFields()
       invalidateUsers()
       // The account is unusable until activated, so go straight to its link.
       invitationMutation.mutate({ user: created })
@@ -173,21 +193,21 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
     onError: (e: unknown) => toast.error(apiErrorMessage(e, t('user.toast.createError'))),
   })
 
-  const handleCreateUser = () => {
-    if (!newUserForm.username || !newUserForm.name) {
-      toast.error(t('common.toast.fillRequired')); return
-    }
-    createMutation.mutate(newUserForm)
+  const handleCreateUser = (values: CreateUserValues) => {
+    createMutation.mutate({ username: values.username, name: values.name, employee_id: values.employee_id })
   }
 
   const handleOpenEditDialog = useCallback((user: User) => {
-    setEditUserForm({
-      id: user.id,
+    setEditUserId(user.id)
+    // The dialog always starts at the account it edits: what was typed for another one, and what it said was missing,
+    // both go.
+    editForm.resetFields()
+    editForm.setFieldsValue({
       name: user.name,
       employee_id: user.employee?.id ?? user.employee_id ?? null,
     })
     setEditDialogOpen(true)
-  }, [])
+  }, [editForm])
 
   const updateMutation = useMutation({
     mutationFn: ({ id, ...data }: { id: string } & Partial<Record<string, unknown>>) =>
@@ -200,12 +220,11 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
     onError: (e: unknown) => toast.error(apiErrorMessage(e, t('user.toast.updateError'))),
   })
 
-  const handleEditUser = () => {
-    if (!editUserForm.name) { toast.error(t('user.toast.nameRequired')); return }
+  const handleEditUser = (values: EditUserValues) => {
     updateMutation.mutate({
-      id: editUserForm.id,
-      name: editUserForm.name,
-      employee_id: editUserForm.employee_id ?? 0,
+      id: editUserId,
+      name: values.name,
+      employee_id: values.employee_id ?? 0,
     })
   }
 
@@ -495,30 +514,43 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
         }
         footer={[
           <Button key="cancel" onClick={() => setCreateDialogOpen(false)}>{t('common.action.cancel')}</Button>,
-          <Button key="ok" type="primary" onClick={handleCreateUser}>{t('common.action.create')}</Button>,
+          <Button key="ok" type="primary" onClick={() => createForm.submit()}>{t('common.action.create')}</Button>,
         ]}
       >
-        <Box sx={DIALOG_FIELDS}>
-          <Field label={t('user.field.username')} required helperText={t('user.field.usernameHelper')}>
-            <Input value={newUserForm.username} onChange={(e) => setNewUserForm({ ...newUserForm, username: e.target.value })} />
-          </Field>
-          <Field label={t('common.label.name')} required>
-            <Input value={newUserForm.name} onChange={(e) => setNewUserForm({ ...newUserForm, name: e.target.value })} />
-          </Field>
-          <Field label={t('user.field.linkedEmployee')}>
-            <Select
-              showSearch
-              allowClear
-              optionFilterProp="label"
-              value={newUserForm.employee_id}
-              options={employeeSelectOptions}
-              onChange={(id: number | undefined) => {
-                const picked = employeeOptions.find((opt) => opt.id === id)
-                setNewUserForm((form) => ({ ...form, employee_id: id, name: form.name || picked?.name || '' }))
-              }}
-            />
-          </Field>
-        </Box>
+        <Form form={createForm} layout="vertical" onFinish={handleCreateUser} initialValues={EMPTY_CREATE_USER}>
+          <Box sx={DIALOG_FIELDS}>
+            <Form.Item
+              name="username"
+              label={t('user.field.username')}
+              extra={t('user.field.usernameHelper')}
+              style={NO_ITEM_MARGIN}
+              rules={[{ required: true, message: t('common.toast.fillRequired') }]}
+            >
+              <Input />
+            </Form.Item>
+            <Form.Item
+              name="name"
+              label={t('common.label.name')}
+              style={NO_ITEM_MARGIN}
+              rules={[{ required: true, message: t('common.toast.fillRequired') }]}
+            >
+              <Input />
+            </Form.Item>
+            <Form.Item name="employee_id" label={t('user.field.linkedEmployee')} style={NO_ITEM_MARGIN}>
+              <Select
+                showSearch
+                allowClear
+                optionFilterProp="label"
+                options={employeeSelectOptions}
+                // Picking an employee also fills the name, as long as it was still empty.
+                onChange={(id: number | undefined) => {
+                  const picked = employeeOptions.find((opt) => opt.id === id)
+                  if (!createForm.getFieldValue('name')) createForm.setFieldValue('name', picked?.name ?? '')
+                }}
+              />
+            </Form.Item>
+          </Box>
+        </Form>
       </Modal>
 
       <Modal
@@ -562,27 +594,28 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
         onCancel={() => setEditDialogOpen(false)}
         footer={[
           <Button key="cancel" onClick={() => setEditDialogOpen(false)}>{t('common.action.cancel')}</Button>,
-          <Button key="ok" type="primary" onClick={handleEditUser}>{t('common.action.save')}</Button>,
+          <Button key="ok" type="primary" onClick={() => editForm.submit()}>{t('common.action.save')}</Button>,
         ]}
       >
-        <Box sx={DIALOG_FIELDS}>
-          <Field label={t('user.field.id')}>
-            <Input value={editUserForm.id} disabled />
-          </Field>
-          <Field label={t('common.label.name')} required>
-            <Input value={editUserForm.name} onChange={(e) => setEditUserForm({ ...editUserForm, name: e.target.value })} />
-          </Field>
-          <Field label={t('user.field.linkedEmployee')}>
-            <Select
-              showSearch
-              allowClear
-              optionFilterProp="label"
-              value={editUserForm.employee_id ?? undefined}
-              options={employeeSelectOptions}
-              onChange={(id: number | undefined) => setEditUserForm({ ...editUserForm, employee_id: id ?? null })}
-            />
-          </Field>
-        </Box>
+        <Form form={editForm} layout="vertical" onFinish={handleEditUser} initialValues={EMPTY_EDIT_USER}>
+          <Box sx={DIALOG_FIELDS}>
+            {/* The id is what the account already is: it is shown, never asked for again. */}
+            <Field label={t('user.field.id')}>
+              <Input value={editUserId} disabled />
+            </Field>
+            <Form.Item
+              name="name"
+              label={t('common.label.name')}
+              style={NO_ITEM_MARGIN}
+              rules={[{ required: true, message: t('user.toast.nameRequired') }]}
+            >
+              <Input />
+            </Form.Item>
+            <Form.Item name="employee_id" label={t('user.field.linkedEmployee')} style={NO_ITEM_MARGIN}>
+              <Select showSearch allowClear optionFilterProp="label" options={employeeSelectOptions} />
+            </Form.Item>
+          </Box>
+        </Form>
       </Modal>
 
       <Modal

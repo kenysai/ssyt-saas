@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Alert, Button, Checkbox, Divider, Input, Modal, Radio, Tag, Tooltip } from 'antd'
+import { Alert, Button, Checkbox, Divider, Form, Input, Modal, Radio, Tag, Tooltip } from 'antd'
 import { PlusOutlined as AddIcon, EditOutlined as EditIcon, DeleteOutlined as DeleteIcon } from '@ant-design/icons'
 import type { ColumnDef } from '@/components/table/types'
 import { userApi, type Role, type Permission, type MenuDef } from '../api'
@@ -31,6 +31,18 @@ const TINTED = 'rgba(0, 0, 0, 0.04)'
 const GROUP_LABEL = { fontSize: '0.8125rem', fontWeight: 600, display: 'flex', alignItems: 'center', mb: 0.5 }
 // The three fields of the basic info block: three to a row from `sm` up, one below it.
 const GRID = { display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(3, 1fr)' }, gap: 2 }
+// The rows are spaced by the grid itself, so a form item brings no margin of its own.
+const NO_ITEM_MARGIN = { marginBottom: 0 }
+
+// The basic info of a role: the code and the name are what the role is, so both are required.
+interface RoleFormValues {
+  code: string
+  name: string
+  description: string
+}
+
+const EMPTY_ROLE: RoleFormValues = { code: '', name: '', description: '' }
+
 // The line between a menu and the permissions under it: gone on a narrow screen, where the two stack.
 const ROW_DIVIDER = { alignSelf: 'stretch', height: 'auto', margin: 0, display: { xs: 'none', sm: 'block' } }
 const ALERT_SPACING = { marginBottom: 12 }
@@ -46,8 +58,12 @@ export function RoleManagement() {
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [roleToEdit, setRoleToEdit] = useState<Role | null>(null)
   const [roleToDelete, setRoleToDelete] = useState<Role | null>(null)
-  const [newForm, setNewForm] = useState({ code: '', name: '', description: '', menu_codes: [] as string[], data_scope: 'all', recruit_data_scope: 'all', project_data_scope: 'own' })
-  const [editForm, setEditForm] = useState({ id: 0, name: '', description: '', menu_codes: [] as string[], data_scope: 'all', recruit_data_scope: 'all', project_data_scope: 'own' })
+  // The code, the name and the description live in the forms: they hold the values, mark what is missing and hand over
+  // only a filled basic info. The scopes and the menu rights stay in state: they are drawn by their own controls.
+  const [createRoleForm] = Form.useForm<RoleFormValues>()
+  const [editRoleForm] = Form.useForm<RoleFormValues>()
+  const [newForm, setNewForm] = useState({ menu_codes: [] as string[], data_scope: 'all', recruit_data_scope: 'all', project_data_scope: 'own' })
+  const [editForm, setEditForm] = useState({ id: 0, menu_codes: [] as string[], data_scope: 'all', recruit_data_scope: 'all', project_data_scope: 'own' })
   const toast = useToast()
   const { t } = useTranslation()
 
@@ -76,10 +92,14 @@ export function RoleManagement() {
 
   useEffect(() => { loadRoles(); loadPermissions(); loadMenus() }, [loadRoles, loadPermissions, loadMenus])
 
-  const handleCreate = async () => {
-    if (!newForm.code || !newForm.name) { toast.error(t('role.toast.codeAndNameRequired')); return }
+  const handleCreate = async (values: RoleFormValues) => {
     try {
-      const res = await userApi.createRole(newForm)
+      const res = await userApi.createRole({
+        code: values.code,
+        name: values.name,
+        description: values.description,
+        ...newForm,
+      })
       if (res.success) {
         const missing = missingNeeds(menus, newForm.menu_codes, newPermCodes)
         const finalPerms = Array.from(new Set([...newPermCodes, ...missing.map((m) => m.anyOf[0]).filter(Boolean)]))
@@ -88,7 +108,8 @@ export function RoleManagement() {
         }
         toast.success(t('role.toast.createSuccess'))
         setCreateOpen(false)
-        setNewForm({ code: '', name: '', description: '', menu_codes: [], data_scope: 'all', recruit_data_scope: 'all', project_data_scope: 'own' })
+        createRoleForm.resetFields()
+        setNewForm({ menu_codes: [], data_scope: 'all', recruit_data_scope: 'all', project_data_scope: 'own' })
         setNewPermCodes([])
         loadRoles()
       } else { toast.error(envelopeErrorMessage(res, t('role.toast.createFailed'))) }
@@ -98,15 +119,17 @@ export function RoleManagement() {
   const handleOpenEdit = async (role: Role) => {
     setEditPermCodes([])
     userApi.getRolePermissions(role.id).then((res) => { if (res.success && res.data) setEditPermCodes(res.data.permission_codes) }).catch(() => undefined)
-    setEditForm({ id: role.id, name: role.name, description: role.description || '', menu_codes: role.menu_codes || [], data_scope: role.data_scope || 'all', recruit_data_scope: role.recruit_data_scope || 'all', project_data_scope: role.project_data_scope || 'own' })
+    setEditForm({ id: role.id, menu_codes: role.menu_codes || [], data_scope: role.data_scope || 'all', recruit_data_scope: role.recruit_data_scope || 'all', project_data_scope: role.project_data_scope || 'own' })
+    // The dialog always starts at the role it edits: what was typed for another one, and what it said was missing, both go.
+    editRoleForm.resetFields()
+    editRoleForm.setFieldsValue({ name: role.name, description: role.description || '' })
     setRoleToEdit(role)
     setEditOpen(true)
   }
 
-  const handleEdit = async () => {
-    if (!editForm.name) { toast.error(t('role.toast.nameRequired')); return }
+  const handleEdit = async (values: RoleFormValues) => {
     try {
-      const res = await userApi.updateRole(editForm.id, { name: editForm.name, description: editForm.description, menu_codes: editForm.menu_codes, data_scope: editForm.data_scope, recruit_data_scope: editForm.recruit_data_scope, project_data_scope: editForm.project_data_scope })
+      const res = await userApi.updateRole(editForm.id, { name: values.name, description: values.description, menu_codes: editForm.menu_codes, data_scope: editForm.data_scope, recruit_data_scope: editForm.recruit_data_scope, project_data_scope: editForm.project_data_scope })
       if (res.success) {
         const missing = missingNeeds(menus, editForm.menu_codes, editPermCodes)
         const nextPerms = Array.from(new Set([...editPermCodes, ...missing.map((m) => m.anyOf[0]).filter(Boolean)]))
@@ -424,48 +447,61 @@ export function RoleManagement() {
         onCancel={() => setCreateOpen(false)}
         footer={[
           <Button key="cancel" onClick={() => setCreateOpen(false)}>{t('common.action.cancel')}</Button>,
-          <Button key="ok" type="primary" onClick={handleCreate}>{t('common.action.create')}</Button>,
+          <Button key="ok" type="primary" onClick={() => createRoleForm.submit()}>{t('common.action.create')}</Button>,
         ]}
       >
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
-          <Box>
-            <Text variant="subtitle2" sx={{ mb: 1.5, fontWeight: 600 }}>{t('role.perm.sectionBasic')}</Text>
-            <Box sx={GRID}>
-              <Field label={t('role.field.code')} required helperText={t('role.field.codeHelper')}>
-                <Input value={newForm.code} onChange={(e) => setNewForm({ ...newForm, code: e.target.value })} />
-              </Field>
-              <Field label={t('role.field.name')} required>
-                <Input value={newForm.name} onChange={(e) => setNewForm({ ...newForm, name: e.target.value })} />
-              </Field>
-              <Field label={t('role.field.description')}>
-                <Input value={newForm.description} onChange={(e) => setNewForm({ ...newForm, description: e.target.value })} />
-              </Field>
+        <Form form={createRoleForm} layout="vertical" onFinish={handleCreate} initialValues={EMPTY_ROLE}>
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
+            <Box>
+              <Text variant="subtitle2" sx={{ mb: 1.5, fontWeight: 600 }}>{t('role.perm.sectionBasic')}</Text>
+              <Box sx={GRID}>
+                <Form.Item
+                  name="code"
+                  label={t('role.field.code')}
+                  extra={t('role.field.codeHelper')}
+                  style={NO_ITEM_MARGIN}
+                  rules={[{ required: true, message: t('role.toast.codeAndNameRequired') }]}
+                >
+                  <Input />
+                </Form.Item>
+                <Form.Item
+                  name="name"
+                  label={t('role.field.name')}
+                  style={NO_ITEM_MARGIN}
+                  rules={[{ required: true, message: t('role.toast.codeAndNameRequired') }]}
+                >
+                  <Input />
+                </Form.Item>
+                <Form.Item name="description" label={t('role.field.description')} style={NO_ITEM_MARGIN}>
+                  <Input />
+                </Form.Item>
+              </Box>
+            </Box>
+
+            <Divider style={{ margin: 0 }} />
+
+            <Box>
+              <Text variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>{t('role.perm.sectionDataScope')}</Text>
+              <Box sx={{ ...PANEL, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+                <DataScopeSelector value={newForm.data_scope} onChange={(v) => setNewForm({ ...newForm, data_scope: v })} />
+                <RecruitScopeSelector value={newForm.recruit_data_scope} onChange={(v) => setNewForm({ ...newForm, recruit_data_scope: v })} />
+                <ProjectScopeSelector value={newForm.project_data_scope} onChange={(v) => setNewForm({ ...newForm, project_data_scope: v })} />
+              </Box>
+            </Box>
+
+            <Divider style={{ margin: 0 }} />
+
+            <Box>
+              <Text variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>{t('role.perm.sectionMenusAndPerms')}</Text>
+              <UnifiedMenuAndPermissions
+                menuCodes={newForm.menu_codes}
+                onMenuChange={(c) => setNewForm({ ...newForm, menu_codes: c })}
+                permCodes={newPermCodes}
+                onPermChange={setNewPermCodes}
+              />
             </Box>
           </Box>
-
-          <Divider style={{ margin: 0 }} />
-
-          <Box>
-            <Text variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>{t('role.perm.sectionDataScope')}</Text>
-            <Box sx={{ ...PANEL, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-              <DataScopeSelector value={newForm.data_scope} onChange={(v) => setNewForm({ ...newForm, data_scope: v })} />
-              <RecruitScopeSelector value={newForm.recruit_data_scope} onChange={(v) => setNewForm({ ...newForm, recruit_data_scope: v })} />
-              <ProjectScopeSelector value={newForm.project_data_scope} onChange={(v) => setNewForm({ ...newForm, project_data_scope: v })} />
-            </Box>
-          </Box>
-
-          <Divider style={{ margin: 0 }} />
-
-          <Box>
-            <Text variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>{t('role.perm.sectionMenusAndPerms')}</Text>
-            <UnifiedMenuAndPermissions
-              menuCodes={newForm.menu_codes}
-              onMenuChange={(c) => setNewForm({ ...newForm, menu_codes: c })}
-              permCodes={newPermCodes}
-              onPermChange={setNewPermCodes}
-            />
-          </Box>
-        </Box>
+        </Form>
       </Modal>
 
       {/* Edit Role (Unified Basic Info + Data Scope + Menus & Permissions) */}
@@ -476,48 +512,56 @@ export function RoleManagement() {
         onCancel={() => setEditOpen(false)}
         footer={[
           <Button key="cancel" onClick={() => setEditOpen(false)}>{t('common.action.cancel')}</Button>,
-          <Button key="ok" type="primary" onClick={handleEdit}>{t('common.action.save')}</Button>,
+          <Button key="ok" type="primary" onClick={() => editRoleForm.submit()}>{t('common.action.save')}</Button>,
         ]}
       >
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
-          <Box>
-            <Text variant="subtitle2" sx={{ mb: 1.5, fontWeight: 600 }}>{t('role.perm.sectionBasic')}</Text>
-            <Box sx={GRID}>
-              <Field label={t('role.field.code')} helperText={t('role.field.codeLockedHelper')}>
-                <Input value={roleToEdit?.code ?? ''} disabled />
-              </Field>
-              <Field label={t('role.field.name')} required>
-                <Input value={editForm.name} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} />
-              </Field>
-              <Field label={t('role.field.description')}>
-                <Input value={editForm.description} onChange={(e) => setEditForm({ ...editForm, description: e.target.value })} />
-              </Field>
+        <Form form={editRoleForm} layout="vertical" onFinish={handleEdit} initialValues={EMPTY_ROLE}>
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
+            <Box>
+              <Text variant="subtitle2" sx={{ mb: 1.5, fontWeight: 600 }}>{t('role.perm.sectionBasic')}</Text>
+              <Box sx={GRID}>
+                {/* The code is what the role was created with: it is shown, never asked for again. */}
+                <Field label={t('role.field.code')} helperText={t('role.field.codeLockedHelper')}>
+                  <Input value={roleToEdit?.code ?? ''} disabled />
+                </Field>
+                <Form.Item
+                  name="name"
+                  label={t('role.field.name')}
+                  style={NO_ITEM_MARGIN}
+                  rules={[{ required: true, message: t('role.toast.nameRequired') }]}
+                >
+                  <Input />
+                </Form.Item>
+                <Form.Item name="description" label={t('role.field.description')} style={NO_ITEM_MARGIN}>
+                  <Input />
+                </Form.Item>
+              </Box>
+            </Box>
+
+            <Divider style={{ margin: 0 }} />
+
+            <Box>
+              <Text variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>{t('role.perm.sectionDataScope')}</Text>
+              <Box sx={{ ...PANEL, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+                <DataScopeSelector value={editForm.data_scope} onChange={(v) => setEditForm({ ...editForm, data_scope: v })} />
+                <RecruitScopeSelector value={editForm.recruit_data_scope} onChange={(v) => setEditForm({ ...editForm, recruit_data_scope: v })} />
+                <ProjectScopeSelector value={editForm.project_data_scope} onChange={(v) => setEditForm({ ...editForm, project_data_scope: v })} />
+              </Box>
+            </Box>
+
+            <Divider style={{ margin: 0 }} />
+
+            <Box>
+              <Text variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>{t('role.perm.sectionMenusAndPerms')}</Text>
+              <UnifiedMenuAndPermissions
+                menuCodes={editForm.menu_codes}
+                onMenuChange={(c) => setEditForm({ ...editForm, menu_codes: c })}
+                permCodes={editPermCodes}
+                onPermChange={setEditPermCodes}
+              />
             </Box>
           </Box>
-
-          <Divider style={{ margin: 0 }} />
-
-          <Box>
-            <Text variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>{t('role.perm.sectionDataScope')}</Text>
-            <Box sx={{ ...PANEL, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-              <DataScopeSelector value={editForm.data_scope} onChange={(v) => setEditForm({ ...editForm, data_scope: v })} />
-              <RecruitScopeSelector value={editForm.recruit_data_scope} onChange={(v) => setEditForm({ ...editForm, recruit_data_scope: v })} />
-              <ProjectScopeSelector value={editForm.project_data_scope} onChange={(v) => setEditForm({ ...editForm, project_data_scope: v })} />
-            </Box>
-          </Box>
-
-          <Divider style={{ margin: 0 }} />
-
-          <Box>
-            <Text variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>{t('role.perm.sectionMenusAndPerms')}</Text>
-            <UnifiedMenuAndPermissions
-              menuCodes={editForm.menu_codes}
-              onMenuChange={(c) => setEditForm({ ...editForm, menu_codes: c })}
-              permCodes={editPermCodes}
-              onPermChange={setEditPermCodes}
-            />
-          </Box>
-        </Box>
+        </Form>
       </Modal>
 
       {/* Delete */}

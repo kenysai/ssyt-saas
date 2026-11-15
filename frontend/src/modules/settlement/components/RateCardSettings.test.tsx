@@ -84,6 +84,18 @@ describe('RateCardSettings', () => {
     expect(create).not.toHaveBeenCalled()
   })
 
+  it('refuses a price that does not say which day it starts on', async () => {
+    show()
+    const create = vi.spyOn(settlementApi, 'createRate')
+    await userEvent.click(await screen.findByRole('button', { name: /新增单价/ }))
+    const dialog = await screen.findByRole('dialog')
+    await userEvent.type(within(dialog).getByLabelText(/单价/), '36000')
+    await userEvent.clear(within(dialog).getByLabelText(/生效日期/))
+    await userEvent.click(within(dialog).getByRole('button', { name: '保存' }))
+    expect(await screen.findByText('请选择生效日期')).toBeInTheDocument()
+    expect(create).not.toHaveBeenCalled()
+  })
+
   // The API refuses a price that would start in the past; its message says which date to use, so it is shown as is.
   it('shows why a backdated price was refused', async () => {
     show()
