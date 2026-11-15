@@ -1,9 +1,7 @@
-import { useState } from 'react'
-import { Button, Input, Modal, Select } from 'antd'
+import { Button, Form, Input, Modal, Select } from 'antd'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useToast, clientLabel } from '@/components'
-import { Box, Field } from '@/ui'
 import { projectApi, type ProjectOption } from '@/modules/project/api'
 import { teamApi, type ProjectTeam } from '../api'
 import { errorMessage, listOf } from '../utils'
@@ -13,6 +11,12 @@ interface TeamFormDialogProps {
   onClose: () => void
 }
 
+interface TeamFormValues {
+  name: string
+  description: string
+  project_id: number | null
+}
+
 const projectLabel = (p: ProjectOption) => (p.client_name ? `${p.name}（${clientLabel(p.client_short_name, p.client_name)}）` : p.name)
 
 // A recruitment project team: a name, a description and, optionally, the system project it stands for.
@@ -20,21 +24,20 @@ export function TeamFormDialog({ team, onClose }: TeamFormDialogProps) {
   const { t } = useTranslation()
   const toast = useToast()
   const queryClient = useQueryClient()
-  const [name, setName] = useState(team?.name ?? '')
-  const [description, setDescription] = useState(team?.description ?? '')
-  const [projectId, setProjectId] = useState<number | null>(team?.project_id ?? null)
+  const [form] = Form.useForm<TeamFormValues>()
 
   const { data } = useQuery({ queryKey: ['projects', 'options'], queryFn: () => projectApi.options({ limit: 500 }) })
   const options = listOf<ProjectOption>(data)
   // A linked project the options do not list (finished, or beyond the limit) is still shown by its name.
+  const projectId = Form.useWatch('project_id', form)
   const linked = options.find((p) => p.id === projectId)
     ?? (projectId && team?.project_name ? ({ id: projectId, name: team.project_name } as ProjectOption) : null)
   const projectOptions = options.map((p) => ({ value: p.id, label: projectLabel(p) }))
   if (linked && !options.some((p) => p.id === linked.id)) projectOptions.push({ value: linked.id, label: projectLabel(linked) })
 
   const mutation = useMutation({
-    mutationFn: () => {
-      const body = { name: name.trim(), description, project_id: projectId }
+    mutationFn: (values: TeamFormValues) => {
+      const body = { name: values.name.trim(), description: values.description, project_id: values.project_id }
       return team ? teamApi.update(team.id, body) : teamApi.create(body)
     },
     onSuccess: () => {
@@ -45,11 +48,6 @@ export function TeamFormDialog({ team, onClose }: TeamFormDialogProps) {
     onError: (err) => toast.error(errorMessage(t, err, t('recruit.toast.saveFailed'))),
   })
 
-  const submit = () => {
-    if (!name.trim()) return toast.error(t('recruit.message.teamNameRequired'))
-    mutation.mutate()
-  }
-
   return (
     <Modal
       open
@@ -58,32 +56,25 @@ export function TeamFormDialog({ team, onClose }: TeamFormDialogProps) {
       onCancel={onClose}
       footer={[
         <Button key="cancel" onClick={onClose} disabled={mutation.isPending}>{t('common.action.cancel')}</Button>,
-        <Button key="ok" type="primary" onClick={submit} disabled={mutation.isPending}>{t('common.action.save')}</Button>,
+        <Button key="ok" type="primary" onClick={() => form.submit()} disabled={mutation.isPending}>{t('common.action.save')}</Button>,
       ]}
     >
-      <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
-        <Field label={t('recruit.field.teamName')} required>
-          <Input placeholder={t('recruit.placeholder.teamName')} value={name} onChange={(e) => setName(e.target.value)} />
-        </Field>
-        <Field label={t('recruit.field.description')}>
-          <Input.TextArea
-            autoSize={{ minRows: 3 }}
-            placeholder={t('recruit.placeholder.teamDescription')}
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-          />
-        </Field>
-        <Field label={t('recruit.field.project_id')} helperText={t('recruit.message.teamProjectHint')}>
-          <Select
-            value={projectId ?? undefined}
-            onChange={(id?: number) => setProjectId(id ?? null)}
-            options={projectOptions}
-            optionFilterProp="label"
-            showSearch
-            allowClear
-          />
-        </Field>
-      </Box>
+      <Form
+        form={form}
+        layout="vertical"
+        onFinish={(values) => mutation.mutate(values)}
+        initialValues={{ name: team?.name ?? '', description: team?.description ?? '', project_id: team?.project_id ?? null }}
+      >
+        <Form.Item name="name" label={t('recruit.field.teamName')} rules={[{ required: true, message: t('recruit.message.teamNameRequired') }]}>
+          <Input placeholder={t('recruit.placeholder.teamName')} />
+        </Form.Item>
+        <Form.Item name="description" label={t('recruit.field.description')}>
+          <Input.TextArea autoSize={{ minRows: 3 }} placeholder={t('recruit.placeholder.teamDescription')} />
+        </Form.Item>
+        <Form.Item name="project_id" label={t('recruit.field.project_id')} extra={t('recruit.message.teamProjectHint')}>
+          <Select options={projectOptions} optionFilterProp="label" showSearch allowClear />
+        </Form.Item>
+      </Form>
     </Modal>
   )
 }
