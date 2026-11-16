@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Alert, Button, Tag } from 'antd'
-import { CalendarOutlined as NoShowIcon, CheckCircleOutlined as CheckIcon, ClockCircleOutlined as ClockIcon, FileTextOutlined as ResumeIcon, TeamOutlined as GroupsIcon } from '@ant-design/icons'
+import { ExclamationCircleOutlined as NoShowIcon, CheckCircleOutlined as PassIcon, ClockCircleOutlined as ClockIcon, FileTextOutlined as ResumeIcon, TeamOutlined as GroupsIcon } from '@ant-design/icons'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import palette from '@/theme/palette'
@@ -106,7 +106,7 @@ export function DailyTab({ onOpenCandidate }: TabProps) {
               <KpiCard testId="kpi-new-resumes" label={t('recruitReport.kpi.dayNewResumes')} value={data.new_resumes} color="secondary.main" icon={<ResumeIcon aria-hidden />} hint={t('recruitReport.kpi.dayNewPool', { pool: data.new_pool })} />
               <KpiCard testId="kpi-pending" label={t('recruitReport.kpi.dayPending')} value={data.pending_count} color="text.secondary" icon={<ClockIcon aria-hidden />} />
               <KpiCard testId="kpi-held" label={t('recruitReport.kpi.dayHeld')} value={data.interviews_held} color="info.main" icon={<GroupsIcon aria-hidden />} />
-              <KpiCard testId="kpi-passfail" label={t('recruitReport.kpi.dayPassFail')} value={`${data.passed_count} / ${data.failed_count}`} color="success.main" icon={<CheckIcon aria-hidden />} />
+              <KpiCard testId="kpi-passfail" label={t('recruitReport.kpi.dayPassFail')} value={`${data.passed_count} / ${data.failed_count}`} color="success.main" icon={<PassIcon aria-hidden />} />
               <KpiCard testId="kpi-noshow" label={t('recruitReport.kpi.dayNoShow')} value={data.no_show_count} color="error.main" icon={<NoShowIcon aria-hidden />} />
             </KpiRow>
             <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: 'repeat(3, 1fr)' }, gap: 2 }}>

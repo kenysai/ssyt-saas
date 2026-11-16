@@ -2,7 +2,7 @@ import {
   FolderOutlined as FolderIcon,
   IdcardOutlined as OwnStaffIcon,
   ShopOutlined as ClientIcon,
-  SolutionOutlined as WorkIcon,
+  ProjectOutlined as JobIcon,
   TeamOutlined as PeopleIcon,
 } from '@ant-design/icons'
 import { Alert } from 'antd'
@@ -183,7 +183,7 @@ export function Dashboard() {
     showEmployees && stats.own_company_id > 0 && { key: 'ownCompany', label: t('report.dashboard.ownCompanyEmployees', { company: stats.own_company_name }), value: stats.own_company_employees, icon: <OwnStaffIcon aria-hidden style={{ fontSize: 20 }} />, delta: undefined, to: `/employees?company_id=${stats.own_company_id}` },
     showProjects && { key: 'projects', label: t('report.dashboard.activeProjects'), value: stats.active_projects, icon: <FolderIcon aria-hidden style={{ fontSize: 20 }} />, delta: lastChange(projectTrend?.data), to: '/projects' },
     showProjects && { key: 'clients', label: t('report.dashboard.clients'), value: stats.total_clients, icon: <ClientIcon aria-hidden style={{ fontSize: 20 }} />, delta: undefined, to: '/projects/clients' },
-    showHr && { key: 'positions', label: t('report.dashboard.openPositions'), value: stats.open_positions, icon: <WorkIcon aria-hidden style={{ fontSize: 20 }} />, delta: undefined, to: '/hr/jobs' },
+    showHr && { key: 'positions', label: t('report.dashboard.openPositions'), value: stats.open_positions, icon: <JobIcon aria-hidden style={{ fontSize: 20 }} />, delta: undefined, to: '/hr/jobs' },
   ].filter((k): k is Exclude<typeof k, false> => k !== false)
 
   const today = new Date().toLocaleDateString(i18n.language, { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' })

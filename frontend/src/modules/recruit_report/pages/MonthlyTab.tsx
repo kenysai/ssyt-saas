@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Button } from 'antd'
-import { CheckCircleOutlined as CheckIcon, FileTextOutlined as ResumeIcon } from '@ant-design/icons'
+import { CheckCircleOutlined as DoneIcon, FileTextOutlined as ResumeIcon } from '@ant-design/icons'
 import { FilterSelect } from '@/components/antd/FilterControls'
 import type { ColumnDef } from '@/components/table/types'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
@@ -82,7 +82,7 @@ export function MonthlyTab() {
           <>
             <KpiRow>
               <KpiCard testId="kpi-month-new" label={t('recruitReport.kpi.monthNew')} value={data.total_new_resumes} color="secondary.main" icon={<ResumeIcon aria-hidden />} hint={t('recruitReport.kpi.dayNewPool', { pool: data.total_new_pool })} />
-              <KpiCard testId="kpi-month-onboarded" label={t('recruitReport.kpi.monthOnboarded')} value={data.total_onboarded} color="success.main" icon={<CheckIcon aria-hidden />} />
+              <KpiCard testId="kpi-month-onboarded" label={t('recruitReport.kpi.monthOnboarded')} value={data.total_onboarded} color="success.main" icon={<DoneIcon aria-hidden />} />
             </KpiRow>
             <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: '1fr 1fr' }, gap: 2 }}>
               <Box sx={CARD}>

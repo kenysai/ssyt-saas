@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { Tag } from 'antd'
 import {
-  ThunderboltOutlined as SparkleIcon, ContainerOutlined as WorkIcon, ProjectOutlined as ProjectIcon, BulbOutlined as BulbIcon,
+  ThunderboltOutlined as SparkleIcon, ContainerOutlined as WorkHistoryIcon, ProjectOutlined as ProjectIcon, BulbOutlined as BulbIcon,
   ReadOutlined as SchoolIcon,
 } from '@ant-design/icons'
 import { useTranslation } from 'react-i18next'
@@ -113,7 +113,7 @@ export function FeedbackBackground({ view }: { view: FeedbackView }) {
       )}
 
       {work.length > 0 && (
-        <Section icon={<WorkIcon style={{ fontSize: 16 }} aria-hidden />} title={t('recruit.label.sectionWork')}>
+        <Section icon={<WorkHistoryIcon style={{ fontSize: 16 }} aria-hidden />} title={t('recruit.label.sectionWork')}>
           {work.map((w, i) => (
             <Box key={i} sx={{ mb: 1.5 }}>
               <Text variant="caption" color="text.secondary" component="div">{asText(w.period) || '-'}</Text>

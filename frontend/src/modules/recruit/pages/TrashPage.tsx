@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Alert, Button, Checkbox, Modal, Tag, Tooltip } from 'antd'
 import {
-  DeleteOutlined as PurgeIcon, ReloadOutlined as RefreshIcon, UndoOutlined as RestoreIcon,
+  DeleteOutlined as DeleteIcon, ReloadOutlined as RefreshIcon, UndoOutlined as RestoreIcon,
   HistoryOutlined as BatchRestoreIcon, WarningOutlined as WarningIcon,
 } from '@ant-design/icons'
 import type { ColumnDef, RowSelection, SortModel } from '@/components/table/types'
@@ -208,7 +208,7 @@ export function TrashPage() {
                 type="text"
                 size="small"
                 danger
-                icon={<PurgeIcon aria-hidden />}
+                icon={<DeleteIcon aria-hidden />}
                 aria-label={`${t('recruit.action.purge')} ${row.name}`}
                 disabled={busy}
                 onClick={() => setConfirm({ kind: 'purge', row })}
@@ -266,7 +266,7 @@ export function TrashPage() {
               </Button>
             )}
             {canPurge && (
-              <Button size="small" danger icon={<PurgeIcon aria-hidden />} disabled={busy} onClick={() => setConfirm({ kind: 'purgeBatch' })}>
+              <Button size="small" danger icon={<DeleteIcon aria-hidden />} disabled={busy} onClick={() => setConfirm({ kind: 'purgeBatch' })}>
                 {t('recruit.action.purgeBatch')}
               </Button>
             )}
