@@ -982,52 +982,6 @@ func (r *Repository) loadDistricts(ctx context.Context, emps ...*Employee) error
 	return nil
 }
 
-// baseCityUsage returns the distinct base_city texts of non-deleted employees with how many use each,
-// within the department scope when scoped.
-func (r *Repository) baseCityUsage(ctx context.Context, scoped bool, deptIDs []int) ([]BaseCitySuggestion, error) {
-	q := `SELECT e.base_city, COUNT(*) FROM employees e WHERE e.deleted_at IS NULL AND e.base_city IS NOT NULL`
-	var args []any
-	if scoped {
-		if deptIDs == nil {
-			deptIDs = []int{} // scoped to no departments: nobody
-		}
-		q += ` AND EXISTS (SELECT 1 FROM employee_departments ed WHERE ed.employee_id = e.id AND ed.department_id = ANY($1))`
-		args = append(args, deptIDs)
-	}
-	rows, err := r.pool.Query(ctx, q+` GROUP BY e.base_city`, args...)
-	if err != nil {
-		return nil, fmt.Errorf("failed to count base cities: %w", err)
-	}
-	defer rows.Close()
-	var out []BaseCitySuggestion
-	for rows.Next() {
-		var s BaseCitySuggestion
-		if err := rows.Scan(&s.Value, &s.Count); err != nil {
-			return nil, err
-		}
-		out = append(out, s)
-	}
-	return out, rows.Err()
-}
-
-// listedBaseCities returns the maintained active cities in list order.
-func (r *Repository) listedBaseCities(ctx context.Context) ([]string, error) {
-	rows, err := r.pool.Query(ctx, `SELECT name FROM base_cities WHERE deleted_at IS NULL AND is_active ORDER BY sort_order, id`)
-	if err != nil {
-		return nil, fmt.Errorf("failed to list base cities: %w", err)
-	}
-	defer rows.Close()
-	var out []string
-	for rows.Next() {
-		var n string
-		if err := rows.Scan(&n); err != nil {
-			return nil, err
-		}
-		out = append(out, n)
-	}
-	return out, rows.Err()
-}
-
 // importWorkplaces maps the key of a workplace name to its id: names are unique across all workplaces, so a row
 // resolves the same way whatever company it lands in.
 type importWorkplaces map[string]int

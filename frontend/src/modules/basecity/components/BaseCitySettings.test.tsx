@@ -3,15 +3,25 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/render'
 import { useAuthStore } from '@/store/authStore'
+import { districtApi, type District } from '@/modules/district/api'
 import { baseCityApi, type BaseCity } from '../api'
 import { BaseCitySettings } from './BaseCitySettings'
 
 const city = (id: number, name: string, extra: Partial<BaseCity> = {}) =>
-  ({ id, name, sort_order: id * 10, is_active: true, employee_count: 0, ...extra }) as BaseCity
+  ({ id, district_code: `3301${String(id).padStart(2, '0')}`, name, sort_order: id * 10, is_active: true, employee_count: 0, ...extra }) as BaseCity
 const cities = [city(1, '北京', { employee_count: 4 }), city(2, '上海'), city(3, '深圳', { is_active: false })]
+// a row an older install kept as free text: it points at nothing in the dictionary
+const legacy = city(4, '某小城', { district_code: null })
+
+// The 省-市 dictionary as the picker reads it: a province with a city under it, and a municipality, which is a leaf.
+const districts: District[] = [
+  { code: '310000', name: '上海', level: 1, parent_code: null },
+  { code: '330000', name: '浙江', level: 1, parent_code: null },
+  { code: '330100', name: '杭州', level: 2, parent_code: '330000' },
+]
 
 const ok = <T,>(data: T) => ({ success: true as const, data })
-const httpError = (status: number) => Promise.reject({ response: { status, data: { error: { message: 'server words' } } } })
+const httpError = (status: number, error: { code?: string; message?: string }) => Promise.reject({ response: { status, data: { error } } })
 
 // jsdom has no layout; give the grid a size so it renders its rows.
 beforeEach(() => {
@@ -28,12 +38,21 @@ afterEach(() => {
 
 const show = (list: BaseCity[] = cities) => {
   vi.spyOn(baseCityApi, 'list').mockResolvedValue(ok(list))
+  vi.spyOn(districtApi, 'list').mockResolvedValue(ok(districts))
   renderWithProviders(<BaseCitySettings />)
 }
 const rowOf = async (text: string) => (await screen.findByText(text)).closest('tr') as HTMLElement
 
+// The 城市 picker of the dialog (antd Cascader) and the panel it opens (a portal, so it is found on the document).
+const cityPicker = (dialog: HTMLElement) => within(dialog).getByRole('combobox', { name: '城市名称' })
+const pickCity = async (picker: HTMLElement, ...names: string[]) => {
+  if (picker.getAttribute('aria-expanded') !== 'true') await userEvent.click(picker)
+  const panel = document.querySelector('.ant-cascader-dropdown:not(.ant-select-dropdown-hidden)') as HTMLElement
+  for (const name of names) await userEvent.click(await within(panel).findByTitle(name))
+}
+
 describe('BaseCitySettings', () => {
-  it('lists the cities in order with status and how many employees use each, and says the list is not linked to employees', async () => {
+  it('lists the cities in order with status and how many employees use each, and says where the cities come from', async () => {
     show()
     const first = await rowOf('北京')
     expect(within(first).getByText('1')).toBeInTheDocument()
@@ -41,7 +60,7 @@ describe('BaseCitySettings', () => {
     expect(within(first).getByText('4')).toBeInTheDocument()
     expect(within(await rowOf('深圳')).getByText('停用')).toBeInTheDocument()
     await userEvent.hover(screen.getByTestId('info-hint'))
-    expect(await screen.findByText(/不与这份清单绑定/)).toBeInTheDocument()
+    expect(await screen.findByText(/城市来自城市字典/)).toBeInTheDocument()
   })
 
   it('moves a city down by sending every id in the new order', async () => {
@@ -77,53 +96,62 @@ describe('BaseCitySettings', () => {
     expect(await screen.findByText('排序列表与当前城市不一致，请刷新后重试')).toBeInTheDocument()
   })
 
-  it('adds a city with a trimmed name; it starts active and is appended (no sort_order sent)', async () => {
+  it('adds a city picked from the dictionary; it starts active and is appended (no sort_order sent)', async () => {
     show()
-    const create = vi.spyOn(baseCityApi, 'create').mockResolvedValue(ok(city(9, '成都')))
+    const create = vi.spyOn(baseCityApi, 'create').mockResolvedValue(ok(city(9, '杭州')))
     await userEvent.click(await screen.findByRole('button', { name: '添加城市' }))
     const dialog = await screen.findByRole('dialog')
-    await userEvent.type(within(dialog).getByLabelText(/城市名称/), '  成都 ')
+    // the city is a place in the dictionary: there is no box for a name, and none for 其他（手填） either
+    expect(within(dialog).queryByLabelText('其他城市')).not.toBeInTheDocument()
+    await pickCity(cityPicker(dialog), '浙江', '杭州')
     await userEvent.click(within(dialog).getByRole('button', { name: '保存' }))
-    await waitFor(() => expect(create).toHaveBeenCalledWith({ name: '成都', is_active: true }))
+    await waitFor(() => expect(create).toHaveBeenCalledWith({ district_code: '330100', is_active: true }))
   })
 
-  it('asks for the name before anything is sent', async () => {
+  it('asks for a city before anything is sent', async () => {
     show()
     const create = vi.spyOn(baseCityApi, 'create')
     await userEvent.click(await screen.findByRole('button', { name: '添加城市' }))
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '保存' }))
-    expect(await screen.findByText('请填写城市名称')).toBeInTheDocument()
+    expect(await screen.findByText('请选择城市')).toBeInTheDocument()
     expect(create).not.toHaveBeenCalled()
   })
 
-  it('says so when the city is already in the list (409) and keeps the dialog open', async () => {
+  it('says what the code says when the city is already in the list (BASE_CITY_DISTRICT_TAKEN) and keeps the dialog open', async () => {
     show()
-    vi.spyOn(baseCityApi, 'create').mockImplementation(() => httpError(409))
+    vi.spyOn(baseCityApi, 'create').mockImplementation(() => httpError(400, { code: 'BASE_CITY_DISTRICT_TAKEN', message: 'server words' }))
     await userEvent.click(await screen.findByRole('button', { name: '添加城市' }))
     const dialog = await screen.findByRole('dialog')
-    await userEvent.type(within(dialog).getByLabelText(/城市名称/), '北京')
+    await pickCity(cityPicker(dialog), '浙江', '杭州')
     await userEvent.click(within(dialog).getByRole('button', { name: '保存' }))
-    expect(await screen.findByText('清单里已有这个城市')).toBeInTheDocument()
+    expect(await screen.findByText('这个城市已经在常用列表里')).toBeInTheDocument()
     expect(screen.getByRole('dialog')).toBeInTheDocument()
   })
 
-  it('edits a city and warns that a rename does not reach the employees; deactivating sends is_active false', async () => {
+  it('edits a city: the name is the dictionary\'s own and only the switch is sent', async () => {
     show()
     const update = vi.spyOn(baseCityApi, 'update').mockResolvedValue(ok(cities[0]))
     await userEvent.click(within(await rowOf('北京')).getByRole('button', { name: '编辑' }))
     const dialog = await screen.findByRole('dialog')
-    expect(within(dialog).getByText(/改名不会同步到已填写该城市的员工/)).toBeInTheDocument()
-    await userEvent.clear(within(dialog).getByLabelText(/城市名称/))
-    await userEvent.type(within(dialog).getByLabelText(/城市名称/), '北京市')
+    // the name is read, not typed: the dictionary is where a city is renamed
+    const name = within(dialog).getByLabelText('城市名称')
+    expect(name).toHaveValue('北京')
+    expect(name).toBeDisabled()
+    expect(within(dialog).queryByText(/改名/)).not.toBeInTheDocument()
     await userEvent.click(within(dialog).getByRole('switch', { name: '启用' }))
     await userEvent.click(within(dialog).getByRole('button', { name: '保存' }))
-    await waitFor(() => expect(update).toHaveBeenCalledWith(1, { name: '北京市', is_active: false }))
+    await waitFor(() => expect(update).toHaveBeenCalledWith(1, { is_active: false }))
   })
 
-  it('does not show the rename warning when adding', async () => {
-    show()
-    await userEvent.click(await screen.findByRole('button', { name: '添加城市' }))
-    expect(within(await screen.findByRole('dialog')).queryByText(/改名不会同步/)).not.toBeInTheDocument()
+  it('marks a row the dictionary does not hold and offers it nothing but deletion', async () => {
+    show([...cities, legacy])
+    const row = await rowOf('某小城')
+    expect(within(row).getByText('不在字典中')).toBeInTheDocument()
+    for (const name of ['编辑', '上移', '下移']) expect(within(row).queryByRole('button', { name })).not.toBeInTheDocument()
+    const del = vi.spyOn(baseCityApi, 'delete').mockResolvedValue(ok(null))
+    await userEvent.click(within(row).getByRole('button', { name: '删除' }))
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '删除' }))
+    await waitFor(() => expect(del).toHaveBeenCalledWith(4))
   })
 
   it('deletes after a confirmation that says employees are not affected', async () => {

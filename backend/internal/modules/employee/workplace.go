@@ -2,7 +2,6 @@ package employee
 
 import (
 	"context"
-	"sort"
 	"unicode/utf8"
 
 	"github.com/dgt-saas/backend/internal/pkg/textkey"
@@ -154,51 +153,4 @@ func (s *Service) cityName(ctx context.Context, sel citySelection) (string, erro
 		return "", err
 	}
 	return names[*sel.code], nil
-}
-
-// mergeBaseCitySuggestions builds the options of the Base地 field. listed are the maintained active cities
-// in list order (always offered, even with no employee); used are the distinct texts employees have, with
-// counts. Texts that are the same city (case/space-insensitive) are counted together; used texts that match
-// no listed city follow, most used first, shown as the form their employees use most.
-func mergeBaseCitySuggestions(listed []string, used []BaseCitySuggestion) []BaseCitySuggestion {
-	type group struct {
-		total    int
-		best     string
-		bestSeen int
-	}
-	groups := map[string]*group{}
-	for _, u := range used {
-		k := textkey.Key(u.Value)
-		g := groups[k]
-		if g == nil {
-			g = &group{}
-			groups[k] = g
-		}
-		g.total += u.Count
-		if u.Count > g.bestSeen || (u.Count == g.bestSeen && u.Value < g.best) {
-			g.best, g.bestSeen = u.Value, u.Count
-		}
-	}
-
-	out := make([]BaseCitySuggestion, 0, len(listed)+len(groups))
-	for _, name := range listed {
-		k := textkey.Key(name)
-		if g, ok := groups[k]; ok {
-			out = append(out, BaseCitySuggestion{Value: name, Count: g.total, Listed: true})
-			delete(groups, k)
-		} else {
-			out = append(out, BaseCitySuggestion{Value: name, Listed: true})
-		}
-	}
-	others := make([]BaseCitySuggestion, 0, len(groups))
-	for _, g := range groups {
-		others = append(others, BaseCitySuggestion{Value: g.best, Count: g.total})
-	}
-	sort.Slice(others, func(i, j int) bool {
-		if others[i].Count != others[j].Count {
-			return others[i].Count > others[j].Count
-		}
-		return others[i].Value < others[j].Value
-	})
-	return append(out, others...)
 }

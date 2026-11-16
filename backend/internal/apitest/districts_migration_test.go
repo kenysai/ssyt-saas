@@ -18,18 +18,20 @@ func TestDistrictsMigrationLeavesAWholeProvinceCityTree(t *testing.T) {
 	env := testutil.New(t)
 	up := testutil.ReadMigration(t, "*_districts.up.sql")
 	down := testutil.ReadMigration(t, "*_districts.down.sql")
-	// The dictionary is no longer on its own: employees (000237), candidates (000238), vacancies (000239) and
-	// workplaces (000240) point at it, so the table cannot be dropped while those columns exist. Every step that
-	// adds such a column has to take it down here too (and put it back before the checks below, which need a whole
-	// schema). The down files run in the order the columns were added; the ups run in reverse, after the dictionary
-	// is back.
+	// The dictionary is no longer on its own: employees (000237), candidates (000238), vacancies (000239),
+	// workplaces (000240) and the settings list (000241) point at it, so the table cannot be dropped while those
+	// columns exist. Every step that adds such a column has to take it down here too (and put it back before the
+	// checks below, which need a whole schema). The down files run in the order the columns were added; the ups run
+	// in reverse, after the dictionary is back.
 	dependentDown := []string{
 		testutil.ReadMigration(t, "*_employees_district.down.sql"),
 		testutil.ReadMigration(t, "*_candidates_district.down.sql"),
 		testutil.ReadMigration(t, "*_jobs_district.down.sql"),
 		testutil.ReadMigration(t, "*_workplaces_district.down.sql"),
+		testutil.ReadMigration(t, "*_base_cities_district.down.sql"),
 	}
 	dependentUp := []string{
+		testutil.ReadMigration(t, "*_base_cities_district.up.sql"),
 		testutil.ReadMigration(t, "*_workplaces_district.up.sql"),
 		testutil.ReadMigration(t, "*_jobs_district.up.sql"),
 		testutil.ReadMigration(t, "*_candidates_district.up.sql"),
@@ -85,8 +87,8 @@ func TestDistrictsMigrationLeavesAWholeProvinceCityTree(t *testing.T) {
 		if got := one(`SELECT count(*) FROM districts WHERE parent_code = '830000'`); got == 0 {
 			t.Error("台湾 has no cities")
 		}
-		// Every city of the maintained base-city list must be findable by name, or the backfill in the next
-		// migration would leave employees behind.
+		// Every city of the maintained base-city list must be findable by name, or the link migration (000241) would
+		// leave the list behind.
 		if got := one(`SELECT count(*) FROM base_cities b WHERE b.deleted_at IS NULL
 			AND NOT EXISTS (SELECT 1 FROM districts d WHERE text_key(d.name) = text_key(b.name))`); got != 0 {
 			t.Errorf("%d maintained base cities are not in the dictionary", got)

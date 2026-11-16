@@ -1367,17 +1367,3 @@ func (s *Service) UpsertByWeComUserID(ctx context.Context, wecomUserID string, n
 
 	return emp, nil
 }
-
-// BaseCitySuggestions returns the options of the Base地 field for the caller's data scope: the maintained
-// active cities in list order, then other texts employees already use.
-func (s *Service) BaseCitySuggestions(ctx context.Context, scoped bool, deptIDs []int) ([]BaseCitySuggestion, error) {
-	listed, err := s.repo.listedBaseCities(ctx)
-	if err != nil {
-		return nil, err
-	}
-	used, err := s.repo.baseCityUsage(ctx, scoped, deptIDs)
-	if err != nil {
-		return nil, err
-	}
-	return mergeBaseCitySuggestions(listed, used), nil
-}

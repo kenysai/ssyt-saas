@@ -111,7 +111,7 @@ func TestWorkplaceCountsTodayWhileDeleteGuardCountsEveryRecord(t *testing.T) {
 func TestBaseCityCountsToday(t *testing.T) {
 	env := testutil.New(t)
 	emptyBaseCities(t, env)
-	createCity(t, env, map[string]any{"name": "T-City-Count"})
+	legacyCity(t, env, "T-City-Count", 10) // a row the dictionary does not know: its count follows the texts
 	current, left := env.Employee(t, "City-Current"), env.Employee(t, "City-Left")
 	env.Exec(t, `UPDATE employees SET base_city = 'T-City-Count', hire_date = business_today() - 400 WHERE id = $1`, current)
 	env.Exec(t, `UPDATE employees SET base_city = 'T-City-Count', hire_date = business_today() - 400, status = 'resigned',

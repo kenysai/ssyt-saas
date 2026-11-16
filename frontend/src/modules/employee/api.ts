@@ -72,14 +72,6 @@ export interface EmployeeWorkplace {
   name: string
 }
 
-// One option of the Base地 field: the maintained active cities first (listed, in the list's order),
-// then other texts employees already use.
-export interface BaseCitySuggestion {
-  value: string
-  count: number
-  listed: boolean
-}
-
 // Where the person was posted, oldest first: a transfer ends one stretch the day it opens the next, so
 // [from, to) are the days that belong to it. to = null means it still runs.
 export interface TimelinePosting {
@@ -500,11 +492,6 @@ export const employeeApi = {
   // employee records.
   options: async (params?: { name?: string; status?: string; employment?: string; limit?: number }): Promise<ApiResponse<EmployeeOption[]>> => {
     return apiClient.get('/api/employees/options', { params }) as Promise<ApiResponse<EmployeeOption[]>>
-  },
-
-  // Options of the Base地 field, within the caller's data scope
-  baseCities: async (): Promise<ApiResponse<BaseCitySuggestion[]>> => {
-    return apiClient.get('/api/employees/base-cities') as Promise<ApiResponse<BaseCitySuggestion[]>>
   },
 
   list: async (params?: {

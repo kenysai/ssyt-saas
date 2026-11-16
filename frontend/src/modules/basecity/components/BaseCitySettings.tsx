@@ -4,14 +4,15 @@ import { ArrowDownOutlined, ArrowUpOutlined, DeleteOutlined, EditOutlined, PlusO
 import type { ColumnDef } from '@/components/table/types'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { ConfirmDialog, DataTable, InfoHint, useToast, DEFAULT_PAGE_SIZE } from '@/components'
+import { CityField, ConfirmDialog, DataTable, EMPTY_CITY, InfoHint, useToast, DEFAULT_PAGE_SIZE, type CityValue } from '@/components'
 import { Box, Text } from '@/ui'
 import { useAuthStore } from '@/store/authStore'
-import { httpStatus } from '@/utils/httpStatus'
 import { apiErrorMessage } from '@/utils/apiError'
-import { baseCityApi, type BaseCity, type SaveBaseCityRequest } from '../api'
+import { baseCityApi, type BaseCity, type CreateBaseCityRequest, type UpdateBaseCityRequest } from '../api'
 
-const EMPTY_FORM = { name: '', is_active: true }
+// The dialog holds the city it offers and the switch. The city is a row of the 省-市 dictionary picked by code, not a
+// name typed here: a create sends nothing but that code, and an edit shows the name the dictionary gave the row.
+const EMPTY_FORM = { city: { ...EMPTY_CITY }, is_active: true }
 
 export function BaseCitySettings() {
   const toast = useToast()
@@ -20,31 +21,35 @@ export function BaseCitySettings() {
   const canEdit = useAuthStore((s) => s.hasPermission('config:edit'))
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editing, setEditing] = useState<BaseCity | null>(null)
-  // The dialog's values live in the form: it holds them, marks the name when it is empty, and hands over only a
-  // filled form.
+  // The dialog's values live in the form: it holds them, marks an unpicked city, and hands over only a filled form.
   const [form] = Form.useForm<typeof EMPTY_FORM>()
   const [deleteConfirm, setDeleteConfirm] = useState<BaseCity | null>(null)
 
   const { data } = useQuery({ queryKey: ['base-cities'], queryFn: baseCityApi.list })
   const cities = data?.success ? data.data : []
 
-  // The employee form and filter offer this list too (under ['employees']), so they must refetch it.
-  const invalidate = () => {
-    queryClient.invalidateQueries({ queryKey: ['base-cities'] })
-    queryClient.invalidateQueries({ queryKey: ['employees'] })
-  }
+  const invalidate = () => queryClient.invalidateQueries({ queryKey: ['base-cities'] })
 
-  const saveMutation = useMutation({
-    mutationFn: (body: SaveBaseCityRequest) => (editing ? baseCityApi.update(editing.id, body) : baseCityApi.create(body)),
+  const createMutation = useMutation({
+    mutationFn: (body: CreateBaseCityRequest) => baseCityApi.create(body),
     onSuccess: () => {
-      toast.success(editing ? t('baseCity.toast.updateSuccess') : t('baseCity.toast.createSuccess'))
+      toast.success(t('baseCity.toast.createSuccess'))
       invalidate()
       setDialogOpen(false)
     },
-    onError: (e) => {
-      if (httpStatus(e) === 409) toast.error(t('baseCity.toast.duplicate'))
-      else toast.error(apiErrorMessage(e, editing ? t('baseCity.toast.updateError') : t('baseCity.toast.createError')))
+    // A city the list already offers comes back under its own code, and its wording is that code's (errors.<CODE>).
+    onError: (e) => toast.error(apiErrorMessage(e, t('baseCity.toast.createError'))),
+  })
+
+  // An edit owns the switch only; sort_order moves through the arrows, and the name through the dictionary.
+  const updateMutation = useMutation({
+    mutationFn: ({ id, is_active }: { id: number } & UpdateBaseCityRequest) => baseCityApi.update(id, { is_active }),
+    onSuccess: () => {
+      toast.success(t('baseCity.toast.updateSuccess'))
+      invalidate()
+      setDialogOpen(false)
     },
+    onError: (e) => toast.error(apiErrorMessage(e, t('baseCity.toast.updateError'))),
   })
 
   const deleteMutation = useMutation({
@@ -69,6 +74,9 @@ export function BaseCitySettings() {
     },
   })
 
+  // The server's list is the order; a move hands the whole list back with two neighbours swapped. A row the dictionary
+  // does not hold travels along in it (the server refuses a list that leaves a live row out) although it has no
+  // buttons of its own.
   const move = (index: number, delta: -1 | 1) => {
     const ids = cities.map((c) => c.id)
     const target = index + delta
@@ -79,17 +87,35 @@ export function BaseCitySettings() {
 
   const openDialog = (c: BaseCity | null) => {
     setEditing(c)
-    form.setFieldsValue(c ? { name: c.name, is_active: c.is_active } : EMPTY_FORM)
+    // What is left of the dialog's own values: an empty pick, and the switch the row is being edited for.
+    form.setFieldsValue({ ...EMPTY_FORM, city: { ...EMPTY_CITY }, is_active: c ? c.is_active : true })
     setDialogOpen(true)
   }
 
-  const handleSave = ({ name, is_active }: typeof EMPTY_FORM) => {
-    saveMutation.mutate({ name: name.trim(), is_active })
+  const cityValue = Form.useWatch('city', form) ?? EMPTY_CITY
+
+  const handleSave = ({ city, is_active }: typeof EMPTY_FORM) => {
+    if (editing) updateMutation.mutate({ id: editing.id, is_active })
+    // Nothing but a city of the dictionary can be added, and the rule on the field has already refused an empty pick.
+    else if (city.code) createMutation.mutate({ district_code: city.code, is_active })
   }
 
   const columns: ColumnDef<BaseCity>[] = [
     { field: 'order', headerName: t('baseCity.column.order'), width: 80, sortable: false, valueGetter: (_, row) => cities.findIndex((c) => c.id === row.id) + 1 },
-    { field: 'name', headerName: t('baseCity.column.name'), flex: 1, minWidth: 140, sortable: false },
+    {
+      field: 'name',
+      headerName: t('baseCity.column.name'),
+      flex: 1,
+      minWidth: 140,
+      sortable: false,
+      renderCell: (p) => (
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+          <Text variant="body2">{p.row.name}</Text>
+          {/* a row with no code to point at: a city the dictionary does not hold, which only the delete button serves */}
+          {!p.row.district_code && <Tag variant="outlined" color="warning">{t('baseCity.label.notInDictionary')}</Tag>}
+        </Box>
+      ),
+    },
     {
       field: 'is_active',
       headerName: t('baseCity.column.status'),
@@ -109,11 +135,13 @@ export function BaseCitySettings() {
       sortable: false,
       renderCell: (p) => {
         const index = cities.findIndex((c) => c.id === p.row.id)
+        // A city of the dictionary is moved and edited here; one the dictionary does not hold is only deleted.
+        const inDictionary = !!p.row.district_code
         return (
           <>
-            <Button type="text" size="small" aria-label={t('baseCity.action.moveUp')} disabled={index <= 0 || reorderMutation.isPending} onClick={() => move(index, -1)} icon={<ArrowUpOutlined aria-hidden />} />
-            <Button type="text" size="small" aria-label={t('baseCity.action.moveDown')} disabled={index >= cities.length - 1 || reorderMutation.isPending} onClick={() => move(index, 1)} icon={<ArrowDownOutlined aria-hidden />} />
-            <Button type="text" size="small" aria-label={t('baseCity.action.edit')} onClick={() => openDialog(p.row)} icon={<EditOutlined aria-hidden />} />
+            {inDictionary && <Button type="text" size="small" aria-label={t('baseCity.action.moveUp')} disabled={index <= 0 || reorderMutation.isPending} onClick={() => move(index, -1)} icon={<ArrowUpOutlined aria-hidden />} />}
+            {inDictionary && <Button type="text" size="small" aria-label={t('baseCity.action.moveDown')} disabled={index >= cities.length - 1 || reorderMutation.isPending} onClick={() => move(index, 1)} icon={<ArrowDownOutlined aria-hidden />} />}
+            {inDictionary && <Button type="text" size="small" aria-label={t('baseCity.action.edit')} onClick={() => openDialog(p.row)} icon={<EditOutlined aria-hidden />} />}
             <Button type="text" size="small" danger aria-label={t('baseCity.action.delete')} onClick={() => setDeleteConfirm(p.row)} icon={<DeleteOutlined aria-hidden />} />
           </>
         )
@@ -149,7 +177,7 @@ export function BaseCitySettings() {
         onCancel={() => setDialogOpen(false)}
         footer={[
           <Button key="cancel" onClick={() => setDialogOpen(false)}>{t('common.action.cancel')}</Button>,
-          <Button key="ok" type="primary" onClick={() => form.submit()} disabled={saveMutation.isPending}>{t('common.action.save')}</Button>,
+          <Button key="ok" type="primary" onClick={() => form.submit()} disabled={createMutation.isPending || updateMutation.isPending}>{t('common.action.save')}</Button>,
         ]}
       >
         <Form
@@ -159,15 +187,28 @@ export function BaseCitySettings() {
           // The dialog's own top padding, kept from the box that held the fields.
           style={{ paddingTop: 8 }}
         >
-          <Form.Item
-            name="name"
-            label={t('baseCity.field.name')}
-            extra={editing ? t('baseCity.dialog.renameNote') : undefined}
-            // A name of spaces is no name: the check at submit refused it, and so does the rule.
-            rules={[{ required: true, whitespace: true, message: t('baseCity.toast.nameRequired') }]}
-          >
-            <Input maxLength={50} />
-          </Form.Item>
+          {editing ? (
+            // The city belongs to the dictionary: its name is read here and changed there, so the edit offers none.
+            <Form.Item label={t('baseCity.field.name')}>
+              <Input value={editing.name} disabled aria-label={t('baseCity.field.name')} />
+            </Form.Item>
+          ) : (
+            // Only a city of the dictionary can be added: it is the code that is stored, and a typed name has none.
+            <Form.Item
+              name="city"
+              label={t('baseCity.field.name')}
+              required
+              rules={[{ validator: (_rule, value: CityValue) => (value?.code ? Promise.resolve() : Promise.reject(new Error(t('baseCity.toast.cityRequired')))) }]}
+            >
+              <CityField
+                label={t('baseCity.field.name')}
+                value={cityValue}
+                onChange={(city) => form.setFieldValue('city', city)}
+                // A city outside the dictionary cannot be kept here: such a row has no code to point at.
+                allowOther={false}
+              />
+            </Form.Item>
+          )}
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
             <Form.Item name="is_active" valuePropName="checked" noStyle>
               <Switch aria-label={t('baseCity.field.active')} />

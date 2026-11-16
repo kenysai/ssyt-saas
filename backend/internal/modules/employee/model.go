@@ -55,7 +55,7 @@ type Employee struct {
 	Company          *CompanyInfo   `json:"company,omitempty"`
 	WorkplaceID      *int           `json:"workplace_id,omitempty"`
 	Workplace        *WorkplaceInfo `json:"workplace,omitempty"`
-	BaseCity         *string        `json:"base_city,omitempty"`     // Base地: the "other" channel, free text, suggestions come from base_cities
+	BaseCity         *string        `json:"base_city,omitempty"`     // Base地: the "other" channel, free text (the "other" choice of the picker)
 	DistrictCode     *string        `json:"district_code"`           // Base地: the dictionary province/city code; exclusive with BaseCity
 	DistrictName     *string        `json:"district_name,omitempty"` // wrote as read: "浙江 / 杭州" (city), "香港" (province); nil = no code
 	WeComStatus      *int           `json:"wecom_status,omitempty"`  // 企业微信状态: 1=已激活, 2=已禁用, 4=未激活, 5=退出企业
@@ -368,12 +368,4 @@ type EmployeeOption struct {
 	// nil for the people whose Base地 is a hand-typed text.
 	DistrictCode *string `json:"district_code"`
 	DistrictName *string `json:"district_name,omitempty"`
-}
-
-// BaseCitySuggestion is one option of the Base地 field: the maintained active cities first (Listed, in the
-// list's order, Count may be 0), then other texts employees already use (Count desc).
-type BaseCitySuggestion struct {
-	Value  string `json:"value"`
-	Count  int    `json:"count"`
-	Listed bool   `json:"listed"`
 }

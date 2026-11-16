@@ -4794,7 +4794,7 @@
   },
   "baseCity": {
     "title": "Base地清单",
-    "intro": "这里维护员工 Base地 的候选城市。员工的 Base地 是自由文本，不与这份清单绑定：改名、停用或删除清单里的城市，都不会改变员工已填写的值。",
+    "intro": "这里维护本公司常用的 Base地 城市，城市来自城市字典：可以调整顺序、启用/停用和删除，城市名只在字典里改。字典里没有的旧行标为「不在字典中」，只能删除。",
     "column": {
       "name": "城市",
       "order": "顺序",
@@ -4816,8 +4816,7 @@
       "create": "添加城市",
       "edit": "编辑城市",
       "delete": "删除城市",
-      "confirmDelete": "确定从清单中删除“{{name}}”吗？已填写该城市的员工不受影响。",
-      "renameNote": "改名不会同步到已填写该城市的员工，他们的 Base地 保持原文。"
+      "confirmDelete": "确定从清单中删除“{{name}}”吗？已填写该城市的员工不受影响。"
     },
     "toast": {
       "createSuccess": "添加成功",
@@ -4827,8 +4826,10 @@
       "updateError": "更新失败",
       "deleteError": "删除失败",
       "reorderError": "调整顺序失败，请刷新后重试",
-      "nameRequired": "请填写城市名称",
-      "duplicate": "清单里已有这个城市"
+      "cityRequired": "请选择城市"
+    },
+    "label": {
+      "notInDictionary": "不在字典中"
     },
     "status": {
       "active": "启用",
@@ -5201,9 +5202,9 @@
     "AUTH_WECOM_UNAVAILABLE": "暂时无法连接企业微信，请稍后重试",
     "AUTH_WECOM_USER_NOT_IN_ORG": "该企业微信账号不在本企业通讯录中",
     "AUTH_WECOM_VERIFY_FAILED": "无法验证企业微信身份，请重试",
-    "BASE_CITY_NAME_REQUIRED": "城市名称不能为空",
-    "BASE_CITY_NAME_TAKEN": "该城市已在列表中",
-    "BASE_CITY_NAME_TOO_LONG": "城市名称不能超过 50 个字符",
+    "BASE_CITY_DISTRICT_REQUIRED": "请选择一个城市",
+    "BASE_CITY_DISTRICT_TAKEN": "这个城市已经在常用列表里",
+    "BASE_CITY_DISTRICT_UNKNOWN": "所选城市不存在",
     "BASE_CITY_NOT_FOUND": "Base地不存在",
     "BASE_CITY_ORDER_MISMATCH": "排序列表与当前城市不一致，请刷新后重试",
     "CLIENT_HAS_ACTIVE_PROJECTS": "客户下还有进行中的项目，不能删除",

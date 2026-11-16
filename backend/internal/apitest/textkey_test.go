@@ -25,20 +25,21 @@ var (
 func TestUnicodeSpacesAreWhitespaceEverywhere(t *testing.T) {
 	env := testutil.New(t)
 	emptyBaseCities(t, env)
-	createCity(t, env, map[string]any{"name": "北京"})
+	// The list carries dictionary codes now, so the hand-typed names left are the rows of production the dictionary
+	// does not know (district_code NULL) -- and those follow the name rule exactly as before.
+	legacyCity(t, env, "北京", 10)
 
 	for _, dup := range []string{"北" + nbsp + "京", "北" + emSpace + "京", nbsp + "北京" + nbsp, "北" + ideoSp + "京"} {
-		want(t, env.Do(t, testutil.Admin, "POST", "/api/base-cities", map[string]any{"name": dup}), 409)
+		if _, err := env.Pool.Exec(t.Context(), `INSERT INTO base_cities (name, sort_order) VALUES ($1, 20)`, dup); err == nil {
+			t.Errorf("a variant with a Unicode space was stored as a new city: %q", dup)
+		}
 	}
 	if n := env.QueryInt(t, `SELECT count(*) FROM base_cities`); n != 1 {
 		t.Fatalf("a variant with a Unicode space was stored as a new city (%d cities)", n)
 	}
+	legacyCity(t, env, "New York", 20)
 
 	// written values are stored clean: trimmed, any run of whitespace one ASCII space
-	c := createCity(t, env, map[string]any{"name": nbsp + "New" + nbsp + " York" + ideoSp})
-	if c["name"] != "New York" {
-		t.Fatalf("stored city name %q", c["name"])
-	}
 	e := createEmp(t, env, map[string]any{"name": "甲", "base_city": nbsp + "北" + emSpace + "京 "})
 	if e["base_city"] != "北 京" {
 		t.Fatalf("stored base_city %q", e["base_city"])

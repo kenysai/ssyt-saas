@@ -162,23 +162,23 @@ func TestWorkplaceErrorCodes(t *testing.T) {
 func TestBaseCityErrorCodes(t *testing.T) {
 	env := testutil.New(t)
 	emptyBaseCities(t, env)
-	a := idOf(createCity(t, env, map[string]any{"name": "上海"}))
-	b := idOf(createCity(t, env, map[string]any{"name": "北京"}))
+	a := idOf(createCity(t, env, map[string]any{"district_code": "310000"}))
+	b := idOf(createCity(t, env, map[string]any{"district_code": "110000"}))
 	path := "/api/base-cities/" + itoa(a)
 
 	runCoded(t, env, []coded{
 		{name: "anonymous", id: testutil.Anonymous, method: "GET", path: "/api/base-cities", status: 401, code: "UNAUTHORIZED"},
-		{name: "no permission", id: testutil.User("t-none"), method: "POST", path: "/api/base-cities", body: map[string]any{"name": "x"}, status: 403, code: "FORBIDDEN"},
+		{name: "no permission", id: testutil.User("t-none"), method: "POST", path: "/api/base-cities", body: map[string]any{"district_code": "330100"}, status: 403, code: "FORBIDDEN"},
 		{name: "not JSON", method: "POST", path: "/api/base-cities", body: "{nope", status: 400, code: "REQUEST_BODY_INVALID"},
-		{name: "name blank", method: "POST", path: "/api/base-cities", body: map[string]any{"name": "　"}, status: 400, code: "BASE_CITY_NAME_REQUIRED"},
-		{name: "name too long", method: "POST", path: "/api/base-cities", body: map[string]any{"name": strings.Repeat("城", 51)},
-			status: 400, code: "BASE_CITY_NAME_TOO_LONG", details: map[string]any{"max": float64(50)}},
-		{name: "name taken", method: "POST", path: "/api/base-cities", body: map[string]any{"name": " 北 京 "}, status: 409, code: "BASE_CITY_NAME_TAKEN"},
-		{name: "update without is_active", method: "PUT", path: path, body: map[string]any{"name": "上海"},
+		{name: "district missing", method: "POST", path: "/api/base-cities", body: map[string]any{}, status: 400, code: "BASE_CITY_DISTRICT_REQUIRED"},
+		{name: "district blank", method: "POST", path: "/api/base-cities", body: map[string]any{"district_code": "　"}, status: 400, code: "BASE_CITY_DISTRICT_REQUIRED"},
+		{name: "district unknown", method: "POST", path: "/api/base-cities", body: map[string]any{"district_code": "999999"}, status: 400, code: "BASE_CITY_DISTRICT_UNKNOWN"},
+		{name: "district not a code", method: "POST", path: "/api/base-cities", body: map[string]any{"district_code": "33010"}, status: 400, code: "BASE_CITY_DISTRICT_UNKNOWN"},
+		{name: "district taken", method: "POST", path: "/api/base-cities", body: map[string]any{"district_code": " 310000 "}, status: 400, code: "BASE_CITY_DISTRICT_TAKEN"},
+		{name: "update without is_active", method: "PUT", path: path, body: map[string]any{"sort_order": 5},
 			status: 400, code: "REQUEST_FIELD_REQUIRED", details: map[string]any{"field": "is_active"}},
-		{name: "rename onto another", method: "PUT", path: path, body: map[string]any{"name": "北京", "is_active": true}, status: 409, code: "BASE_CITY_NAME_TAKEN"},
 		{name: "id not a number", method: "DELETE", path: "/api/base-cities/abc", status: 400, code: "REQUEST_PARAM_INVALID", details: map[string]any{"param": "id"}},
-		{name: "update unknown", method: "PUT", path: "/api/base-cities/999999", body: map[string]any{"name": "x", "is_active": true}, status: 404, code: "BASE_CITY_NOT_FOUND"},
+		{name: "update unknown", method: "PUT", path: "/api/base-cities/999999", body: map[string]any{"is_active": true}, status: 404, code: "BASE_CITY_NOT_FOUND"},
 		{name: "delete unknown", method: "DELETE", path: "/api/base-cities/999999", status: 404, code: "BASE_CITY_NOT_FOUND"},
 		{name: "reorder missing one", method: "POST", path: "/api/base-cities/reorder", body: map[string]any{"ids": []int{a}}, status: 400, code: "BASE_CITY_ORDER_MISMATCH"},
 		{name: "reorder twice the same", method: "POST", path: "/api/base-cities/reorder", body: map[string]any{"ids": []int{a, a}}, status: 400, code: "BASE_CITY_ORDER_MISMATCH"},
@@ -201,7 +201,7 @@ func TestConfigListsInternalErrorsDoNotLeak(t *testing.T) {
 	}{
 		{"companies", "/api/companies", map[string]any{"name": "X", "employee_no_prefix": "X", "employee_no_width": 4, "employee_no_next": 1}},
 		{"workplaces", "/api/workplaces", map[string]any{"company_id": cid, "name": "X", "is_active": true}},
-		{"base_cities", "/api/base-cities", map[string]any{"name": "X"}},
+		{"base_cities", "/api/base-cities", map[string]any{"district_code": "130700"}},
 	} {
 		t.Run(c.table, func(t *testing.T) {
 			failNextWrite(t, env, c.table, secret)

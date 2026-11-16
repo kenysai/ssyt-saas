@@ -292,20 +292,29 @@ var (
 	baseCitiesSeed     string
 )
 
-// baseCitiesSeedSQL returns the migration that seeds base_cities (reset.sql empties the table, this refills
-// it, so tests start from exactly what production gets and the list is written down once).
+// baseCitiesSeedSQL returns the migrations that build the base_cities list (reset.sql empties the table, these refill
+// it, so tests start from exactly what production gets and the list is written down once): the seed, and the
+// migration that links its names to the dictionary (000241, written to be replayed for exactly this reason -- it
+// falls back to the row's own name for the rows the dictionary does not know).
 func baseCitiesSeedSQL(t testing.TB) string {
 	t.Helper()
 	baseCitiesSeedOnce.Do(func() {
-		matches, _ := filepath.Glob(filepath.Join(migrationsDir(), "*_base_cities_seed.up.sql"))
-		if len(matches) == 1 {
-			if b, err := os.ReadFile(matches[0]); err == nil {
-				baseCitiesSeed = string(b)
+		parts := make([]string, 0, 2)
+		for _, glob := range []string{"*_base_cities_seed.up.sql", "*_base_cities_district.up.sql"} {
+			matches, _ := filepath.Glob(filepath.Join(migrationsDir(), glob))
+			if len(matches) != 1 { // one of the two is missing: leave it empty, the caller says which files it wants
+				return
 			}
+			b, err := os.ReadFile(matches[0])
+			if err != nil {
+				return
+			}
+			parts = append(parts, string(b))
 		}
+		baseCitiesSeed = strings.Join(parts, "\n")
 	})
 	if baseCitiesSeed == "" {
-		t.Fatal("base_cities seed migration (*_base_cities_seed.up.sql) not found")
+		t.Fatal("base_cities migrations not found (*_base_cities_seed.up.sql, *_base_cities_district.up.sql)")
 	}
 	return baseCitiesSeed
 }
