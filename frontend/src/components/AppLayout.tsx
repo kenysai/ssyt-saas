@@ -1,7 +1,7 @@
 import { useState, useEffect, useLayoutEffect, useRef, Suspense } from 'react'
 import { Outlet, useNavigate, useLocation } from 'react-router-dom'
 import { Avatar, Breadcrumb, Drawer, Tooltip } from 'antd'
-import { LeftOutlined, MenuOutlined, RightOutlined, SettingOutlined } from '@ant-design/icons'
+import { LeftOutlined, MenuOutlined, RightOutlined, SettingOutlined } from '@/ui/icons'
 import { useTranslation } from 'react-i18next'
 import { Box } from '@/ui'
 import { useAuthStore } from '@/store/authStore'

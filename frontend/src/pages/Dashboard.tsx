@@ -1,10 +1,4 @@
-import {
-  FolderOutlined as FolderIcon,
-  IdcardOutlined as OwnStaffIcon,
-  ShopOutlined as ClientIcon,
-  ProjectOutlined as JobIcon,
-  TeamOutlined as PeopleIcon,
-} from '@ant-design/icons'
+import { FolderIcon, OwnStaffIcon, ClientIcon, JobIcon, PeopleIcon } from '@/ui/icons'
 import { Alert } from 'antd'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'

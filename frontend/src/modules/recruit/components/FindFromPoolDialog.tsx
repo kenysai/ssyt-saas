@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Alert, Button, Checkbox, Input, Modal, Progress, Select, Spin, Table, Tag } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
-import { CloseOutlined as CloseIcon, SearchOutlined as SearchIcon } from '@ant-design/icons'
+import { CloseIcon, SearchIcon } from '@/ui/icons'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useToast } from '@/components'

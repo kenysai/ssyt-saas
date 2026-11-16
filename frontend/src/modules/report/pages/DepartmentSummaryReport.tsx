@@ -1,6 +1,6 @@
 import { Button, Table } from 'antd'
 import type { TableColumnType } from 'antd'
-import { NodeCollapseOutlined, NodeExpandOutlined } from '@ant-design/icons'
+import { NodeCollapseOutlined, NodeExpandOutlined } from '@/ui/icons'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState, type Key } from 'react'
 import { useTranslation } from 'react-i18next'

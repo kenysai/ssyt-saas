@@ -1,9 +1,6 @@
 import { useState } from 'react'
 import { Alert, Button, Form, Input, Modal, Spin, Tooltip } from 'antd'
-import {
-  CheckCircleOutlined as DoneIcon, ClockCircleOutlined as ClockIcon, CopyOutlined as CopyIcon, ExclamationCircleOutlined as WarnIcon,
-  SendOutlined as SendIcon, SyncOutlined as RecycleIcon, WechatOutlined as WecomIcon,
-} from '@ant-design/icons'
+import { DoneIcon, ClockIcon, CopyIcon, WarnIcon, SendIcon, RecycleIcon, WecomIcon } from '@/ui/icons'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useToast } from '@/components'

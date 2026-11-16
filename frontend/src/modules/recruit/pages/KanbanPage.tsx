@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Alert, Button, Spin, Tooltip } from 'antd'
-import { ReloadOutlined as RefreshIcon } from '@ant-design/icons'
+import { RefreshIcon } from '@/ui/icons'
 import {
   DndContext, DragOverlay, KeyboardSensor, PointerSensor, pointerWithin, rectIntersection, useSensor, useSensors, type Announcements, type CollisionDetection, type DragEndEvent, type DragStartEvent,
 } from '@dnd-kit/core'

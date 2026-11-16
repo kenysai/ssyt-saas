@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
 import { AutoComplete, Button, Form, Input, Modal, Spin } from 'antd'
-import { DeleteOutlined as DeleteIcon, EditOutlined as EditIcon, PlusOutlined as AddIcon } from '@ant-design/icons'
+import { DeleteIcon, EditIcon, AddIcon } from '@/ui/icons'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ColumnDef } from '@/components/table/types'

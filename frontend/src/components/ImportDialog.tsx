@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Alert, Button, Checkbox, Flex, Modal, Table, Typography } from 'antd'
-import { DownloadOutlined, UploadOutlined } from '@ant-design/icons'
+import { DownloadOutlined, UploadOutlined } from '@/ui/icons'
 import { useTranslation } from 'react-i18next'
 import { downloadSampleFile, type SampleColumn } from '@/utils/importFile'
 import { importRowErrorMessage } from '@/utils/apiError'

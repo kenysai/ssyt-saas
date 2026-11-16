@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Alert, Button, Input } from 'antd'
-import { CheckOutlined as CheckIcon, CopyOutlined as CopyIcon, EditOutlined as EditIcon } from '@ant-design/icons'
+import { CheckIcon, CopyIcon, EditIcon } from '@/ui/icons'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useToast } from '@/components'

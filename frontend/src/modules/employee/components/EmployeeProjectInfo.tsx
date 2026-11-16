@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { formatDate } from '@/utils/date'
 import { Button, Form, Input, Modal, Select, Skeleton, Tabs, Tag } from 'antd'
-import { PlusOutlined as AddIcon, DeleteOutlined as DeleteIcon } from '@ant-design/icons'
+import { AddIcon, DeleteIcon } from '@/ui/icons'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { certificationApi, clientCertificationApi, type EmployeeClientCertification, type EmployeeProjectCertification } from '@/modules/employee/api'

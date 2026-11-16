@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { Alert, Button, Form, Input, Modal, Spin, Tag } from 'antd'
-import { DownloadOutlined as DownloadIcon, LockOutlined as LockIcon, ReloadOutlined as RefreshIcon } from '@ant-design/icons'
+import { DownloadIcon, LockIcon, RefreshIcon } from '@/ui/icons'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'

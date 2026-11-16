@@ -1,10 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Alert, AutoComplete, Badge, Button, Form, Input, Modal, Popover, Select, Tag, Tooltip } from 'antd'
-import {
-  DeleteOutlined as DeleteIcon, FilterOutlined as FilterIcon, PlusOutlined as AddIcon, ReloadOutlined as RefreshIcon,
-  StarOutlined as StarIcon, UploadOutlined as UploadIcon,
-} from '@ant-design/icons'
+import { DeleteIcon, FilterIcon, AddIcon, RefreshIcon, StarIcon, UploadIcon } from '@/ui/icons'
 import type { ColumnDef, RowSelection, SortModel } from '@/components/table/types'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'

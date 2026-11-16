@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Button, Tooltip } from 'antd'
-import { PlusOutlined as AddIcon, DeleteOutlined as DeleteIcon, EditOutlined as EditIcon, ReloadOutlined as RefreshIcon } from '@ant-design/icons'
+import { AddIcon, DeleteIcon, EditIcon, RefreshIcon } from '@/ui/icons'
 import type { ColumnDef } from '@/components/table/types'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'

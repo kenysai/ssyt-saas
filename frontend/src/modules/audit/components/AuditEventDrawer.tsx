@@ -1,5 +1,5 @@
 import { Alert, Button, Tag, Tooltip } from 'antd'
-import { CopyOutlined as CopyIcon } from '@ant-design/icons'
+import { CopyIcon } from '@/ui/icons'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { DetailDrawer, DetailField, DetailSection, useToast } from '@/components'

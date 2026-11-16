@@ -1,5 +1,5 @@
 import { Button } from 'antd'
-import { StarFilled, StarOutlined } from '@ant-design/icons'
+import { StarFilled, StarOutlined } from '@/ui/icons'
 import { useTranslation } from 'react-i18next'
 import { toggleRating } from '../interviewUtils'
 import { Box, Text } from '@/ui'

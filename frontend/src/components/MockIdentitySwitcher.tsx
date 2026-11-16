@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import { Dropdown, type MenuProps } from 'antd'
-import { CheckOutlined, SwapOutlined } from '@ant-design/icons'
+import { CheckOutlined, SwapOutlined } from '@/ui/icons'
 import { Box } from '@/ui'
 import { authApi } from '@/api/client'
 import { useAuthStore } from '@/store/authStore'

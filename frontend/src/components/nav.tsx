@@ -11,7 +11,7 @@ import {
   SolutionOutlined,
   TeamOutlined,
   ToolOutlined,
-} from '@ant-design/icons'
+} from '@/ui/icons'
 import { tools, type ToolDef } from '@/modules/tools/registry'
 
 // What the rail, the breadcrumb and the page title all read. One definition, so a route cannot be

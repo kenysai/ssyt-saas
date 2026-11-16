@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { AutoComplete, Button, Form, Input, Modal, Spin, Typography } from 'antd'
-import { ClockCircleOutlined as ClockIcon, LinkOutlined as LinkIcon, ThunderboltOutlined as ParseIcon } from '@ant-design/icons'
+import { ClockIcon, LinkIcon, ParseIcon } from '@/ui/icons'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useToast } from '@/components'

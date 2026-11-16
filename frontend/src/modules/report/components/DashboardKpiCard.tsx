@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { FallOutlined as TrendingDownIcon, RiseOutlined as TrendingUpIcon } from '@ant-design/icons'
+import { TrendingDownIcon, TrendingUpIcon } from '@/ui/icons'
 import { useTranslation } from 'react-i18next'
 import { Box, Text } from '@/ui'
 

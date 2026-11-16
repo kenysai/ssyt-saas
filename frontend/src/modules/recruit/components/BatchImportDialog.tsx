@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Alert, Button, Form, Modal, Progress, Select, Spin, Tag } from 'antd'
-import { CloseOutlined as CloseIcon, DeleteOutlined as RemoveIcon, UploadOutlined as UploadIcon } from '@ant-design/icons'
+import { CloseIcon, RemoveIcon, UploadIcon } from '@/ui/icons'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useToast } from '@/components'

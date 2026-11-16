@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Alert, Button } from 'antd'
-import { CloseOutlined } from '@ant-design/icons'
+import { CloseOutlined } from '@/ui/icons'
 import { useTranslation } from 'react-i18next'
 import { Box } from '@/ui'
 import { ToastContext, type ToastContextType, type ToastSeverity } from './useToast'

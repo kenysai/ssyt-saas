@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Alert, Button, Tag } from 'antd'
-import { ExclamationCircleOutlined as NoShowIcon, CheckCircleOutlined as PassIcon, ClockCircleOutlined as ClockIcon, FileTextOutlined as ResumeIcon, TeamOutlined as GroupsIcon } from '@ant-design/icons'
+import { NoShowIcon, PassIcon, ClockIcon, ResumeIcon, GroupsIcon } from '@/ui/icons'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import palette from '@/theme/palette'

@@ -1,9 +1,6 @@
 import { forwardRef, type HTMLAttributes } from 'react'
 import { Tag } from 'antd'
-import {
-  ThunderboltOutlined as SparkleIcon, ProjectOutlined as JobIcon, MoneyCollectOutlined as SalaryIcon,
-  PhoneOutlined as PhoneIcon, EnvironmentOutlined as PlaceIcon,
-} from '@ant-design/icons'
+import { SparkleIcon, JobIcon, SalaryIcon, PhoneIcon, PlaceIcon } from '@/ui/icons'
 import { useDraggable } from '@dnd-kit/core'
 import { useTranslation } from 'react-i18next'
 import type { CandidateListItem } from '../api'

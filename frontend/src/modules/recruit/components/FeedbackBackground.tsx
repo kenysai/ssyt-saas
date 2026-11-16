@@ -1,9 +1,6 @@
 import type { ReactNode } from 'react'
 import { Tag } from 'antd'
-import {
-  ThunderboltOutlined as SparkleIcon, ContainerOutlined as WorkHistoryIcon, ProjectOutlined as ProjectIcon, BulbOutlined as BulbIcon,
-  ReadOutlined as SchoolIcon,
-} from '@ant-design/icons'
+import { SparkleIcon, WorkHistoryIcon, ProjectIcon, BulbIcon, SchoolIcon } from '@/ui/icons'
 import { useTranslation } from 'react-i18next'
 import type { FeedbackView } from '../api'
 import { aiEvaluationParts, asArray, asRecord, asText, textList } from '../interviewUtils'

@@ -3,14 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
 import { Alert, Button, Checkbox, Divider, Form, Input, Modal, Select, Tabs, Tag, Tooltip } from 'antd'
-import {
-  DeleteOutlined as DeleteIcon,
-  EditOutlined as EditIcon,
-  InfoCircleOutlined as InfoOutlinedIcon,
-  PlusOutlined as AddIcon,
-  PushpinFilled as PinIcon,
-  PushpinOutlined as PinOutlinedIcon,
-} from '@ant-design/icons'
+import { DeleteIcon, EditIcon, InfoOutlinedIcon, AddIcon, PinIcon, PinOutlinedIcon } from '@/ui/icons'
 import { ConfirmDialog, useToast, clientLabel } from '@/components'
 import palette from '@/theme/palette'
 import { Box, Text } from '@/ui'

@@ -1,4 +1,4 @@
-import { CheckCircleOutlined as OkIcon } from '@ant-design/icons'
+import { OkIcon } from '@/ui/icons'
 import { useTranslation } from 'react-i18next'
 import { Box, Text } from '@/ui'
 

@@ -1,8 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Alert, Button, Modal, Spin } from 'antd'
-import {
-  ClockCircleOutlined, FullscreenOutlined, SafetyCertificateOutlined, SendOutlined,
-} from '@ant-design/icons'
+import { ClockCircleOutlined, FullscreenOutlined, SafetyCertificateOutlined, SendOutlined } from '@/ui/icons'
 import { useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { PublicLayout } from '@/layouts/PublicLayout'

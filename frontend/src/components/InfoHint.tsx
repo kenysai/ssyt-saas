@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { InfoCircleOutlined } from '@ant-design/icons'
+import { InfoCircleOutlined } from '@/ui/icons'
 import { Tooltip } from 'antd'
 import palette from '@/theme/palette'
 

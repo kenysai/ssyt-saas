@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button, Checkbox, Input, Popover, Tag } from 'antd'
-import { CheckOutlined, CloseOutlined, DownOutlined, RightOutlined } from '@ant-design/icons'
+import { CheckOutlined, CloseOutlined, DownOutlined, RightOutlined } from '@/ui/icons'
 import { Box, Text, sxClass } from '@/ui'
 import palette from '@/theme/palette'
 import type { Department } from '@/modules/organization/api'

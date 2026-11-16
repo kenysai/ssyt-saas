@@ -1,26 +1,26 @@
 import { useState, type ElementType } from 'react'
 import { Button, Input, Tag, Tooltip } from 'antd'
 import {
-  ArrowRightOutlined as ArrowForwardIcon,
-  AuditOutlined as ExamGradedIcon,
-  CalendarOutlined as EventIcon,
-  CheckSquareOutlined as ExamSubmittedIcon,
-  CommentOutlined as FeedbackIcon,
-  DeleteOutlined as DeleteIcon,
-  DeleteOutlined as TrashIcon,
-  EditOutlined as EditIcon,
-  FileTextOutlined as ExamSentIcon,
-  IdcardOutlined as BadgeIcon,
-  MessageOutlined as NoteIcon,
-  ProjectOutlined as JobIcon,
-  ReloadOutlined as RefreshIcon,
-  SafetyOutlined as ShieldIcon,
-  SendOutlined as SendIcon,
-  StarOutlined as StarIcon,
-  SyncOutlined as RecycleIcon,
-  UndoOutlined as RestoreIcon,
-  UserAddOutlined as PersonAddIcon,
-} from '@ant-design/icons'
+  ArrowForwardIcon,
+  ExamGradedIcon,
+  EventIcon,
+  ExamSubmittedIcon,
+  FeedbackIcon,
+  DeleteIcon,
+  TrashIcon,
+  EditIcon,
+  ExamSentIcon,
+  BadgeIcon,
+  NoteIcon,
+  JobIcon,
+  RefreshIcon,
+  ShieldIcon,
+  SendIcon,
+  StarIcon,
+  RecycleIcon,
+  RestoreIcon,
+  PersonAddIcon,
+} from '@/ui/icons'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ConfirmDialog, useToast } from '@/components'

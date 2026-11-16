@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Button, Form, Input, Modal, Select, Tag } from 'antd'
-import { PlusOutlined as AddIcon } from '@ant-design/icons'
+import { AddIcon } from '@/ui/icons'
 import type { ColumnDef } from '@/components/table/types'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'

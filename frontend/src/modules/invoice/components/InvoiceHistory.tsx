@@ -3,10 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
 import { Alert, Button, Form, Input, Modal, Select, Tag, Tooltip } from 'antd'
-import {
-  CopyOutlined as CopyIcon, DownloadOutlined as DownloadIcon, LinkOutlined as LinkIcon,
-  ReloadOutlined as RefreshIcon, StopOutlined as VoidIcon,
-} from '@ant-design/icons'
+import { CopyIcon, DownloadIcon, LinkIcon, RefreshIcon, VoidIcon } from '@/ui/icons'
 import type { ColumnDef, SortModel } from '@/components/table/types'
 import { DataTable, InfoHint, ListPageShell, useToast, DEFAULT_PAGE_SIZE } from '@/components'
 import { FilterInput, FilterSelect } from '@/components/antd/FilterControls'

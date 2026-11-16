@@ -1,9 +1,6 @@
 import { useState } from 'react'
 import { Alert, Button, Checkbox, Modal, Tag, Tooltip } from 'antd'
-import {
-  DeleteOutlined as DeleteIcon, ReloadOutlined as RefreshIcon, UndoOutlined as RestoreIcon,
-  HistoryOutlined as BatchRestoreIcon, WarningOutlined as WarningIcon,
-} from '@ant-design/icons'
+import { DeleteIcon, RefreshIcon, RestoreIcon, BatchRestoreIcon, WarningIcon } from '@/ui/icons'
 import type { ColumnDef, RowSelection, SortModel } from '@/components/table/types'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'

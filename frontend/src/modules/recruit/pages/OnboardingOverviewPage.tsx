@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Alert, Button, Modal, Tag, Tooltip } from 'antd'
-import { ReloadOutlined as RefreshIcon } from '@ant-design/icons'
+import { RefreshIcon } from '@/ui/icons'
 import type { ColumnDef, SortModel } from '@/components/table/types'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'

@@ -1,5 +1,5 @@
 import { Tag, Tooltip } from 'antd'
-import { CheckCircleOutlined as PassIcon, CloseCircleOutlined as FailIcon } from '@ant-design/icons'
+import { PassIcon, FailIcon } from '@/ui/icons'
 import { useTranslation } from 'react-i18next'
 import type { Mandatory } from '../api'
 import { Box, Text } from '@/ui'

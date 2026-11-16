@@ -1,8 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Alert, Button, Tag } from 'antd'
-import {
-  CheckSquareOutlined as RecordIcon, ClockCircleOutlined as PendingIcon, PlusOutlined as AddIcon, ProjectOutlined as JobIcon,
-} from '@ant-design/icons'
+import { RecordIcon, PendingIcon, AddIcon, JobIcon } from '@/ui/icons'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ConfirmDialog, useToast } from '@/components'

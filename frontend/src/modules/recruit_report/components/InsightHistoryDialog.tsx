@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Alert, Button, Modal, Tag } from 'antd'
-import { CloseOutlined } from '@ant-design/icons'
+import { CloseOutlined } from '@/ui/icons'
 import type { UseQueryResult } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { formatDateTime } from '@/utils/date'

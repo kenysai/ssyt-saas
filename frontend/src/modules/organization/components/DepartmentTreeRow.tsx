@@ -1,15 +1,15 @@
 import { useState } from 'react'
 import { Button, Dropdown } from 'antd'
 import {
-  DeleteOutlined as DeleteIcon,
-  DownOutlined as ExpandMoreIcon,
-  EditOutlined as EditIcon,
-  EyeInvisibleOutlined as HiddenIcon,
-  HolderOutlined as DragIndicatorIcon,
-  MoreOutlined as MoreVertIcon,
-  PlusOutlined as AddIcon,
-  RightOutlined as ChevronRightIcon,
-} from '@ant-design/icons'
+  DeleteIcon,
+  ExpandMoreIcon,
+  EditIcon,
+  HiddenIcon,
+  DragIndicatorIcon,
+  MoreVertIcon,
+  AddIcon,
+  ChevronRightIcon,
+} from '@/ui/icons'
 import { useDraggable, useDroppable } from '@dnd-kit/core'
 import { useTranslation } from 'react-i18next'
 import { Box, Text } from '@/ui'

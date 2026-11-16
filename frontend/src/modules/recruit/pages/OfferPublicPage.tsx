@@ -1,10 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useParams } from 'react-router-dom'
 import { Alert, Button, Form, Input } from 'antd'
-import {
-  CheckCircleOutlined as DoneIcon, EditOutlined as SignIcon,
-  PrinterOutlined as PrintIcon,
-} from '@ant-design/icons'
+import { DoneIcon, SignIcon, PrintIcon } from '@/ui/icons'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'

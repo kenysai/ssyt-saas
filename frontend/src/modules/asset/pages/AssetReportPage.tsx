@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Avatar, Button, Input, Tag, Tooltip } from 'antd'
-import { SearchOutlined } from '@ant-design/icons'
+import { SearchOutlined } from '@/ui/icons'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { FilterBar } from '../../../components/antd/FilterBar'

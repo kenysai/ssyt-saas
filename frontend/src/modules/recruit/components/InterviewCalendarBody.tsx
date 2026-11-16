@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { Tag } from 'antd'
-import { ClockCircleOutlined as PendingIcon, ThunderboltOutlined as SparkleIcon } from '@ant-design/icons'
+import { PendingIcon, SparkleIcon } from '@/ui/icons'
 import { useTranslation } from 'react-i18next'
 import { Box, Text } from '@/ui'
 import palette from '@/theme/palette'

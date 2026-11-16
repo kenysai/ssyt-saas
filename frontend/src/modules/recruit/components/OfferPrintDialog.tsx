@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Button, Modal } from 'antd'
-import { CloseOutlined as CloseIcon, PrinterOutlined as PrintIcon } from '@ant-design/icons'
+import { CloseIcon, PrintIcon } from '@/ui/icons'
 import { useTranslation } from 'react-i18next'
 import { Box, sxClass } from '@/ui'
 import type { OfferLetterData } from '../api'

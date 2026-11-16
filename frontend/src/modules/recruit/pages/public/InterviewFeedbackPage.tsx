@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Alert, Button, Form, Input } from 'antd'
-import { SendOutlined as SendIcon } from '@ant-design/icons'
+import { SendIcon } from '@/ui/icons'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'

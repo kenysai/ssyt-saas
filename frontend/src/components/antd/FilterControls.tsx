@@ -1,5 +1,5 @@
 import { Input, Select, type InputProps, type SelectProps } from 'antd'
-import { SearchOutlined } from '@ant-design/icons'
+import { SearchOutlined } from '@/ui/icons'
 import palette from '@/theme/palette'
 
 // A filter names itself, and the name is required. `label` is the whole job: it is what the reader sees inside the

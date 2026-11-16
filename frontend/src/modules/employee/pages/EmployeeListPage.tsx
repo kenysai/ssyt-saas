@@ -18,7 +18,20 @@ import {
   Tooltip as AntTooltip,
   TreeSelect as AntTreeSelect,
 } from 'antd'
-import { PlusOutlined, EditOutlined, DeleteOutlined, UploadOutlined, DownloadOutlined, WarningOutlined, ReloadOutlined, SyncOutlined, FilterOutlined, LogoutOutlined, ProjectOutlined, LaptopOutlined } from '@ant-design/icons'
+import {
+  PlusOutlined,
+  EditOutlined,
+  DeleteOutlined,
+  UploadOutlined,
+  DownloadOutlined,
+  WarningOutlined,
+  ReloadOutlined,
+  SyncOutlined,
+  FilterOutlined,
+  LogoutOutlined,
+  ProjectOutlined,
+  LaptopOutlined,
+} from '@/ui/icons'
 import type { ColumnsType } from 'antd/es/table'
 import { AntDataTable, type TableSort } from '@/components/antd/AntDataTable'
 import { FilterInput } from '@/components/antd/FilterControls'

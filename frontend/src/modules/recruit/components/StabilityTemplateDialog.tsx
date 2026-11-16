@@ -1,9 +1,6 @@
 import { useState } from 'react'
 import { Button, Input, Modal, Tooltip } from 'antd'
-import {
-  ArrowDownOutlined as DownIcon, ArrowUpOutlined as UpIcon, DeleteOutlined as DeleteIcon, PlusOutlined as AddIcon,
-  ThunderboltOutlined as SampleIcon,
-} from '@ant-design/icons'
+import { DownIcon, UpIcon, DeleteIcon, AddIcon, SampleIcon } from '@/ui/icons'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ConfirmDialog, InfoHint, useToast } from '@/components'

@@ -1,17 +1,17 @@
 import { Button, Tag, Tooltip, Typography } from 'antd'
 import {
-  ClockCircleOutlined as PendingIcon,
-  CheckCircleOutlined as PassIcon,
-  CloseCircleOutlined as FailIcon,
-  ExclamationCircleOutlined as NoShowIcon,
-  QuestionCircleOutlined as HoldIcon,
-  CalendarOutlined as CalendarIcon,
-  CheckSquareOutlined as RecordIcon,
-  DeleteOutlined as DeleteIcon,
-  LinkOutlined as LinkIcon,
-  ExportOutlined as OpenIcon,
-  UserOutlined as PersonIcon,
-} from '@ant-design/icons'
+  PendingIcon,
+  PassIcon,
+  FailIcon,
+  NoShowIcon,
+  HoldIcon,
+  CalendarIcon,
+  RecordIcon,
+  DeleteIcon,
+  LinkIcon,
+  OpenIcon,
+  PersonIcon,
+} from '@/ui/icons'
 import { useTranslation } from 'react-i18next'
 import type { Interview } from '../api'
 import { isHttpUrl, resultChipColor, resultLabel, resultTone } from '../interviewUtils'

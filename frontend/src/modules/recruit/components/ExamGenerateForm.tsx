@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Button, Input, Select } from 'antd'
-import { ThunderboltOutlined } from '@ant-design/icons'
+import { ThunderboltOutlined } from '@/ui/icons'
 import { useTranslation } from 'react-i18next'
 import { Box, Field, Text } from '@/ui'
 import { DEFAULT_EXAM_FORM, EXAM_DIFFICULTIES, type GenerateExamRequest } from '../examApi'

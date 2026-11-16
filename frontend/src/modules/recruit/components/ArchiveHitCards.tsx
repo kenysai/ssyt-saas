@@ -1,5 +1,5 @@
 import { Tag } from 'antd'
-import { HistoryOutlined as HistoryIcon } from '@ant-design/icons'
+import { HistoryIcon } from '@/ui/icons'
 import { useTranslation } from 'react-i18next'
 import type { ArchiveRecord } from '../api'
 import { Box, Text } from '@/ui'

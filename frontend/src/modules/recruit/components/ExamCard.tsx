@@ -1,9 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Button, Input, Tag } from 'antd'
-import {
-  AuditOutlined as ReviewIcon, CopyOutlined as CopyIcon, DeleteOutlined as DeleteIcon, DownOutlined as ExpandIcon, ExperimentOutlined as GradeIcon,
-  LinkOutlined as LinkIcon, UpOutlined as CollapseIcon,
-} from '@ant-design/icons'
+import { ReviewIcon, CopyIcon, DeleteIcon, ExpandIcon, GradeIcon, LinkIcon, CollapseIcon } from '@/ui/icons'
 import { useTranslation } from 'react-i18next'
 import { Box, Text } from '@/ui'
 import type { ExamView } from '../examApi'

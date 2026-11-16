@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { Alert, Button, Form, Modal, Select, Table } from 'antd'
-import { UploadOutlined as UploadIcon } from '@ant-design/icons'
+import { UploadIcon } from '@/ui/icons'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useToast, InfoHint } from '@/components'
