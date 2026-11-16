@@ -14,8 +14,16 @@ import { allocationApi } from '@/modules/allocation/api'
 import { assetApi } from '@/modules/asset/api'
 import { settlementApi } from '@/modules/settlement/api'
 import { districtApi, type District } from '@/modules/district/api'
+import { exportToExcel } from '@/utils/importFile'
 import { employeeApi, type Employee } from '../api'
 import { EmployeeListPage } from './EmployeeListPage'
+
+// The export writes a real workbook: only the file writer is replaced, so that a test can read back the cells it
+// was handed (everything else of the module stays as it is).
+vi.mock('@/utils/importFile', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/utils/importFile')>()),
+  exportToExcel: vi.fn(),
+}))
 
 const ok = <T,>(data: T) => ({ success: true as const, data })
 
@@ -1082,6 +1090,19 @@ describe('EmployeeListPage: the employment views', () => {
     await userEvent.click(screen.getByRole('button', { name: '导出' }))
     // the export re-reads with the same view, without the page it shows now
     await waitFor(() => expect(list).toHaveBeenCalledWith(expect.objectContaining({ employment: 'left', page: 1, page_size: 1000 })))
+  })
+
+  it('writes the dictionary name of the Base地 into the file, and the city that was typed when there is none', async () => {
+    show(workplaces, [], [], [zhang, li, wang])
+    await screen.findByText('张三')
+    await userEvent.click(screen.getByRole('button', { name: '导出' }))
+    const written = vi.mocked(exportToExcel)
+    await waitFor(() => expect(written).toHaveBeenCalled())
+    const [, columns, rows] = written.mock.calls.at(-1) as [string, { header: string; value: (r: Employee) => unknown }[], Employee[]]
+    const baseCity = columns.find((c) => c.header === 'Base地')
+    expect(baseCity).toBeDefined()
+    // 张三 picked 浙江 / 杭州 from the dictionary, 王五 typed 北京, 李四 has nothing
+    expect(rows.map((r) => baseCity!.value(r))).toEqual(['浙江 / 杭州', '', '北京'])
   })
 })
 

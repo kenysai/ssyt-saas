@@ -102,6 +102,14 @@ func TestTablesHaveOneRowPerRowOfTheReport(t *testing.T) {
 	if len(cands.Rows) != 1 || cands.Rows[0][3] != nil {
 		t.Errorf("a person without a vacancy has an empty cell: %+v", cands.Rows)
 	}
+	// the Base地 of a row is what the screen shows: the dictionary's name when the row carries a code, else the text
+	coded := FunnelCandidatesTable(&FunnelCandidatePage{Items: []FunnelCandidate{
+		{Name: "coded", Phone: "1", BaseCity: "", DistrictName: "浙江 / 杭州"},
+		{Name: "typed", Phone: "2", BaseCity: "伦敦"},
+	}})
+	if coded.Rows[0][4] != "浙江 / 杭州" || coded.Rows[1][4] != "伦敦" {
+		t.Errorf("the city column: %+v", coded.Rows)
+	}
 	cycle := TimeToHireTable(&TimeToHire{Total: DayStats{N: 4, AvgDays: 8}, Segments: segmentStats(nil), Groups: []CycleGroup{{Label: "Go", Total: DayStats{N: 2}, Segments: segmentStats(nil)}}})
 	if len(cycle.Rows) != 2 || len(cycle.Columns) != len(cycle.Rows[0]) || len(cycle.Rows[1]) != len(cycle.Columns) {
 		t.Errorf("time to hire: %+v", cycle)

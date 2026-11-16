@@ -55,6 +55,18 @@ describe('InterviewFeedbackPage', () => {
     expect(screen.queryByRole('button', { name: '提交反馈' })).not.toBeInTheDocument()
   })
 
+  it('shows the Base地 of the candidate: the dictionary name when the server sends one, else the city that was typed', async () => {
+    vi.spyOn(feedbackPublicApi, 'get').mockResolvedValue({ success: true, data: view({ base_city: '伦敦' }) })
+    renderPage()
+    expect(await screen.findByText('Base：伦敦')).toBeInTheDocument()
+  })
+
+  it('shows the dictionary name of the Base地 when the candidate picked one from it', async () => {
+    vi.spyOn(feedbackPublicApi, 'get').mockResolvedValue({ success: true, data: view({ district_name: '浙江 / 杭州', base_city: '' }) })
+    renderPage()
+    expect(await screen.findByText('Base：浙江 / 杭州')).toBeInTheDocument()
+  })
+
   it('shows nothing of a candidate beyond the background, whatever else an answer carries', async () => {
     vi.spyOn(feedbackPublicApi, 'get').mockResolvedValue({
       success: true,

@@ -7,6 +7,8 @@ import { apiError, ok } from '../testData'
 import { FunnelCandidatesDialog } from './FunnelCandidatesDialog'
 
 const person = (id: number, name: string): FunnelCandidate => ({ candidate_id: id, name, phone: `1380000000${id}`, current_status: '面试中', job_title: 'Java 工程师', base_city: '杭州' })
+// somebody who picked 浙江 / 杭州 from the dictionary: the code is what the row carries, the text column is empty
+const coded = (id: number, name: string): FunnelCandidate => ({ candidate_id: id, name, phone: `1380000000${id}`, current_status: '面试中', job_title: 'Java 工程师', base_city: '', district_name: '浙江 / 杭州' })
 const page = (items: FunnelCandidate[], total = items.length, pageNo = 1) => ok({ items, total, page: pageNo, page_size: 20 })
 
 afterEach(() => vi.restoreAllMocks())
@@ -21,6 +23,14 @@ describe('FunnelCandidatesDialog', () => {
     expect(screen.getByText('待录用 · 走到这一步的人')).toBeInTheDocument()
     expect(screen.getAllByText('面试中').length).toBeGreaterThan(0) // the status, in words
     expect(screen.getAllByText('杭州')).toHaveLength(2)
+  })
+
+  it('shows the dictionary name of the Base地 when the server sends one, and the typed city when it does not', async () => {
+    vi.spyOn(recruitReportApi, 'funnelCandidates').mockResolvedValue(page([coded(1, '张三'), person(2, '李四')]))
+    renderWithProviders(<FunnelCandidatesDialog stage="offer" loss={false} range={{}} onClose={vi.fn()} />)
+    expect(await screen.findByText('浙江 / 杭州')).toBeInTheDocument()
+    expect(screen.getAllByText('浙江 / 杭州')).toHaveLength(1)
+    expect(screen.getByText('杭州')).toBeInTheDocument()
   })
 
   it('asks for the people lost on the way to the level when it is the loss that was clicked', async () => {

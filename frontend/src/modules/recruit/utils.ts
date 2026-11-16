@@ -207,7 +207,7 @@ export function alignStabilityQA(
 // The plain text the "copy" button puts on the clipboard (to paste into a chat or a mail).
 export function buildStabilityCopyText(
   t: TFunction,
-  c: { name: string; phone: string; project_team_name: string | null; job_title: string | null; expected_salary: string; base_city: string },
+  c: { name: string; phone: string; project_team_name: string | null; job_title: string | null; expected_salary: string; base_city: string; district_name?: string | null },
   qa: { question: string; answer: string }[] | null,
   freeText: string,
 ): string {
@@ -215,7 +215,9 @@ export function buildStabilityCopyText(
   const job = [c.project_team_name, c.job_title].filter(Boolean).join(' · ')
   if (job) lines.push(t('recruit.label.copyJob', { job }))
   if (c.expected_salary) lines.push(t('recruit.label.copySalary', { salary: c.expected_salary }))
-  if (c.base_city) lines.push(t('recruit.label.copyCity', { city: c.base_city }))
+  // The Base地 the way the screens word it: the dictionary's name when the candidate has a code, else the typed city.
+  const baseCity = c.district_name || c.base_city
+  if (baseCity) lines.push(t('recruit.label.copyCity', { city: baseCity }))
   lines.push('', t('recruit.label.copyHeading'))
   if (qa) {
     qa.forEach((row, i) => {

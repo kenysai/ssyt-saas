@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/dgt-saas/backend/internal/modules/district"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -18,20 +19,29 @@ func (r *Repository) FindFeedbackTarget(ctx context.Context, token string) (*fee
 	t := &feedbackTarget{}
 	err := r.pool.QueryRow(ctx, `
 		SELECT i.id, i.candidate_id, i.round_number, i.appointment_time, i.interviewer_name, i.feedback_token_expiry,
-		       i.feedback_submitted_at, c.name, COALESCE(c.base_city, ''), c.years_of_experience, c.education, c.work_experience,
+		       i.feedback_submitted_at, c.name, COALESCE(c.base_city, ''), c.district_code, c.years_of_experience, c.education, c.work_experience,
 		       c.project_experience, c.ai_parsed_info, c.interview_question_bank, j.title, tm.name
 		FROM interviews i
 		JOIN candidates c ON c.id = i.candidate_id
 		LEFT JOIN job_vacancies j ON j.id = COALESCE(i.job_id, c.job_id)
 		LEFT JOIN recruit_project_teams tm ON tm.id = j.project_team_id`+where(conds...), a.vals...).
 		Scan(&t.InterviewID, &t.CandidateID, &t.Round, &t.At, &t.InterviewerName, &t.Expiry, &t.SubmittedAt,
-			&t.CandidateName, &t.BaseCity, &t.Years, &t.Education, &t.Work, &t.Projects, &t.AIParsed, &t.Questions,
+			&t.CandidateName, &t.BaseCity, &t.DistrictCode, &t.Years, &t.Education, &t.Work, &t.Projects, &t.AIParsed, &t.Questions,
 			&t.JobTitle, &t.TeamName)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrFeedbackLinkInvalid
 	}
 	if err != nil {
 		return nil, fmt.Errorf("find feedback target: %w", err)
+	}
+	// the Base地 the page shows: the dictionary's name when the candidate has a code, else the city that was typed
+	// (the code itself does not leave: the page shows no id of anything).
+	if t.DistrictCode != nil {
+		names, err := district.DisplayNames(ctx, r.pool, []string{*t.DistrictCode})
+		if err != nil {
+			return nil, err
+		}
+		t.DistrictName = names[*t.DistrictCode]
 	}
 	return t, nil
 }

@@ -147,6 +147,18 @@ describe('buildStabilityCopyText', () => {
     expect(buildStabilityCopyText(t, c, null, ' free ')).toContain('【稳定性评估】\nfree')
     expect(buildStabilityCopyText(t, c, null, '  ')).toContain('（暂未录入）')
   })
+
+  it('copies the dictionary name of the Base地 when the candidate picked one, and the typed city otherwise', () => {
+    const picked = buildStabilityCopyText(t, { ...c, district_name: '浙江 / 杭州', base_city: '' }, null, 'x')
+    expect(picked.split('\n')[3]).toBe('Base：浙江 / 杭州')
+    const typed = buildStabilityCopyText(t, { ...c, district_name: null, base_city: '伦敦' }, null, 'x')
+    expect(typed.split('\n')[3]).toBe('Base：伦敦')
+    // nobody answered it: no Base line at all, and the rest keeps its place
+    const none = buildStabilityCopyText(t, { ...c, district_name: null, base_city: '' }, null, 'x')
+    expect(none.split('\n').slice(0, 5)).toEqual([
+      '候选人：张三  |  电话：138', '目标岗位：蚂蚁CMS · Java', '期望薪资：25-30K', '', '【稳定性评估】',
+    ])
+  })
 })
 
 describe('parseTags', () => {

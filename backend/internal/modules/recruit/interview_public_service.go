@@ -48,7 +48,7 @@ func (s *Service) ViewFeedback(ctx context.Context, token string) (any, error) {
 	}
 	return &FeedbackView{
 		CandidateName: t.CandidateName, JobTitle: t.JobTitle, ProjectTeamName: t.TeamName, RoundNumber: t.Round,
-		AppointmentTime: t.At, BaseCity: t.BaseCity, YearsOfExperience: t.Years,
+		AppointmentTime: t.At, BaseCity: t.BaseCity, DistrictName: t.DistrictName, YearsOfExperience: t.Years,
 		Education: t.Education, WorkExperience: t.Work, ProjectExperience: t.Projects,
 		AIEvaluation: aiEvaluation(t.AIParsed), InterviewQuestions: feedbackQuestions(t.Questions),
 	}, nil
