@@ -440,7 +440,10 @@ func (s *Service) IssueFeedbackToken(ctx context.Context, candidateID, interview
 		now := time.Now()
 		if !rotate && row.FeedbackToken != nil && row.FeedbackTokenExpiry != nil && row.FeedbackTokenExpiry.After(now) &&
 			row.FeedbackSubmittedAt == nil {
-			out = &FeedbackToken{Token: *row.FeedbackToken, Link: feedbackLink(*row.FeedbackToken), Expiry: *row.FeedbackTokenExpiry}
+			// In UTC, like the value this same field is given when it is made below: the database hands a timestamptz
+			// back in the machine's own zone, and the same instant must not take two shapes on the wire (the frontend
+			// and a caller comparing a reused link with the one it made would both see a difference that is not one).
+			out = &FeedbackToken{Token: *row.FeedbackToken, Link: feedbackLink(*row.FeedbackToken), Expiry: row.FeedbackTokenExpiry.UTC()}
 			return nil
 		}
 		token, err := newFeedbackToken()
