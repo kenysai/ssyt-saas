@@ -16,7 +16,9 @@ export default defineConfig({
   fullyParallel: false,
   retries: 0,
   maxFailures: process.env.CI ? 3 : undefined,
-  timeout: 30_000,
+  // A whole journey (settings -> phone -> HR screens) now takes ~26s on a busy machine: the animation-aware waits in
+  // helpers.ts cost more than MUI's did. Assertions keep their own 7s budget, so a stuck step still fails fast.
+  timeout: 60_000,
   expect: { timeout: 7_000 },
   use: {
     baseURL: WEB_ORIGIN,

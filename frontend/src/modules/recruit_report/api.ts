@@ -187,6 +187,9 @@ export interface FunnelCandidate {
   current_status: string
   job_title: string | null
   base_city: string
+  // The report reads the candidate's Base地 the same way the other screens do: the dictionary's name when the server
+  // sends one, else the city that was typed.
+  district_name?: string | null
 }
 
 export interface FunnelCandidatePage {

@@ -1,5 +1,6 @@
-import { Box, Chip, Tooltip } from '@mui/material'
-import type { GridColDef } from '@mui/x-data-grid'
+import { Tag, Tooltip } from 'antd'
+import { Box } from '@/ui'
+import type { ColumnDef } from '@/components/table/types'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -7,6 +8,7 @@ import { DataTable, PageStats, MonthRangePicker, type MonthRange, DEFAULT_PAGE_S
 import { ReportLayout } from '../components/ReportLayout'
 import { useExport } from '../components/useExport'
 import { reportApi } from '../api'
+import { listJoin } from '@/utils/list'
 
 interface EmployeeAllocation {
   employee_id: number
@@ -43,7 +45,7 @@ export function EmployeeAllocationReport() {
     enabled: !!range.start && !!range.end,
   })
 
-  const columns: GridColDef<EmployeeAllocation>[] = useMemo(() => [
+  const columns: ColumnDef<EmployeeAllocation>[] = useMemo(() => [
     { field: 'employee_no', headerName: t('report.empAlloc.col.employeeNo'), width: 120 },
     { field: 'employee_name', headerName: t('report.empAlloc.col.employeeName'), width: 140 },
     {
@@ -60,11 +62,9 @@ export function EmployeeAllocationReport() {
       headerAlign: 'center',
       renderCell: (params) => (
         <Tooltip title={params.row.is_valid ? t('report.empAlloc.tooltip.normal') : t('report.empAlloc.tooltip.abnormal')}>
-          <Chip
-            label={`${params.value}%`}
-            size="small"
-            color={params.value === 100 ? 'success' : params.value > 100 ? 'warning' : 'error'}
-          />
+          <Tag color={params.value === 100 ? 'success' : params.value > 100 ? 'warning' : 'error'}>
+            {`${params.value}%`}
+          </Tag>
         </Tooltip>
       ),
     },
@@ -75,7 +75,7 @@ export function EmployeeAllocationReport() {
       sortable: false,
       valueGetter: (value: EmployeeAllocation['abnormal_months']) =>
         (value ?? []).map((m) => `${m.month}: ${m.total_allocation}%`).join('; '),
-    } satisfies GridColDef<EmployeeAllocation>] : []),
+    } satisfies ColumnDef<EmployeeAllocation>] : []),
     { field: 'project_count', headerName: t('report.empAlloc.col.projectCount'), width: 100, align: 'center', headerAlign: 'center' },
     {
       field: 'projects',
@@ -85,14 +85,14 @@ export function EmployeeAllocationReport() {
       sortable: false,
       renderCell: (params) => {
         const projects: EmployeeAllocation['projects'] = params.value ?? []
-        const full = projects.map((p) => `${p.project_name}(${p.allocation}%)`).join('、')
+        const full = listJoin(projects.map((p) => `${p.project_name}(${p.allocation}%)`))
         return (
           <Tooltip title={full}>
             <Box sx={{ display: 'flex', gap: 0.5, overflow: 'hidden' }}>
               {projects.slice(0, MAX_PROJECT_CHIPS).map((p) => (
-                <Chip key={p.project_id} label={`${p.project_name}(${p.allocation}%)`} size="small" variant="outlined" />
+                <Tag key={p.project_id} variant="outlined">{`${p.project_name}(${p.allocation}%)`}</Tag>
               ))}
-              {projects.length > MAX_PROJECT_CHIPS && <Chip label={`+${projects.length - MAX_PROJECT_CHIPS}`} size="small" />}
+              {projects.length > MAX_PROJECT_CHIPS && <Tag>{`+${projects.length - MAX_PROJECT_CHIPS}`}</Tag>}
             </Box>
           </Tooltip>
         )
@@ -117,8 +117,8 @@ export function EmployeeAllocationReport() {
         <PageStats
           items={[
             { label: t('report.empAlloc.stat.totalCount'), value: items.length },
-            { label: t('report.empAlloc.stat.normalCount'), value: validCount, color: 'green' },
-            { label: t('report.empAlloc.stat.abnormalCount'), value: items.length - validCount, color: 'red' },
+            { label: t('report.empAlloc.stat.normalCount'), value: validCount, color: 'success' },
+            { label: t('report.empAlloc.stat.abnormalCount'), value: items.length - validCount, color: 'error' },
           ]}
         />
       }

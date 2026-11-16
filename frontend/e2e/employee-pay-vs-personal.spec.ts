@@ -73,7 +73,7 @@ test.describe('employee drawer: the personal fields and the pay', () => {
     const drawer = await openDrawer(page)
     await drawer.getByRole('button', { name: t('employee.hr.addAdjustment') }).click()
     const dialog = page.getByRole('dialog', { name: t('employee.hr.addAdjustment') })
-    await dialog.getByLabel(t('employee.field.salary')).fill('31000')
+    await dialog.getByLabel(t('employee.field.salary'), { exact: true }).fill('31000')
     await dialog.getByLabel(t('employee.field.effectiveDate')).fill('2025-06-01')
     await dialog.getByLabel(t('employee.hr.reason')).fill('E2E 调薪')
     await dialog.getByRole('button', { name: t('employee.hr.save') }).click()
@@ -83,7 +83,10 @@ test.describe('employee drawer: the personal fields and the pay', () => {
     // delete it again: the 25,000 record is the current pay once more
     const row = drawer.getByRole('listitem').filter({ hasText: '31,000' })
     await row.getByRole('button', { name: t('common.action.delete') }).click()
-    await page.getByRole('dialog').getByRole('button', { name: t('common.action.delete') }).click()
+    await page
+      .getByRole('dialog', { name: t('employee.hr.deleteTitle') })
+      .getByRole('button', { name: t('common.action.delete') })
+      .click()
     await expect(drawer.getByText('31,000')).toHaveCount(0)
     await expect(drawer.getByText('25,000').first()).toBeVisible()
   })

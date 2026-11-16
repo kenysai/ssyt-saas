@@ -2,24 +2,27 @@ import { expect, test } from '@playwright/test'
 import { BACKEND_URL, t } from './helpers'
 
 test.describe('reports', () => {
-  // The department summary is a Material React Table (role "table"); the others are DataGrids (role "grid").
+  // Every report is an antd table now, so all of them expose the plain table role.
   const pages = [
-    ['/reports/employee-allocation', 'report.empAlloc.title', 'grid'],
-    ['/reports/bench-overload', 'nav.reportsBenchOverload', 'grid'],
-    ['/reports/client-manmonth', 'nav.reportsClientManmonth', 'grid'],
-    ['/reports/project-summary', 'report.project.title', 'grid'],
-    ['/reports/project-churn', 'nav.reportsProjectChurn', 'grid'],
-    ['/reports/certification-coverage', 'nav.reportsCertificationCoverage', 'grid'],
-    ['/reports/department-summary', 'report.dept.title', 'table'],
+    ['/reports/employee-allocation', 'nav.reportsEmployeeAllocation', 'table'],
+    ['/reports/bench-overload', 'nav.reportsBenchOverload', 'table'],
+    ['/reports/client-manmonth', 'nav.reportsClientManmonth', 'table'],
+    ['/reports/project-summary', 'nav.reportsProjectSummary', 'table'],
+    ['/reports/project-churn', 'nav.reportsProjectChurn', 'table'],
+    ['/reports/certification-coverage', 'nav.reportsCertificationCoverage', 'table'],
+    ['/reports/department-summary', 'nav.reportsDepartmentSummary', 'table'],
     ['/reports/headcount-structure', 'nav.reportsHeadcountStructure', 'table'],
   ] as const
 
   for (const [url, titleKey, tableRole] of pages) {
-    test(`${url} loads in the shared layout without a duplicate page title`, async ({ page }) => {
+    test(`${url} is named by the breadcrumb, and repeats it nowhere in the body`, async ({ page }) => {
       await page.goto(url)
-      await expect(page.getByRole(tableRole)).toBeVisible()
-      // the title lives only in the AppBar breadcrumb, not repeated in the page body
-      await expect(page.locator('main').getByText(t(titleKey), { exact: true })).toHaveCount(0)
+      // an antd table with a horizontal scroll draws a separate header table, so there are two
+      await expect(page.getByRole(tableRole).first()).toBeVisible()
+      // the AppBar breadcrumb names the page, from the same navigation entry the sidebar reads; the panel itself
+      // opens on the filter row, so no heading of the page's own is drawn over the table
+      await expect(page.locator('header').getByText(t(titleKey))).toBeVisible()
+      await expect(page.getByRole('heading', { level: 1 })).toHaveCount(0)
       await expect(page.getByRole('button', { name: t('common.action.refresh') })).toBeVisible()
       await expect(page.getByRole('button', { name: t('report.layout.export') })).toBeVisible()
     })
@@ -39,11 +42,12 @@ test.describe('reports', () => {
 
   test('department summary is a tree that can be collapsed and expanded', async ({ page }) => {
     await page.goto('/reports/department-summary')
-    const rows = page.locator('tbody tr')
+    // data rows only: the table also draws a hidden measuring row, and a placeholder row while it loads
+    const rows = page.locator('tbody tr.ant-table-row')
     await expect(rows.first()).toBeVisible()
     const expanded = await rows.count()
     await page.getByRole('button', { name: t('report.dept.action.collapseAll') }).click()
-    await expect.poll(() => rows.count()).toBeLessThanOrEqual(expanded)
+    await expect.poll(() => rows.count()).toBeLessThan(expanded)
     const collapsed = await rows.count()
     await page.getByRole('button', { name: t('report.dept.action.expandAll') }).click()
     await expect.poll(() => rows.count()).toBe(expanded)
@@ -53,11 +57,12 @@ test.describe('reports', () => {
   test('headcount structure is a tree that can be collapsed and expanded', async ({ page }) => {
     await page.goto('/reports/headcount-structure')
     await expect(page.getByText(t('report.headcount.note'))).toBeVisible()
-    const rows = page.locator('tbody tr')
+    // data rows only: the table also draws a hidden measuring row, and a placeholder row while it loads
+    const rows = page.locator('tbody tr.ant-table-row')
     await expect(rows.first()).toBeVisible()
     const expanded = await rows.count()
     await page.getByRole('button', { name: t('report.dept.action.collapseAll') }).click()
-    await expect.poll(() => rows.count()).toBeLessThanOrEqual(expanded)
+    await expect.poll(() => rows.count()).toBeLessThan(expanded)
     const collapsed = await rows.count()
     await page.getByRole('button', { name: t('report.dept.action.expandAll') }).click()
     await expect.poll(() => rows.count()).toBe(expanded)

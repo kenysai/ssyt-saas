@@ -84,6 +84,49 @@ func TestFunnelCandidatesMatchFunnelCounts(t *testing.T) {
 	}
 }
 
+// The list behind a bar words the candidate's Base地 the way every other screen does: the dictionary's name when
+// the row carries a code ("浙江 / 杭州" for a city, "香港" for a province), else the city that was typed.
+func TestFunnelCandidatesWordTheBaseCity(t *testing.T) {
+	env := testutil.New(t)
+	reportRoles(t, env)
+	team := env.ProjectTeam(t, "T")
+	job := env.Job(t, "J", team)
+	mk := func(name, sql string) int {
+		id := repCand(t, env, candSpec{Name: name, Job: job, By: "t-rep-own-a"})
+		if sql != "" {
+			env.Exec(t, sql, id)
+		}
+		return id
+	}
+	mk("Coded", `UPDATE candidates SET district_code = '330100', base_city = NULL WHERE id = $1`)
+	mk("Province", `UPDATE candidates SET district_code = '810000', base_city = NULL WHERE id = $1`)
+	mk("Typed", `UPDATE candidates SET base_city = '伦敦' WHERE id = $1`)
+	mk("None", `UPDATE candidates SET base_city = NULL WHERE id = $1`)
+
+	page := repGet(t, env, testutil.Admin, "/funnel-candidates?stage=intake&page_size=100")
+	city := map[string][2]string{} // name: {district_name, base_city}
+	for _, it := range dig(t, page, "items").([]any) {
+		row := it.(map[string]any)
+		name, _ := row["name"].(string)
+		district, _ := row["district_name"].(string)
+		base, _ := row["base_city"].(string)
+		city[name] = [2]string{district, base}
+	}
+	for name, want := range map[string][2]string{
+		"Coded":    {"浙江 / 杭州", ""},
+		"Province": {"香港", ""},
+		"Typed":    {"", "伦敦"},
+		"None":     {"", ""},
+	} {
+		if got := city[name]; got != want {
+			t.Errorf("%s: district_name, base_city = %v, want %v (the list: %v)", name, got, want, city)
+		}
+	}
+	if len(city) != 4 {
+		t.Errorf("the list holds %d people, want 4: %v", len(city), city)
+	}
+}
+
 func TestFunnelCandidatesPaging(t *testing.T) {
 	env := testutil.New(t)
 	team := env.ProjectTeam(t, "T")

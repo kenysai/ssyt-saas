@@ -1,4 +1,6 @@
-import { Box, ListItemButton, ListItemText, Paper, Popper, Typography } from '@mui/material'
+import { useLayoutEffect, useState, type CSSProperties } from 'react'
+import { createPortal } from 'react-dom'
+import { Box } from '@/ui'
 
 interface FlyoutItem {
   key: string
@@ -18,45 +20,58 @@ interface SidebarFlyoutProps {
 }
 
 // The sub-menu of an entry of the collapsed (icon rail) sidebar, shown beside the entry.
+// It has to be portalled: the rail is the full-width sidebar clipped to 56px, so anything in its
+// flow would be clipped away.
 export function SidebarFlyout({ anchorEl, title, items, background, onSelect, onEnter, onLeave }: SidebarFlyoutProps) {
-  return (
-    <Popper open={!!anchorEl} anchorEl={anchorEl} placement="right-start" sx={{ zIndex: (theme) => theme.zIndex.drawer + 1 }}>
-      {/* the left padding is the gap to the rail, and part of the hover area */}
+  const [position, setPosition] = useState<CSSProperties | null>(null)
+
+  useLayoutEffect(() => {
+    if (!anchorEl) {
+      setPosition(null)
+      return
+    }
+    const rect = anchorEl.getBoundingClientRect()
+    // 8px below the entry's top edge, and 8px to the right of the rail: the gap is part of the hover area.
+    setPosition({ position: 'fixed', top: rect.top, left: rect.right + 8, zIndex: 1300 })
+  }, [anchorEl])
+
+  if (!anchorEl || !position) return null
+
+  return createPortal(
+    <div style={position} onMouseEnter={onEnter} onMouseLeave={onLeave}>
       <Box
-        onMouseEnter={onEnter}
-        onMouseLeave={onLeave}
-        sx={{ pl: 1 }}
+        sx={{
+          minWidth: 176, p: 0.75, bgcolor: background, color: '#fff', borderRadius: '12px',
+          border: '1px solid rgba(255,255,255,0.1)', boxShadow: '0 12px 32px -6px rgba(0,0,0,0.4)',
+        }}
       >
-        <Paper
-          elevation={0}
-          sx={{
-            minWidth: 176, p: 0.75, bgcolor: background, color: '#fff', borderRadius: '10px',
-            border: '1px solid rgba(255,255,255,0.1)', boxShadow: '0 12px 32px -6px rgba(0,0,0,0.4)',
-          }}
+        <Box
+          component="span"
+          sx={{ display: 'block', px: 1.25, pt: 0.5, color: 'rgba(255,255,255,0.4)', fontSize: '0.625rem', lineHeight: 1.8, letterSpacing: '0.08em' }}
         >
-          <Typography
-            variant="overline"
-            sx={{ display: 'block', px: 1.25, pt: 0.5, color: 'rgba(255,255,255,0.4)', fontSize: '0.625rem', lineHeight: 1.8, letterSpacing: '0.08em' }}
+          {title}
+        </Box>
+        {items.map((item) => (
+          <Box
+            key={item.key}
+            component="button"
+            type="button"
+            aria-current={item.selected ? 'page' : undefined}
+            onClick={() => onSelect(item.key)}
+            sx={{
+              display: 'block', width: '100%', border: 0, textAlign: 'left', cursor: 'pointer',
+              borderRadius: '6px', py: 0.625, px: 1.25, mb: 0.25, fontSize: '0.8125rem', whiteSpace: 'nowrap',
+              bgcolor: item.selected ? 'rgba(79,70,229,0.3)' : 'transparent',
+              color: item.selected ? '#fff' : 'rgba(255,255,255,0.65)',
+              fontWeight: item.selected ? 500 : 400,
+              '&:hover': { bgcolor: item.selected ? 'rgba(79,70,229,0.35)' : 'rgba(255,255,255,0.08)', color: '#fff' },
+            }}
           >
-            {title}
-          </Typography>
-          {items.map((item) => (
-            <ListItemButton
-              key={item.key}
-              selected={item.selected}
-              onClick={() => onSelect(item.key)}
-              sx={{
-                borderRadius: '6px', py: 0.625, px: 1.25, mb: 0.25,
-                color: item.selected ? '#fff' : 'rgba(255,255,255,0.65)',
-                '&.Mui-selected': { bgcolor: 'rgba(79,70,229,0.3)', '&:hover': { bgcolor: 'rgba(79,70,229,0.35)' } },
-                '&:hover': { bgcolor: 'rgba(255,255,255,0.08)', color: '#fff' },
-              }}
-            >
-              <ListItemText primary={item.label} sx={{ '& .MuiListItemText-primary': { fontSize: '0.8125rem', fontWeight: item.selected ? 500 : 400, whiteSpace: 'nowrap' } }} />
-            </ListItemButton>
-          ))}
-        </Paper>
+            {item.label}
+          </Box>
+        ))}
       </Box>
-    </Popper>
+    </div>,
+    document.body,
   )
 }

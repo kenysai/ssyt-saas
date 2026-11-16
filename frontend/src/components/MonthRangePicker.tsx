@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Box, Button, Chip, IconButton, Popover, TextField, Typography } from '@mui/material'
-import { ChevronLeft as PrevIcon, ChevronRight as NextIcon } from '@mui/icons-material'
+import { Button, Input, Popover, Tag } from 'antd'
+import { LeftOutlined as PrevIcon, RightOutlined as NextIcon } from '@ant-design/icons'
+import { Box, Text } from '@/ui'
+import palette from '@/theme/palette'
 
 export interface MonthRange {
   start: string // 'YYYY-MM'
@@ -12,6 +14,9 @@ interface MonthRangePickerProps {
   value: MonthRange
   onChange: (range: MonthRange) => void
   label?: string
+  // The name shown inside the box. It defaults to `label`, so a picker that is named at all names itself on
+  // screen as well as to a screen reader: a box reading 2026-11 alone does not say which month it is.
+  prefix?: string
   size?: 'small' | 'medium'
   minWidth?: number
   maxMonths?: number
@@ -31,33 +36,46 @@ const PRESETS = [1, 3, 6, 12]
 // so it is clear which month the next click sets.
 function RangeEnd({ label, value, active, muted }: { label: string; value: string; active: boolean; muted?: boolean }) {
   return (
-    <Box sx={{ flex: 1, px: 1, py: 0.5, borderRadius: 1, border: 1, borderColor: active ? 'primary.main' : 'divider' }}>
-      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', lineHeight: 1.2 }}>{label}</Typography>
-      <Typography variant="body2" color={muted ? 'text.disabled' : 'text.primary'}>{value}</Typography>
+    <Box
+      sx={{
+        flex: 1,
+        px: 1,
+        py: 0.5,
+        borderRadius: 1,
+        border: '1px solid',
+        borderColor: active ? palette.primary.main : palette.divider,
+      }}
+    >
+      <Text variant="caption" color="text.secondary" sx={{ display: 'block', lineHeight: 1.2 }}>{label}</Text>
+      <Text variant="body2" color={muted ? 'text.disabled' : 'text.primary'}>{value}</Text>
     </Box>
   )
 }
 
-export function MonthRangePicker({ value, onChange, label, size = 'small', minWidth, maxMonths = 12, disabled }: MonthRangePickerProps) {
+export function MonthRangePicker({ value, onChange, label, prefix, size = 'small', minWidth, maxMonths = 12, disabled }: MonthRangePickerProps) {
   const { t, i18n } = useTranslation()
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null)
+  const [open, setOpen] = useState(false)
   const [pendingStart, setPendingStart] = useState<number | null>(null)
   const [hover, setHover] = useState<number | null>(null)
   const [year, setYear] = useState(() => Number(value.start.slice(0, 4)))
 
   const isSingleMonth = value.start === value.end
   const text = isSingleMonth ? value.start : `${value.start} ~ ${value.end}`
-  const resolvedWidth = minWidth ?? (isSingleMonth ? 120 : 185)
+  const name = prefix ?? label
+  // The box holds the name and the value, so it grows by the name: a CJK character is about 13px at this size,
+  // a latin one about 8.
+  const nameWidth = name ? [...name].reduce((w, ch) => w + (ch.charCodeAt(0) > 0x2e80 ? 13 : 8), 0) + 10 : 0
+  const resolvedWidth = minWidth ?? (isSingleMonth ? 120 : 185) + nameWidth
   const monthName = (m: number) => new Date(2000, m, 1).toLocaleString(i18n.language?.startsWith('zh') ? 'zh-CN' : 'en-US', { month: 'short' })
 
-  const open = (el: HTMLElement) => {
+  const resetAndOpen = () => {
     setPendingStart(null)
     setHover(null)
     setYear(Number(value.start.slice(0, 4)))
-    setAnchor(el)
+    setOpen(true)
   }
   const close = () => {
-    setAnchor(null)
+    setOpen(false)
     setPendingStart(null)
     setHover(null)
   }
@@ -89,52 +107,38 @@ export function MonthRangePicker({ value, onChange, label, size = 'small', minWi
   const endText = choosing && hover === null ? null : fromIndex(hi)
 
   return (
-    <>
-      <TextField
-        label={label}
-        size={size}
-        value={text}
-        disabled={disabled}
-        onClick={(e) => !disabled && open(e.currentTarget)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault()
-            if (!disabled) open(e.currentTarget)
-          }
-        }}
-        slotProps={{ input: { readOnly: true, sx: { cursor: 'pointer' } }, htmlInput: { sx: { cursor: 'pointer', minWidth: 0 } } }}
-        sx={{ width: resolvedWidth, minWidth: resolvedWidth }}
-      />
-      <Popover
-        open={!!anchor}
-        anchorEl={anchor}
-        onClose={close}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
-      >
-        <Box sx={{ p: 2, width: 280 }}>
+    <Popover
+      open={open}
+      onOpenChange={(next) => (next ? resetAndOpen() : close())}
+      trigger="click"
+      placement="bottomLeft"
+      content={
+        <Box
+          role="presentation"
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') close()
+          }}
+          sx={{ p: 2, width: 280 }}
+        >
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
             <RangeEnd label={t('common.monthRange.start')} value={startText} active={!choosing} />
-            <Typography color="text.secondary" aria-hidden>→</Typography>
+            <Text color="text.secondary" aria-hidden>→</Text>
             <RangeEnd label={t('common.monthRange.end')} value={endText ?? t('common.monthRange.pickEnd')} active={choosing} muted={endText === null} />
           </Box>
           <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, my: 1, minHeight: 28 }}>
-            <Typography variant="caption" color="text.secondary">
+            <Text variant="caption" color="text.secondary">
               {choosing ? t('common.monthRange.hintEnd') : t('common.monthRange.hintStart')}
-            </Typography>
+            </Text>
             {choosing && (
-              <Button size="small" sx={{ flexShrink: 0 }} onClick={() => emit(pendingStart, pendingStart)}>
+              <Button size="small" onClick={() => emit(pendingStart, pendingStart)}>
                 {t('common.monthRange.onlyThisMonth')}
               </Button>
             )}
           </Box>
           <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1 }}>
-            <IconButton size="small" aria-label={t('common.monthRange.prevYear')} onClick={() => setYear((y) => y - 1)}>
-              <PrevIcon fontSize="small" />
-            </IconButton>
-            <Typography variant="subtitle2">{year}</Typography>
-            <IconButton size="small" aria-label={t('common.monthRange.nextYear')} onClick={() => setYear((y) => y + 1)}>
-              <NextIcon fontSize="small" />
-            </IconButton>
+            <Button type="text" size="small" aria-label={t('common.monthRange.prevYear')} icon={<PrevIcon aria-hidden />} onClick={() => setYear((y) => y - 1)} />
+            <Text variant="subtitle2">{year}</Text>
+            <Button type="text" size="small" aria-label={t('common.monthRange.nextYear')} icon={<NextIcon aria-hidden />} onClick={() => setYear((y) => y + 1)} />
           </Box>
           <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 0.5 }}>
             {Array.from({ length: 12 }, (_, m) => {
@@ -147,9 +151,8 @@ export function MonthRangePicker({ value, onChange, label, size = 'small', minWi
                   key={m}
                   size="small"
                   disabled={tooFar}
-                  variant={isEdge ? 'contained' : 'text'}
-                  color={inRange ? 'primary' : 'inherit'}
-                  sx={inRange && !isEdge ? { bgcolor: 'action.selected' } : undefined}
+                  type={isEdge ? 'primary' : 'text'}
+                  style={inRange && !isEdge ? { backgroundColor: 'rgba(79, 70, 229, 0.10)' } : undefined}
                   onClick={() => pick(idx)}
                   onMouseEnter={() => setHover(idx)}
                 >
@@ -158,16 +161,28 @@ export function MonthRangePicker({ value, onChange, label, size = 'small', minWi
               )
             })}
           </Box>
-          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
+          <Text variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
             {t('common.monthRange.maxHint', { count: maxMonths })}
-          </Typography>
+          </Text>
           <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap', mt: 1 }}>
             {PRESETS.filter((n) => n <= maxMonths).map((n) => (
-              <Chip key={n} size="small" clickable label={t(`common.monthRange.preset.m${n}`)} onClick={() => applyPreset(n)} />
+              <Tag key={n} style={{ cursor: 'pointer', marginInlineEnd: 0 }} onClick={() => applyPreset(n)}>
+                {t(`common.monthRange.preset.m${n}`)}
+              </Tag>
             ))}
           </Box>
         </Box>
-      </Popover>
-    </>
+      }
+    >
+      <Input
+        aria-label={label}
+        prefix={name}
+        size={size === 'small' ? 'small' : 'middle'}
+        value={text}
+        disabled={disabled}
+        readOnly
+        style={{ width: resolvedWidth, minWidth: resolvedWidth, cursor: 'pointer' }}
+      />
+    </Popover>
   )
 }

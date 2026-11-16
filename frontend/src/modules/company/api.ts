@@ -8,6 +8,7 @@ export interface Company {
   employee_no_width: number
   employee_no_next: number
   is_wecom_synced: boolean
+  is_own: boolean // our own company: the one whose people the dashboard counts as ours (at most one)
   employee_count: number
   created_at: string
   updated_at: string
@@ -31,6 +32,7 @@ export interface CreateCompanyRequest {
   employee_no_width: number
   employee_no_next: number
   is_wecom_synced: boolean
+  is_own: boolean
   // Optional: a field that is left out keeps its stored value (a new company: the display name is the name).
   display_name?: string
   hr_phone?: string

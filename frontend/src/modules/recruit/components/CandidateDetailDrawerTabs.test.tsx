@@ -8,7 +8,7 @@ import { examApi } from '../examApi'
 import { CandidateDetailDrawer } from './CandidateDetailDrawer'
 
 const detail = {
-  id: 5, name: '张三', phone: '13800000000', email: null, current_status: '待约面', base_city: '杭州', job_id: 7, job_title: 'Java', project_team_id: 1, project_team_name: 'T',
+  id: 5, name: '张三', phone: '13800000000', email: null, current_status: '待约面', base_city: '杭州', district_code: null, job_id: 7, job_title: 'Java', project_team_id: 1, project_team_name: 'T',
   ai_match_score: 0, age: null, expected_salary: '', years_of_experience: null, source: '', analysis_status: 'none', interview_count: 0, created_at: '2026-10-01T00:00:00Z',
   deleted_at: null, rejection_reason: null, rejection_note: null, rejected_at: null, rejected_by_user_id: null, rejected_by_name: null, created_by_user_id: null,
   created_by_name: null, candidate_scope: 'pipeline', reserve_reason: null, reserve_direction: null, reserve_tags: null, reserve_note: null, reserved_at: null,

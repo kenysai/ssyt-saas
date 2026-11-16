@@ -36,11 +36,13 @@ function show(page: AuditEventPage = pageOf([ev(1)]), status: AuditStatus | null
   return list
 }
 const lastParams = (list: ReturnType<typeof show>) => list.mock.calls[list.mock.calls.length - 1][0]
+// antd's select keeps the chosen text in the panel around the combobox input (whose own value is always empty), and
+// clicking the `role="option"` copy does nothing: the option to click is the visible one.
 const choose = async (label: string, option: string) => {
   await userEvent.click(screen.getByRole('combobox', { name: label }))
-  await userEvent.click(await screen.findByRole('option', { name: option }))
+  await userEvent.click(await screen.findByText(option, { selector: '.ant-select-item-option-content' }))
 }
-const rowOf = async (text: string) => (await screen.findByText(text)).closest('[role="row"]') as HTMLElement
+const rowOf = async (text: string) => (await screen.findByText(text)).closest('tr') as HTMLElement
 
 describe('AuditLogPanel rows', () => {
   it('shows an event in words: time, who, what, to what, result, address, duration', async () => {
@@ -91,7 +93,7 @@ describe('AuditLogPanel rows', () => {
     vi.spyOn(auditApi, 'list').mockReturnValue(new Promise(() => undefined))
     vi.spyOn(auditApi, 'status').mockImplementation(() => httpError(500))
     renderWithProviders(<AuditLogPanel />)
-    await waitFor(() => expect(document.querySelector('.MuiDataGrid-skeletonLoadingOverlay')).not.toBeNull()) // the grid's loading skeleton
+    await waitFor(() => expect(document.querySelector('.ant-spin-spinning')).not.toBeNull()) // the table's loading spinner
     expect(screen.queryByText('这个范围内没有符合条件的记录')).not.toBeInTheDocument() // not "empty" while it is still loading
   })
 })

@@ -3,7 +3,6 @@
 package apitest
 
 import (
-	"strconv"
 	"strings"
 	"testing"
 
@@ -310,77 +309,17 @@ func TestEmployeeListRejectsAnInvalidWorkplaceFilter(t *testing.T) {
 	}
 }
 
-func TestEmployeeBaseCitySuggestions(t *testing.T) {
+// The Base地 field of the employee form reads the dictionary (GET /api/districts), not the settings list: the old
+// suggestion route is gone. The path now falls into GET /api/employees/:id like any other text -- it is read as an
+// employee id, which is the honest answer for a path that no longer exists -- and its permission is the employee
+// read whatever it was.
+func TestEmployeeBaseCitySuggestionsRouteIsGone(t *testing.T) {
 	env := testutil.New(t)
-	emptyBaseCities(t, env)
-	createCity(t, env, map[string]any{"name": "上海"})
-	createCity(t, env, map[string]any{"name": "北京"})
-	off := createCity(t, env, map[string]any{"name": "广州", "is_active": false})
-	_ = off
-
-	root, child, _ := env.DeptTree(t)
-	sibling := env.Department(t, "T-Sibling", root)
-	set := func(name, city string, dept int) int {
-		id := env.Employee(t, name, dept)
-		env.Exec(t, `UPDATE employees SET base_city = $1 WHERE id = $2`, city, id)
-		return id
-	}
-	me := set("me", "北 京", child)
-	set("c2", "北京", child)
-	set("c3", "成都", child)
-	set("s1", "上海", sibling)
-	set("s2", "Wuxi", sibling)
-	set("s3", "wuxi", sibling)
-	set("s4", "广州", sibling) // listed but inactive: offered as a used text only
-	gone := set("gone", "成都", child)
-	env.Exec(t, `UPDATE employees SET deleted_at = NOW() WHERE id = $1`, gone)
-
-	type sugg struct {
-		Value  string `json:"value"`
-		Count  int    `json:"count"`
-		Listed bool   `json:"listed"`
-	}
-	fetch := func(id testutil.Identity) string {
-		t.Helper()
-		r := env.Do(t, id, "GET", "/api/employees/base-cities", nil)
-		want(t, r, 200)
-		var items []sugg
-		r.Decode(t, &items)
-		parts := make([]string, 0, len(items))
-		for _, s := range items {
-			p := s.Value + ":" + strconv.Itoa(s.Count)
-			if s.Listed {
-				p += "*"
-			}
-			parts = append(parts, p)
-		}
-		return strings.Join(parts, " ")
-	}
-
-	if got := fetch(testutil.Admin); got != "上海:1* 北京:2* Wuxi:2 广州:1 成都:1" {
-		t.Fatalf("admin suggestions = %q", got)
-	}
-	// department scope counts only the user's departments (the child and below); the listed cities are always offered
-	scoped := env.CreateUser(t, "t-dept", me, "t_dept")
-	if got := fetch(scoped); got != "上海:0* 北京:2* 成都:1" {
-		t.Fatalf("scoped suggestions = %q", got)
-	}
-	empty := env.CreateUser(t, "t-dept-empty", 0, "t_dept")
-	if got := fetch(empty); got != "上海:0* 北京:0*" {
-		t.Fatalf("suggestions for a user without departments = %q", got)
-	}
-
-	// who may read it: anyone who may view, create or edit employees
-	want(t, env.Do(t, testutil.Anonymous, "GET", "/api/employees/base-cities", nil), 401)
+	wantCoded(t, env.Do(t, testutil.Admin, "GET", "/api/employees/base-cities", nil), 400, "REQUEST_PARAM_INVALID", map[string]any{"param": "id"})
 	want(t, env.Do(t, testutil.User("t-none"), "GET", "/api/employees/base-cities", nil), 403)
-	want(t, env.Do(t, testutil.User("t-full"), "GET", "/api/employees/base-cities", nil), 200)
-	env.Exec(t, `INSERT INTO roles (code, name, description, is_system, data_scope) VALUES ('t_emp_create','t_emp_create','',false,'all') ON CONFLICT (code) DO NOTHING`)
-	env.Exec(t, `INSERT INTO role_permissions (role_id, permission_id)
-		SELECT r.id, p.id FROM roles r, permissions p WHERE r.code = 't_emp_create' AND p.code = 'employee:create'
-		AND NOT EXISTS (SELECT 1 FROM role_permissions x WHERE x.role_id = r.id AND x.permission_id = p.id)`)
-	creator := env.CreateUser(t, "t-emp-create", 0, "t_emp_create")
-	want(t, env.Do(t, creator, "GET", "/api/employees/base-cities", nil), 200)
-	want(t, env.Do(t, creator, "GET", "/api/employees", nil), 403)
+	want(t, env.Do(t, testutil.Anonymous, "GET", "/api/employees/base-cities", nil), 401)
+	// the dictionary took over and is open to every signed-in reader
+	want(t, env.Do(t, testutil.User("t-none"), "GET", "/api/districts", nil), 200)
 }
 
 func TestEmployeeImportWorkplaceAndBaseCity(t *testing.T) {

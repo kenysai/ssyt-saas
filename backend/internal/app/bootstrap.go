@@ -20,8 +20,8 @@ import (
 	"github.com/dgt-saas/backend/internal/modules/assignmentlog"
 	"github.com/dgt-saas/backend/internal/modules/auditlog"
 	"github.com/dgt-saas/backend/internal/modules/auth"
-	"github.com/dgt-saas/backend/internal/modules/basecity"
 	"github.com/dgt-saas/backend/internal/modules/company"
+	"github.com/dgt-saas/backend/internal/modules/district"
 	"github.com/dgt-saas/backend/internal/modules/employee"
 	"github.com/dgt-saas/backend/internal/modules/invoice"
 	"github.com/dgt-saas/backend/internal/modules/organization"
@@ -260,7 +260,8 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 		log.Info("workplace sort keys refreshed", zap.Int("rows", n))
 	}
 	cancelSortKeys()
-	baseCityHandler := basecity.NewHandler(basecity.NewService(basecity.NewRepository(database.Pool)))
+	// The province/city dictionary: reference data read by every Base地 picker (migration 000236).
+	districtHandler := district.NewHandler(district.NewService(district.NewRepository(database.Pool)))
 
 	// Initialize the settlement module: the rate cards, and the months priced from the allocation module's facts
 	settlementHandler := settlement.NewHandler(settlement.NewService(settlement.NewRepository(database.Pool), allocationService))
@@ -339,7 +340,7 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 		auditlog.Settings{Enabled: !cfg.Audit.Disabled, LogReads: !cfg.Audit.SkipReads, RetentionDays: retention}))
 
 	// Initialize router
-	router := NewRouter(cfg, log, rd.Client, authHandler, userHandler, passkeyHandler, activationHandler, authMiddleware, rbacMiddleware, adminHandler, deptHandler, empHandler, projectHandler, allocationHandler, changeLogHandler, wecomHandler, wecomCallbackHandler, positionConfigHandler, techStackHandler, assetHandler, companyHandler, workplaceHandler, baseCityHandler, settlementHandler, reportHandler, invoiceHandler, recruitHandler,
+	router := NewRouter(cfg, log, rd.Client, authHandler, userHandler, passkeyHandler, activationHandler, authMiddleware, rbacMiddleware, adminHandler, deptHandler, empHandler, projectHandler, allocationHandler, changeLogHandler, wecomHandler, wecomCallbackHandler, positionConfigHandler, techStackHandler, assetHandler, companyHandler, workplaceHandler, districtHandler, settlementHandler, reportHandler, invoiceHandler, recruitHandler,
 		auditRec, audit.Options{SkipReads: cfg.Audit.SkipReads}, auditHandler)
 
 	router.Engine.GET("/ready", readiness(database.Pool.Ping, func(ctx context.Context) error { return rd.Client.Ping(ctx).Err() }))

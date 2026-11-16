@@ -288,6 +288,7 @@ export interface ProjectOption {
   status: string
   client_id: number
   client_name: string
+  client_short_name?: string
 }
 
 export const projectApi = {

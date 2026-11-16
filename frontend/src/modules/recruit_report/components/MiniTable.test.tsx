@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { screen } from '@testing-library/react'
-import type { GridColDef } from '@mui/x-data-grid'
+import type { ColumnDef } from '@/components/table/types'
 import { renderWithProviders } from '@/test/render'
 import { MiniTable } from './MiniTable'
 
 interface Row { id: number; name: string }
-const columns: GridColDef<Row>[] = [{ field: 'name', headerName: '名称', flex: 1 }]
+const columns: ColumnDef<Row>[] = [{ field: 'name', headerName: '名称', flex: 1 }]
 
 describe('MiniTable', () => {
   it('lists its rows under the headers it is given, with no paging', () => {

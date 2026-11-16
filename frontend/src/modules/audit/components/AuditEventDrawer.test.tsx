@@ -64,7 +64,7 @@ describe('AuditEventDrawer', () => {
     renderWithProviders(<AuditEventDrawer event={{ ...row, user_id: 'u1', user_name: '张三', repeat_count: 5 }} onClose={() => undefined} />)
     const drawer = await screen.findByRole('dialog')
     expect(within(drawer).getByText('5 次相同的查看已合并')).toBeInTheDocument()
-    expect(await within(drawer).findByText('hr, finance')).toBeInTheDocument()
+    expect(await within(drawer).findByText('hr、finance')).toBeInTheDocument()
     expect(within(drawer).getByText('u1')).toBeInTheDocument()
     expect(within(drawer).getByText('12')).toBeInTheDocument()
   })

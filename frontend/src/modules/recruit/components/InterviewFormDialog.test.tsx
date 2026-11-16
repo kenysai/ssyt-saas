@@ -28,12 +28,22 @@ const show = (mode: Mode, i?: Interview, options: EmployeeOption[] = EMPLOYEES) 
 }
 const save = () => userEvent.click(screen.getByRole('button', { name: '保存' }))
 const interviewerInput = () => screen.getByRole('combobox', { name: /面试官/ })
-const pickInterviewer = async (search: string, optionLabel: RegExp | string) => {
+// antd draws the clickable option in the popup and keeps a hidden copy in the combobox's own listbox, so the option
+// is taken the way the conventions describe: by the title the popup draws it with.
+const pickOption = async (label: string) => {
+  const item = await waitFor(() => {
+    const node = document.querySelector(`.ant-select-item-option[title="${label}"]`)
+    if (!node) throw new Error(`option ${label} not open`)
+    return node as HTMLElement
+  })
+  await userEvent.click(item)
+}
+const pickInterviewer = async (search: string, optionLabel: string) => {
   const input = interviewerInput()
   await userEvent.click(input)
   await userEvent.clear(input)
   await userEvent.type(input, search)
-  await userEvent.click(await screen.findByRole('option', { name: optionLabel }))
+  await pickOption(optionLabel)
 }
 const setTime = (value: string) => fireEvent.change(screen.getByLabelText('面试时间'), { target: { value } })
 

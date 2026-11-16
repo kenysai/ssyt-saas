@@ -2,37 +2,18 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
+import { Alert, Button, Checkbox, Divider, Form, Input, Modal, Select, Tabs, Tag, Tooltip } from 'antd'
 import {
-  Alert,
-  Box,
-  Button,
-  Checkbox,
-  Chip,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
-  Divider,
-  FormControlLabel,
-  Grid,
-  IconButton,
-  MenuItem,
-  Paper,
-  Tab,
-  Tabs,
-  TextField,
-  Tooltip,
-  Typography,
-} from '@mui/material'
-import {
-  Add as AddIcon,
-  Delete as DeleteIcon,
-  Edit as EditIcon,
-  InfoOutlined as InfoOutlinedIcon,
-  PushPin as PinIcon,
-  PushPinOutlined as PinOutlinedIcon,
-} from '@mui/icons-material'
-import { ConfirmDialog, useToast } from '@/components'
+  DeleteOutlined as DeleteIcon,
+  EditOutlined as EditIcon,
+  InfoCircleOutlined as InfoOutlinedIcon,
+  PlusOutlined as AddIcon,
+  PushpinFilled as PinIcon,
+  PushpinOutlined as PinOutlinedIcon,
+} from '@ant-design/icons'
+import { ConfirmDialog, useToast, clientLabel } from '@/components'
+import palette from '@/theme/palette'
+import { Box, Text } from '@/ui'
 import { useAuthStore } from '@/store/authStore'
 import { apiErrorMessage } from '@/utils/apiError'
 import { invalidateAssignmentQueries } from '../mutations'
@@ -49,13 +30,73 @@ import {
 
 const TRACKING_CATEGORIES: TrackingNoteCategory[] = ['general', 'cert', 'billing', 'transfer', 'onboarding']
 
+interface ProfileValues {
+  role: string
+  project_level: string
+  planned_leave: string
+  external_employee_no: string
+  business_domain: string
+  client_contact: string
+  mentor_name: string
+  notes: string
+  cert_scope: 'project' | 'client'
+  cert_level: string
+  certified_at: string
+}
+
+interface NoteValues {
+  category: TrackingNoteCategory
+  event_date: string
+  content: string
+  is_pinned: boolean
+}
+
+// The profile boxes open on what the assignment already says; the certification boxes open empty.
+function profileValues(a: ProjectAssignment): ProfileValues {
+  return {
+    role: a.role ?? '',
+    project_level: a.project_level ?? '',
+    planned_leave: dateOnly(a.planned_leave ?? '') || '',
+    external_employee_no: a.external_employee_no ?? '',
+    business_domain: a.business_domain ?? '',
+    client_contact: a.client_contact ?? '',
+    mentor_name: a.mentor_name ?? '',
+    notes: a.notes ?? '',
+    cert_scope: 'project',
+    cert_level: '',
+    certified_at: dayjs().format('YYYY-MM-DD'),
+  }
+}
+
+// The note editor opens empty and dated today, or holds the note being edited.
+function noteValues(note?: AssignmentTrackingNote | null): NoteValues {
+  return {
+    category: (note?.category as TrackingNoteCategory) || 'general',
+    event_date: (note ? dateOnly(note.event_date ?? '') : '') || dayjs().format('YYYY-MM-DD'),
+    content: note?.content ?? '',
+    is_pinned: Boolean(note?.is_pinned),
+  }
+}
+
+// The fill of a pinned note, which the palette has no name for (MUI's `action.hover`).
+const PINNED_FILL = 'rgba(0, 0, 0, 0.04)'
+// A tag in a row of tags: the row's gap sets the spacing.
+const TAG = { marginInlineEnd: 0 } as const
+// The old `Grid` rows: three fields to a row from `sm` up (or four), one below it.
+const THREE = { xs: '1fr', sm: 'repeat(3, 1fr)' }
+const FOUR = { xs: '1fr', sm: 'repeat(4, 1fr)' }
+const WHOLE_ROW = { gridColumn: '1 / -1' }
+// The sections space their own rows out; antd's item margin would be added on top of that spacing.
+const NO_ITEM_MARGIN = { marginBottom: 0 }
+
 // A tab label with an ⓘ that explains the tab on hover, instead of a permanent Alert above the content.
+// The mark is hidden from assistive tech so it does not get read into the tab's accessible name.
 function TabLabel({ label, hint }: { label: string; hint: string }) {
   return (
     <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>
       {label}
       <Tooltip title={hint}>
-        <InfoOutlinedIcon data-testid="tab-hint" sx={{ fontSize: 16, color: 'text.secondary' }} />
+        <InfoOutlinedIcon data-testid="tab-hint" aria-hidden style={{ fontSize: 16, color: palette.text.secondary }} />
       </Tooltip>
     </Box>
   )
@@ -84,56 +125,36 @@ export function AssignmentProfileDialog({
   const canEdit = useAuthStore((s) => s.hasPermission('allocation:edit'))
 
   const [tab, setTab] = useState<0 | 1 | 2>(initialTab)
-  const [role, setRole] = useState('')
-  const [projectLevel, setProjectLevel] = useState('')
-  const [plannedLeave, setPlannedLeave] = useState('')
-  const [externalEmployeeNo, setExternalEmployeeNo] = useState('')
-  const [businessDomain, setBusinessDomain] = useState('')
-  const [clientContact, setClientContact] = useState('')
-  const [mentorName, setMentorName] = useState('')
-  const [notes, setNotes] = useState('')
+  // The profile's boxes and the note being written live in forms of their own; of the values, only the tabs and the note
+  // under edit are state here.
+  const [profileForm] = Form.useForm<ProfileValues>()
+  const [noteForm] = Form.useForm<NoteValues>()
+  const certScope = Form.useWatch('cert_scope', profileForm) ?? 'project'
+  const certLevel = Form.useWatch('cert_level', profileForm) ?? ''
+  const certifiedAt = Form.useWatch('certified_at', profileForm) ?? ''
+  const noteContent = Form.useWatch('content', noteForm) ?? ''
 
   // Certification inline form state (stored in employee_project_certifications / employee_client_certifications)
-  const [certScope, setCertScope] = useState<'project' | 'client'>('project')
-  const [certLevel, setCertLevel] = useState('')
-  const [certifiedAt, setCertifiedAt] = useState(() => dayjs().format('YYYY-MM-DD'))
   const [certNotes, setCertNotes] = useState('')
 
   // Tracking note form state
   const [editingNote, setEditingNote] = useState<AssignmentTrackingNote | null>(null)
-  const [noteCategory, setNoteCategory] = useState<TrackingNoteCategory>('general')
-  const [noteDate, setNoteDate] = useState(() => dayjs().format('YYYY-MM-DD'))
-  const [noteContent, setNoteContent] = useState('')
-  const [notePinned, setNotePinned] = useState(false)
   const [deletingNote, setDeletingNote] = useState<AssignmentTrackingNote | null>(null)
 
   const id = assignment?.id
   const employeeId = assignment?.employee_id ?? 0
   const projectId = assignment?.project_id ?? 0
   const clientId = assignment?.project?.client_id ?? 0
-  const clientName = assignment?.project?.client_name ?? ''
+  const clientName = clientLabel(assignment?.project?.client_short_name, assignment?.project?.client_name)
 
   useEffect(() => {
     if (!assignment) return
     setTab(initialTab)
-    setRole(assignment.role ?? '')
-    setProjectLevel(assignment.project_level ?? '')
-    setPlannedLeave(dateOnly(assignment.planned_leave ?? '') || '')
-    setExternalEmployeeNo(assignment.external_employee_no ?? '')
-    setBusinessDomain(assignment.business_domain ?? '')
-    setClientContact(assignment.client_contact ?? '')
-    setMentorName(assignment.mentor_name ?? '')
-    setNotes(assignment.notes ?? '')
-    setCertScope('project')
-    setCertLevel('')
-    setCertifiedAt(dayjs().format('YYYY-MM-DD'))
+    profileForm.setFieldsValue(profileValues(assignment))
     setCertNotes('')
     setEditingNote(null)
-    setNoteCategory('general')
-    setNoteDate(dayjs().format('YYYY-MM-DD'))
-    setNoteContent('')
-    setNotePinned(false)
-  }, [id, assignment, initialTab])
+    noteForm.setFieldsValue(noteValues())
+  }, [id, assignment, initialTab, profileForm, noteForm])
 
   const { data: notesRes, isLoading: notesLoading } = useQuery({
     queryKey: ['allocations', 'tracking-notes', id],
@@ -181,20 +202,19 @@ export function AssignmentProfileDialog({
   })
 
   const createNoteMutation = useMutation({
-    mutationFn: () =>
+    mutationFn: (values: NoteValues) =>
       allocationApi.createTrackingNote({
         assignment_id: assignment!.id,
         employee_id: assignment!.employee_id,
         project_id: assignment!.project_id,
-        category: noteCategory,
-        event_date: noteDate || undefined,
-        content: noteContent.trim(),
-        is_pinned: notePinned,
+        category: values.category,
+        event_date: values.event_date || undefined,
+        content: values.content.trim(),
+        is_pinned: values.is_pinned,
       }),
     onSuccess: () => {
       toast.success(t('project.members.tracking.createdSuccess'))
-      setNoteContent('')
-      setNotePinned(false)
+      noteForm.setFieldsValue({ content: '', is_pinned: false })
       refresh()
     },
     onError: (e: unknown) => toast.error(apiErrorMessage(e, t('project.members.tracking.actionFailed'))),
@@ -206,8 +226,7 @@ export function AssignmentProfileDialog({
     onSuccess: () => {
       toast.success(t('project.members.tracking.updatedSuccess'))
       setEditingNote(null)
-      setNoteContent('')
-      setNotePinned(false)
+      noteForm.setFieldsValue({ content: '', is_pinned: false })
       refresh()
     },
     onError: (e: unknown) => toast.error(apiErrorMessage(e, t('project.members.tracking.actionFailed'))),
@@ -220,7 +239,7 @@ export function AssignmentProfileDialog({
       setDeletingNote(null)
       if (editingNote?.id === deletingNote?.id) {
         setEditingNote(null)
-        setNoteContent('')
+        noteForm.setFieldsValue({ content: '' })
       }
       refresh()
     },
@@ -248,7 +267,7 @@ export function AssignmentProfileDialog({
     },
     onSuccess: () => {
       toast.success(t('project.members.editDialog.certAdded'))
-      setCertLevel('')
+      profileForm.setFieldsValue({ cert_level: '' })
       setCertNotes('')
       refresh()
     },
@@ -280,49 +299,43 @@ export function AssignmentProfileDialog({
   const projName = projectName || assignment.project?.name || `#${assignment.project_id}`
   const isEditable = canEdit && assignment.status === 'active'
 
-  const handleSaveProfile = () => {
+  const handleSaveProfile = (values: ProfileValues) => {
     updateProfileMutation.mutate({
-      role: role.trim(),
-      project_level: projectLevel.trim(),
-      planned_leave: plannedLeave.trim(),
-      external_employee_no: externalEmployeeNo.trim(),
-      business_domain: businessDomain.trim(),
-      client_contact: clientContact.trim(),
-      mentor_name: mentorName.trim(),
-      notes: notes.trim(),
+      role: values.role.trim(),
+      project_level: values.project_level.trim(),
+      planned_leave: values.planned_leave.trim(),
+      external_employee_no: values.external_employee_no.trim(),
+      business_domain: values.business_domain.trim(),
+      client_contact: values.client_contact.trim(),
+      mentor_name: values.mentor_name.trim(),
+      notes: values.notes.trim(),
     })
   }
 
   const handleStartEditNote = (note: AssignmentTrackingNote) => {
     setEditingNote(note)
-    setNoteCategory((note.category as TrackingNoteCategory) || 'general')
-    setNoteDate(dateOnly(note.event_date ?? '') || dayjs().format('YYYY-MM-DD'))
-    setNoteContent(note.content)
-    setNotePinned(Boolean(note.is_pinned))
+    noteForm.setFieldsValue(noteValues(note))
   }
 
   const handleCancelEditNote = () => {
     setEditingNote(null)
-    setNoteCategory('general')
-    setNoteDate(dayjs().format('YYYY-MM-DD'))
-    setNoteContent('')
-    setNotePinned(false)
+    noteForm.setFieldsValue(noteValues())
   }
 
-  const handleSubmitNote = () => {
-    if (!noteContent.trim()) return
+  const handleSubmitNote = (values: NoteValues) => {
+    if (!values.content.trim()) return
     if (editingNote) {
       updateNoteMutation.mutate({
         noteId: editingNote.id,
         payload: {
-          category: noteCategory,
-          event_date: noteDate || '',
-          content: noteContent.trim(),
-          is_pinned: notePinned,
+          category: values.category,
+          event_date: values.event_date || '',
+          content: values.content.trim(),
+          is_pinned: values.is_pinned,
         },
       })
     } else {
-      createNoteMutation.mutate()
+      createNoteMutation.mutate(values)
     }
   }
 
@@ -333,432 +346,360 @@ export function AssignmentProfileDialog({
     })
   }
 
+  const tabItems = [
+    { key: '0', label: t('project.members.editDialog.tabProfile') },
+    {
+      key: '1',
+      label: (
+        <TabLabel
+          label={t('project.members.editDialog.tabTracking', { count: trackingNotes.length })}
+          hint={t('project.members.tracking.hint')}
+        />
+      ),
+    },
+    {
+      key: '2',
+      label: (
+        <TabLabel
+          label={t('project.members.editDialog.tabAudit', { count: auditRows.length })}
+          hint={t('project.members.audit.hint')}
+        />
+      ),
+    },
+  ]
+
   return (
     <>
-      <Dialog open onClose={onClose} maxWidth="md" fullWidth>
-        <DialogTitle sx={{ pb: 1 }}>
-          <Typography variant="h6" component="div">
-            {t('project.members.editDialog.title', { name: empName })}
-          </Typography>
-          <Typography variant="caption" color="text.secondary">
-            {t('project.members.editDialog.subtitle', { project: projName, employeeNo: empNo })}
-          </Typography>
-        </DialogTitle>
+      <Modal
+        open
+        width={640}
+        // the footer already carries a 关闭 button: no second one in the corner
+        closable={false}
+        onCancel={onClose}
+        title={
+          <Box>
+            <Text variant="h6" component="div">
+              {t('project.members.editDialog.title', { name: empName })}
+            </Text>
+            <Text variant="caption" color="text.secondary">
+              {t('project.members.editDialog.subtitle', { project: projName, employeeNo: empNo })}
+            </Text>
+          </Box>
+        }
+        footer={[
+          <Button key="close" onClick={onClose}>{t('common.action.close')}</Button>,
+          ...(tab === 0 && isEditable
+            ? [
+                <Button key="save" type="primary" onClick={() => profileForm.submit()} disabled={updateProfileMutation.isPending}>
+                  {t('project.members.editDialog.saveProfile')}
+                </Button>,
+              ]
+            : []),
+        ]}
+      >
+        <Tabs activeKey={String(tab)} onChange={(key) => setTab(Number(key) as 0 | 1 | 2)} items={tabItems} />
 
-        <Box sx={{ px: 3, borderBottom: 1, borderColor: 'divider' }}>
-          <Tabs value={tab} onChange={(_, v) => setTab(v)}>
-            <Tab label={t('project.members.editDialog.tabProfile')} />
-            <Tab
-              label={
-                <TabLabel
-                  label={t('project.members.editDialog.tabTracking', { count: trackingNotes.length })}
-                  hint={t('project.members.tracking.hint')}
-                />
-              }
-            />
-            <Tab
-              label={
-                <TabLabel
-                  label={t('project.members.editDialog.tabAudit', { count: auditRows.length })}
-                  hint={t('project.members.audit.hint')}
-                />
-              }
-            />
-          </Tabs>
-        </Box>
-
-        <DialogContent sx={{ pt: 2.5 }}>
-          {tab === 0 ? (
-            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
-              <Box>
-                <Typography variant="subtitle2" color="text.secondary" sx={{ mb: 1.5 }}>
-                  {t('project.members.editDialog.sectionAssignment')}
-                </Typography>
-                <Grid container spacing={2}>
-                  <Grid size={{ xs: 12, sm: 4 }}>
-                    <TextField
-                      label={t('project.members.role')}
-                      value={role}
-                      onChange={(e) => setRole(e.target.value)}
-                      fullWidth
-                      size="small"
-                      disabled={!isEditable}
-                    />
-                  </Grid>
-                  <Grid size={{ xs: 12, sm: 4 }}>
-                    <TextField
-                      label={t('project.members.level')}
-                      value={projectLevel}
-                      onChange={(e) => setProjectLevel(e.target.value)}
-                      fullWidth
-                      size="small"
-                      disabled={!isEditable}
-                    />
-                  </Grid>
-                  <Grid size={{ xs: 12, sm: 4 }}>
-                    <TextField
-                      label={t('project.members.plannedLeave')}
-                      type="date"
-                      value={plannedLeave}
-                      onChange={(e) => setPlannedLeave(e.target.value)}
-                      fullWidth
-                      size="small"
-                      disabled={!isEditable}
-                      slotProps={{ inputLabel: { shrink: true } }}
-                    />
-                  </Grid>
-                </Grid>
-              </Box>
-
-              <Divider />
-
-              <Box>
-                <Typography variant="subtitle2" color="text.secondary" sx={{ mb: 1.5 }}>
-                  {t('project.members.editDialog.sectionClient')}
-                </Typography>
-                <Grid container spacing={2}>
-                  <Grid size={{ xs: 12, sm: 3 }}>
-                    <TextField
-                      label={t('project.members.externalEmployeeNo')}
-                      value={externalEmployeeNo}
-                      onChange={(e) => setExternalEmployeeNo(e.target.value)}
-                      fullWidth
-                      size="small"
-                      disabled={!isEditable}
-                    />
-                  </Grid>
-                  <Grid size={{ xs: 12, sm: 3 }}>
-                    <TextField
-                      label={t('project.members.businessDomain')}
-                      value={businessDomain}
-                      onChange={(e) => setBusinessDomain(e.target.value)}
-                      fullWidth
-                      size="small"
-                      disabled={!isEditable}
-                    />
-                  </Grid>
-                  <Grid size={{ xs: 12, sm: 3 }}>
-                    <TextField
-                      label={t('project.members.clientContact')}
-                      value={clientContact}
-                      onChange={(e) => setClientContact(e.target.value)}
-                      fullWidth
-                      size="small"
-                      disabled={!isEditable}
-                    />
-                  </Grid>
-                  <Grid size={{ xs: 12, sm: 3 }}>
-                    <TextField
-                      label={t('project.members.mentorName')}
-                      value={mentorName}
-                      onChange={(e) => setMentorName(e.target.value)}
-                      fullWidth
-                      size="small"
-                      disabled={!isEditable}
-                    />
-                  </Grid>
-                </Grid>
-              </Box>
-
-              <Divider />
-
-              <Box>
-                <Typography variant="subtitle2" color="text.secondary" sx={{ mb: 1.5 }}>
-                  {t('project.members.editDialog.sectionCert')}
-                </Typography>
-
-                {projectCerts.length === 0 && clientCerts.length === 0 ? (
-                  <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-                    {t('project.members.editDialog.noCertYet')}
-                  </Typography>
-                ) : (
-                  <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mb: 1.5 }}>
-                    {projectCerts.map((c) => (
-                      <Chip
-                        key={`proj-${c.id}`}
-                        size="small"
-                        color="secondary"
-                        variant="outlined"
-                        label={`${t('org.cert.type.project')}: ${c.level}${c.certified_at ? ` (${formatDate(c.certified_at)})` : ''}`}
-                        onDelete={canEdit ? () => deleteProjectCertMutation.mutate(c.id) : undefined}
-                      />
-                    ))}
-                    {clientCerts.map((c) => (
-                      <Chip
-                        key={`cli-${c.id}`}
-                        size="small"
-                        color="primary"
-                        variant="outlined"
-                        label={`${t('org.cert.type.client')}: ${c.level}${c.certified_at ? ` (${formatDate(c.certified_at)})` : ''}`}
-                        onDelete={canEdit ? () => deleteClientCertMutation.mutate(c.id) : undefined}
-                      />
-                    ))}
-                  </Box>
-                )}
-
-                {canEdit && (
-                  <Grid container spacing={1.5} sx={{ alignItems: 'center' }}>
-                    <Grid size={{ xs: 12, sm: 3 }}>
-                      <TextField
-                        select
-                        size="small"
-                        fullWidth
-                        label={t('project.members.certifications')}
-                        value={certScope}
-                        onChange={(e) => setCertScope(e.target.value as 'project' | 'client')}
-                      >
-                        <MenuItem value="project">{t('project.members.editDialog.certScopeProject')}</MenuItem>
-                        {clientId > 0 && (
-                          <MenuItem value="client">
-                            {t('project.members.editDialog.certScopeClient', { client: clientName || `#${clientId}` })}
-                          </MenuItem>
-                        )}
-                      </TextField>
-                    </Grid>
-                    <Grid size={{ xs: 12, sm: 3 }}>
-                      <TextField
-                        size="small"
-                        fullWidth
-                        label={t('project.members.editDialog.certLevel')}
-                        placeholder="L1 / L2 / L3"
-                        value={certLevel}
-                        onChange={(e) => setCertLevel(e.target.value)}
-                      />
-                    </Grid>
-                    <Grid size={{ xs: 12, sm: 3 }}>
-                      <TextField
-                        type="date"
-                        size="small"
-                        fullWidth
-                        label={t('project.members.editDialog.certifiedAt')}
-                        value={certifiedAt}
-                        onChange={(e) => setCertifiedAt(e.target.value)}
-                        slotProps={{ inputLabel: { shrink: true } }}
-                      />
-                    </Grid>
-                    <Grid size={{ xs: 12, sm: 3 }}>
-                      <Button
-                        size="small"
-                        variant="outlined"
-                        startIcon={<AddIcon />}
-                        fullWidth
-                        disabled={!certLevel.trim() || !certifiedAt || addCertMutation.isPending}
-                        onClick={() => addCertMutation.mutate()}
-                      >
-                        {t('project.members.editDialog.addCertBtn')}
-                      </Button>
-                    </Grid>
-                  </Grid>
-                )}
-
-                <Box sx={{ mt: 2 }}>
-                  <TextField
-                    label={t('project.members.notes')}
-                    value={notes}
-                    onChange={(e) => setNotes(e.target.value)}
-                    fullWidth
-                    multiline
-                    minRows={2}
-                    size="small"
-                    disabled={!isEditable}
-                  />
-                </Box>
+        {tab === 0 ? (
+          <Form form={profileForm} layout="vertical" onFinish={handleSaveProfile} initialValues={profileValues(assignment)}>
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
+            <Box>
+              <Text variant="subtitle2" color="text.secondary" sx={{ mb: 1.5 }}>
+                {t('project.members.editDialog.sectionAssignment')}
+              </Text>
+              <Box sx={{ display: 'grid', gridTemplateColumns: THREE, gap: 2 }}>
+                <Form.Item name="role" label={t('project.members.role')} style={NO_ITEM_MARGIN}>
+                  <Input disabled={!isEditable} />
+                </Form.Item>
+                <Form.Item name="project_level" label={t('project.members.level')} style={NO_ITEM_MARGIN}>
+                  <Input disabled={!isEditable} />
+                </Form.Item>
+                <Form.Item name="planned_leave" label={t('project.members.plannedLeave')} style={NO_ITEM_MARGIN}>
+                  <Input type="date" disabled={!isEditable} />
+                </Form.Item>
               </Box>
             </Box>
-          ) : tab === 1 ? (
-            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
-              {canEdit && (
-                <Paper variant="outlined" sx={{ p: 2, borderRadius: 2 }}>
-                  <Typography variant="subtitle2" sx={{ mb: 1.5 }}>
-                    {editingNote ? t('project.members.tracking.editTitle') : t('project.members.tracking.addTitle')}
-                  </Typography>
-                  <Grid container spacing={1.5}>
-                    <Grid size={{ xs: 12, sm: 4 }}>
-                      <TextField
-                        select
-                        size="small"
-                        fullWidth
-                        label={t('project.members.tracking.category')}
-                        value={noteCategory}
-                        onChange={(e) => setNoteCategory(e.target.value as TrackingNoteCategory)}
-                      >
-                        {TRACKING_CATEGORIES.map((cat) => (
-                          <MenuItem key={cat} value={cat}>
-                            {t(`project.members.tracking.categoryOption.${cat}`)}
-                          </MenuItem>
-                        ))}
-                      </TextField>
-                    </Grid>
-                    <Grid size={{ xs: 12, sm: 4 }}>
-                      <TextField
-                        type="date"
-                        size="small"
-                        fullWidth
-                        label={t('project.members.tracking.eventDate')}
-                        value={noteDate}
-                        onChange={(e) => setNoteDate(e.target.value)}
-                        slotProps={{ inputLabel: { shrink: true } }}
-                      />
-                    </Grid>
-                    <Grid size={{ xs: 12, sm: 4 }} sx={{ display: 'flex', alignItems: 'center' }}>
-                      <FormControlLabel
-                        control={
-                          <Checkbox
-                            size="small"
-                            checked={notePinned}
-                            onChange={(e) => setNotePinned(e.target.checked)}
-                          />
-                        }
-                        label={t('project.members.tracking.isPinned')}
-                      />
-                    </Grid>
-                    <Grid size={{ xs: 12 }}>
-                      <TextField
-                        multiline
-                        minRows={2}
-                        size="small"
-                        fullWidth
-                        label={t('project.members.tracking.content')}
-                        value={noteContent}
-                        onChange={(e) => setNoteContent(e.target.value)}
-                      />
-                    </Grid>
-                    <Grid size={{ xs: 12 }} sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1 }}>
-                      {editingNote && (
-                        <Button size="small" onClick={handleCancelEditNote}>
-                          {t('project.members.tracking.cancelEdit')}
-                        </Button>
-                      )}
-                      <Button
-                        size="small"
-                        variant="contained"
-                        onClick={handleSubmitNote}
-                        disabled={!noteContent.trim() || createNoteMutation.isPending || updateNoteMutation.isPending}
-                      >
-                        {editingNote ? t('project.members.tracking.saveBtn') : t('project.members.tracking.addBtn')}
-                      </Button>
-                    </Grid>
-                  </Grid>
-                </Paper>
-              )}
 
-              {!notesLoading && trackingNotes.length === 0 ? (
-                <Alert severity="info">{t('project.members.tracking.empty')}</Alert>
+            <Divider style={{ margin: 0 }} />
+
+            <Box>
+              <Text variant="subtitle2" color="text.secondary" sx={{ mb: 1.5 }}>
+                {t('project.members.editDialog.sectionClient')}
+              </Text>
+              <Box sx={{ display: 'grid', gridTemplateColumns: FOUR, gap: 2 }}>
+                <Form.Item name="external_employee_no" label={t('project.members.externalEmployeeNo')} style={NO_ITEM_MARGIN}>
+                  <Input disabled={!isEditable} />
+                </Form.Item>
+                <Form.Item name="business_domain" label={t('project.members.businessDomain')} style={NO_ITEM_MARGIN}>
+                  <Input disabled={!isEditable} />
+                </Form.Item>
+                <Form.Item name="client_contact" label={t('project.members.clientContact')} style={NO_ITEM_MARGIN}>
+                  <Input disabled={!isEditable} />
+                </Form.Item>
+                <Form.Item name="mentor_name" label={t('project.members.mentorName')} style={NO_ITEM_MARGIN}>
+                  <Input disabled={!isEditable} />
+                </Form.Item>
+              </Box>
+            </Box>
+
+            <Divider style={{ margin: 0 }} />
+
+            <Box>
+              <Text variant="subtitle2" color="text.secondary" sx={{ mb: 1.5 }}>
+                {t('project.members.editDialog.sectionCert')}
+              </Text>
+
+              {projectCerts.length === 0 && clientCerts.length === 0 ? (
+                <Text variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+                  {t('project.members.editDialog.noCertYet')}
+                </Text>
               ) : (
-                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-                  {trackingNotes.map((note) => (
-                    <Paper
-                      key={note.id}
+                <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mb: 1.5 }}>
+                  {projectCerts.map((c) => (
+                    <Tag
+                      key={`proj-${c.id}`}
+                      color="purple"
                       variant="outlined"
-                      sx={{
-                        p: 1.5,
-                        borderRadius: 2,
-                        borderColor: note.is_pinned ? 'primary.main' : 'divider',
-                        bgcolor: note.is_pinned ? 'action.hover' : 'background.paper',
-                      }}
+                      style={TAG}
+                      closable={canEdit}
+                      onClose={() => deleteProjectCertMutation.mutate(c.id)}
                     >
-                      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, mb: 0.75 }}>
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-                          {note.is_pinned && (
-                            <Chip
-                              icon={<PinIcon fontSize="small" />}
-                              label={t('project.members.tracking.pin')}
-                              color="primary"
-                              size="small"
-                            />
-                          )}
-                          <Chip
-                            label={t(`project.members.tracking.categoryOption.${note.category || 'general'}`)}
-                            size="small"
-                            variant="outlined"
-                          />
-                          {note.event_date && (
-                            <Typography variant="caption" color="text.secondary">
-                              {formatDate(note.event_date)}
-                            </Typography>
-                          )}
-                          <Typography variant="caption" color="text.secondary">
-                            {formatDateTime(note.updated_at)}
-                          </Typography>
-                        </Box>
-                        {canEdit && (
-                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                            <Tooltip title={note.is_pinned ? t('project.members.tracking.unpin') : t('project.members.tracking.pin')}>
-                              <IconButton size="small" onClick={() => handleTogglePin(note)}>
-                                {note.is_pinned ? <PinIcon fontSize="small" color="primary" /> : <PinOutlinedIcon fontSize="small" />}
-                              </IconButton>
-                            </Tooltip>
-                            <Tooltip title={t('common.action.edit')}>
-                              <IconButton size="small" onClick={() => handleStartEditNote(note)}>
-                                <EditIcon fontSize="small" />
-                              </IconButton>
-                            </Tooltip>
-                            <Tooltip title={t('common.action.delete')}>
-                              <IconButton size="small" color="error" onClick={() => setDeletingNote(note)}>
-                                <DeleteIcon fontSize="small" />
-                              </IconButton>
-                            </Tooltip>
-                          </Box>
-                        )}
-                      </Box>
-                      <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
-                        {note.content}
-                      </Typography>
-                    </Paper>
+                      {`${t('org.cert.type.project')}: ${c.level}${c.certified_at ? ` (${formatDate(c.certified_at)})` : ''}`}
+                    </Tag>
+                  ))}
+                  {clientCerts.map((c) => (
+                    <Tag
+                      key={`cli-${c.id}`}
+                      color="blue"
+                      variant="outlined"
+                      style={TAG}
+                      closable={canEdit}
+                      onClose={() => deleteClientCertMutation.mutate(c.id)}
+                    >
+                      {`${t('org.cert.type.client')}: ${c.level}${c.certified_at ? ` (${formatDate(c.certified_at)})` : ''}`}
+                    </Tag>
                   ))}
                 </Box>
               )}
-            </Box>
-          ) : null}
-          {tab === 2 && (
-            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-              {assignment?.notes && (
-                <Paper variant="outlined" sx={{ p: 1.5, borderRadius: 2 }}>
-                  <Typography variant="caption" color="text.secondary">
-                    {t('project.members.audit.assignmentNotes')}
-                  </Typography>
-                  <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
-                    {assignment.notes}
-                  </Typography>
-                </Paper>
+
+              {canEdit && (
+                <Box sx={{ display: 'grid', gridTemplateColumns: FOUR, gap: 1.5, alignItems: 'center' }}>
+                  <Form.Item name="cert_scope" label={t('project.members.certifications')} style={NO_ITEM_MARGIN}>
+                    <Select
+                      options={[
+                        { value: 'project', label: t('project.members.editDialog.certScopeProject') },
+                        ...(clientId > 0
+                          ? [
+                              {
+                                value: 'client',
+                                label: t('project.members.editDialog.certScopeClient', { client: clientName || `#${clientId}` }),
+                              },
+                            ]
+                          : []),
+                      ]}
+                    />
+                  </Form.Item>
+                  <Form.Item name="cert_level" label={t('project.members.editDialog.certLevel')} style={NO_ITEM_MARGIN}>
+                    <Input placeholder="L1 / L2 / L3" />
+                  </Form.Item>
+                  <Form.Item name="certified_at" label={t('project.members.editDialog.certifiedAt')} style={NO_ITEM_MARGIN}>
+                    <Input type="date" />
+                  </Form.Item>
+                  <Button
+                    size="small"
+                    block
+                    icon={<AddIcon aria-hidden />}
+                    disabled={!certLevel.trim() || !certifiedAt || addCertMutation.isPending}
+                    onClick={() => addCertMutation.mutate()}
+                  >
+                    {t('project.members.editDialog.addCertBtn')}
+                  </Button>
+                </Box>
               )}
-              {!changesLoading && auditRows.length === 0 ? (
-                <Alert severity="info">{t('project.members.audit.empty')}</Alert>
-              ) : (
-                auditRows.map((row) => (
-                  <Paper key={row.id} variant="outlined" sx={{ p: 1.5, borderRadius: 2 }}>
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', mb: 0.75 }}>
-                      <Chip size="small" label={t(`allocation.label.changeAction.${row.action}`, { defaultValue: row.action })} />
-                      <Typography variant="caption" color="text.secondary">
-                        {formatDateTime(row.occurred_at)}
-                      </Typography>
-                      {row.source === 'backfill' && (
-                        <Chip size="small" variant="outlined" label={t('project.members.audit.backfill')} />
+
+              <Box sx={{ mt: 2 }}>
+                <Form.Item name="notes" label={t('project.members.notes')} style={NO_ITEM_MARGIN}>
+                  <Input.TextArea autoSize={{ minRows: 2 }} disabled={!isEditable} />
+                </Form.Item>
+              </Box>
+            </Box>
+          </Box>
+          </Form>
+        ) : tab === 1 ? (
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
+            {canEdit && (
+              <Form form={noteForm} layout="vertical" onFinish={handleSubmitNote} initialValues={noteValues()}>
+              <Box sx={{ p: 2, border: '1px solid', borderColor: 'divider', borderRadius: '12px', bgcolor: 'background.paper' }}>
+                <Text variant="subtitle2" sx={{ mb: 1.5 }}>
+                  {editingNote ? t('project.members.tracking.editTitle') : t('project.members.tracking.addTitle')}
+                </Text>
+                <Box sx={{ display: 'grid', gridTemplateColumns: THREE, gap: 1.5 }}>
+                  <Form.Item name="category" label={t('project.members.tracking.category')} style={NO_ITEM_MARGIN}>
+                    <Select
+                      options={TRACKING_CATEGORIES.map((cat) => ({
+                        value: cat,
+                        label: t(`project.members.tracking.categoryOption.${cat}`),
+                      }))}
+                    />
+                  </Form.Item>
+                  <Form.Item name="event_date" label={t('project.members.tracking.eventDate')} style={NO_ITEM_MARGIN}>
+                    <Input type="date" />
+                  </Form.Item>
+                  <Box sx={{ display: 'flex', alignItems: 'center' }}>
+                    <Form.Item name="is_pinned" valuePropName="checked" noStyle>
+                      <Checkbox>
+                        {t('project.members.tracking.isPinned')}
+                      </Checkbox>
+                    </Form.Item>
+                  </Box>
+                  <Box sx={WHOLE_ROW}>
+                    <Form.Item name="content" label={t('project.members.tracking.content')} style={NO_ITEM_MARGIN}>
+                      <Input.TextArea autoSize={{ minRows: 2 }} />
+                    </Form.Item>
+                  </Box>
+                  <Box sx={{ ...WHOLE_ROW, display: 'flex', justifyContent: 'flex-end', gap: 1 }}>
+                    {editingNote && (
+                      <Button size="small" onClick={handleCancelEditNote}>
+                        {t('project.members.tracking.cancelEdit')}
+                      </Button>
+                    )}
+                    <Button
+                      size="small"
+                      type="primary"
+                      onClick={() => noteForm.submit()}
+                      disabled={!noteContent.trim() || createNoteMutation.isPending || updateNoteMutation.isPending}
+                    >
+                      {editingNote ? t('project.members.tracking.saveBtn') : t('project.members.tracking.addBtn')}
+                    </Button>
+                  </Box>
+                </Box>
+              </Box>
+              </Form>
+            )}
+
+            {!notesLoading && trackingNotes.length === 0 ? (
+              <Alert type="info" showIcon title={t('project.members.tracking.empty')} />
+            ) : (
+              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+                {trackingNotes.map((note) => (
+                  <Box
+                    key={note.id}
+                    sx={{
+                      p: 1.5,
+                      border: '1px solid',
+                      borderRadius: '12px',
+                      borderColor: note.is_pinned ? 'primary.main' : 'divider',
+                      bgcolor: note.is_pinned ? PINNED_FILL : 'background.paper',
+                    }}
+                  >
+                    <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, mb: 0.75 }}>
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+                        {note.is_pinned && (
+                          <Tag icon={<PinIcon aria-hidden />} color="blue" style={TAG}>
+                            {t('project.members.tracking.pin')}
+                          </Tag>
+                        )}
+                        <Tag variant="outlined" style={TAG}>
+                          {t(`project.members.tracking.categoryOption.${note.category || 'general'}`)}
+                        </Tag>
+                        {note.event_date && (
+                          <Text variant="caption" color="text.secondary">
+                            {formatDate(note.event_date)}
+                          </Text>
+                        )}
+                        <Text variant="caption" color="text.secondary">
+                          {formatDateTime(note.updated_at)}
+                        </Text>
+                      </Box>
+                      {canEdit && (
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                          <Tooltip title={note.is_pinned ? t('project.members.tracking.unpin') : t('project.members.tracking.pin')}>
+                            <Button
+                              type="text"
+                              size="small"
+                              aria-label={note.is_pinned ? t('project.members.tracking.unpin') : t('project.members.tracking.pin')}
+                              onClick={() => handleTogglePin(note)}
+                              icon={
+                                note.is_pinned ? (
+                                  <PinIcon aria-hidden style={{ color: palette.primary.main }} />
+                                ) : (
+                                  <PinOutlinedIcon aria-hidden />
+                                )
+                              }
+                            />
+                          </Tooltip>
+                          <Tooltip title={t('common.action.edit')}>
+                            <Button
+                              type="text"
+                              size="small"
+                              aria-label={t('common.action.edit')}
+                              onClick={() => handleStartEditNote(note)}
+                              icon={<EditIcon aria-hidden />}
+                            />
+                          </Tooltip>
+                          <Tooltip title={t('common.action.delete')}>
+                            <Button
+                              type="text"
+                              size="small"
+                              danger
+                              aria-label={t('common.action.delete')}
+                              onClick={() => setDeletingNote(note)}
+                              icon={<DeleteIcon aria-hidden />}
+                            />
+                          </Tooltip>
+                        </Box>
                       )}
                     </Box>
-                    <Typography variant="body2">
-                      <ChangeSummary row={row} />
-                    </Typography>
-                    <Typography variant="caption" color="text.secondary">
-                      {t('allocation.column.operator')}: {row.operator_name ?? t('allocation.label.unknownOperator')}
-                      {row.remark ? ` · ${row.remark}` : ''}
-                    </Typography>
-                  </Paper>
-                ))
-              )}
-            </Box>
-          )}
-        </DialogContent>
-
-        <DialogActions>
-          <Button onClick={onClose}>{t('common.action.close')}</Button>
-          {tab === 0 && isEditable && (
-            <Button variant="contained" onClick={handleSaveProfile} disabled={updateProfileMutation.isPending}>
-              {t('project.members.editDialog.saveProfile')}
-            </Button>
-          )}
-        </DialogActions>
-      </Dialog>
+                    <Text variant="body2" sx={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
+                      {note.content}
+                    </Text>
+                  </Box>
+                ))}
+              </Box>
+            )}
+          </Box>
+        ) : null}
+        {tab === 2 && (
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+            {assignment?.notes && (
+              <Box sx={{ p: 1.5, border: '1px solid', borderColor: 'divider', borderRadius: '12px', bgcolor: 'background.paper' }}>
+                <Text variant="caption" color="text.secondary">
+                  {t('project.members.audit.assignmentNotes')}
+                </Text>
+                <Text variant="body2" sx={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
+                  {assignment.notes}
+                </Text>
+              </Box>
+            )}
+            {!changesLoading && auditRows.length === 0 ? (
+              <Alert type="info" showIcon title={t('project.members.audit.empty')} />
+            ) : (
+              auditRows.map((row) => (
+                <Box
+                  key={row.id}
+                  sx={{ p: 1.5, border: '1px solid', borderColor: 'divider', borderRadius: '12px', bgcolor: 'background.paper' }}
+                >
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', mb: 0.75 }}>
+                    <Tag style={TAG}>{t(`allocation.label.changeAction.${row.action}`, { defaultValue: row.action })}</Tag>
+                    <Text variant="caption" color="text.secondary">
+                      {formatDateTime(row.occurred_at)}
+                    </Text>
+                    {row.source === 'backfill' && (
+                      <Tag variant="outlined" style={TAG}>{t('project.members.audit.backfill')}</Tag>
+                    )}
+                  </Box>
+                  <Text variant="body2">
+                    <ChangeSummary row={row} />
+                  </Text>
+                  <Text variant="caption" color="text.secondary">
+                    {t('allocation.column.operator')}: {row.operator_name ?? t('allocation.label.unknownOperator')}
+                    {row.remark ? ` · ${row.remark}` : ''}
+                  </Text>
+                </Box>
+              ))
+            )}
+          </Box>
+        )}
+      </Modal>
 
       <ConfirmDialog
         open={!!deletingNote}

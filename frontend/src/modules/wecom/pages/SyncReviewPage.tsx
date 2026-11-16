@@ -1,19 +1,22 @@
 import { useState } from 'react'
+import { Alert, Button, Tag, Tooltip } from 'antd'
 import {
-  Alert, Box, Select, MenuItem, FormControl, InputLabel, Button, Typography, Chip, Stack, IconButton, Tooltip,
-} from '@mui/material'
-import {
-  Check as ApproveIcon, Close as RejectIcon, DoneAll as ApproveAllIcon, Refresh as RefreshIcon,
-  CloudDownload as SyncIcon,
-} from '@mui/icons-material'
-import { GridColDef, type GridRowSelectionModel, type GridSortModel } from '@mui/x-data-grid'
+  CheckOutlined as ApproveIcon, CheckSquareOutlined as ApproveAllIcon, CloseOutlined as RejectIcon,
+  CloudDownloadOutlined as SyncIcon, ReloadOutlined as RefreshIcon,
+} from '@ant-design/icons'
+import type { ColumnDef, RowSelection, SortModel } from '@/components/table/types'
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { useToast, DataTable, ListPageShell, PageToolbar, SelectionBar, DEFAULT_PAGE_SIZE } from '@/components'
+import { useToast, DataTable, ListPageShell, SelectionBar, DEFAULT_PAGE_SIZE } from '@/components'
+import { FilterBar } from '@/components/antd/FilterBar'
+import { NoAccessPage } from '@/components/NoAccessPage'
+import { FilterSelect } from '@/components/antd/FilterControls'
 import { useAuthStore } from '@/store/authStore'
+import { Box, Text } from '@/ui'
 import { wecomApi, PendingChange, PendingChangeStatus, SyncRecord } from '../api'
 import { apiErrorMessage } from '@/utils/apiError'
 import { sortParams } from '@/utils/tableSort'
+import { listJoin } from '@/utils/list'
 
 export type SyncEntityType = 'department' | 'employee'
 
@@ -22,12 +25,18 @@ const SYNC_PERMISSION: Record<SyncEntityType, string> = {
   employee: 'wecom:sync-employees',
 }
 
-const STATUS_COLORS: Record<PendingChangeStatus, 'default' | 'success' | 'error' | 'warning'> = {
+const STATUS_COLORS: Record<PendingChangeStatus, string> = {
   pending: 'warning',
   approved: 'success',
   rejected: 'default',
   superseded: 'default',
 }
+
+// A change is new (green), a removal (red) or a conflict to settle (amber).
+const changeColor = (type: string) => (type === 'create' ? 'success' : type === 'remove' ? 'error' : 'warning')
+
+// A column of lines that each keep to one line (MUI's `Stack spacing`).
+const LINES = { display: 'flex', flexDirection: 'column', gap: 0.25, py: 0.25, overflow: 'hidden' }
 
 // Format a single field value in a pending change using department/employee name lookups.
 function formatDiffValue(
@@ -53,9 +62,9 @@ function formatDiffValue(
     if (Array.isArray(val)) {
       if (val.length === 0) return '—'
       if (field === 'department') {
-        return val.map(resolveDept).join('、')
+        return listJoin(val.map(resolveDept))
       }
-      return val.join(', ')
+      return listJoin(val)
     }
     return resolveDept(val)
   }
@@ -65,7 +74,7 @@ function formatDiffValue(
     return String(val)
   }
   if (Array.isArray(val)) {
-    return val.length ? val.join(', ') : '—'
+    return val.length ? listJoin(val) : '—'
   }
   return String(val)
 }
@@ -106,7 +115,7 @@ function renderCreateSummary(
     }
     const leaders = Array.isArray(p.department_leader) ? p.department_leader : []
     if (leaders.length > 0) {
-      parts.push(`${t('wecom.sync.review.field.department_leader', { defaultValue: '部门负责人' })}: ${leaders.join(', ')}`)
+      parts.push(`${t('wecom.sync.review.field.department_leader', { defaultValue: '部门负责人' })}: ${listJoin(leaders)}`)
     }
     return parts.length > 0
       ? `${t('wecom.sync.review.newRecord')}（${parts.join(' · ')}）`
@@ -140,9 +149,9 @@ export function SyncPanel({ entityType, embedded = false }: { entityType: SyncEn
   const canSync = useAuthStore(s => s.hasPermission(SYNC_PERMISSION[entityType]))
 
   const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: DEFAULT_PAGE_SIZE })
-  const [sortModel, setSortModel] = useState<GridSortModel>([])
+  const [sortModel, setSortModel] = useState<SortModel>([])
   const [statusFilter, setStatusFilter] = useState<'' | PendingChangeStatus>('pending')
-  const [selection, setSelection] = useState<GridRowSelectionModel>({ type: 'include', ids: new Set() })
+  const [selection, setSelection] = useState<RowSelection>({ type: 'include', ids: new Set() })
   const selectedIds = Array.from(selection.ids, Number)
   const clearSelection = () => setSelection({ type: 'include', ids: new Set() })
   const [batchLoading, setBatchLoading] = useState(false)
@@ -261,15 +270,18 @@ export function SyncPanel({ entityType, embedded = false }: { entityType: SyncEn
 
   // Without the permission for this kind there is nothing to show (admin passes automatically).
   if (!canSync) {
-    return (
-      <Box sx={{ p: 4, textAlign: 'center' }}>
-        <Typography variant="h5" color="error">{t('common.error.noAccess')}</Typography>
-        <Typography variant="body1" color="text.secondary" sx={{ mt: 1 }}>{t('common.error.noAccessDetail')}</Typography>
-      </Box>
-    )
+    return <NoAccessPage />
   }
 
-  const columns: GridColDef[] = [
+  const statusOptions = [
+    { value: '', label: t('common.option.all') },
+    { value: 'pending', label: t('wecom.sync.review.status.pending') },
+    { value: 'approved', label: t('wecom.sync.review.status.approved') },
+    { value: 'rejected', label: t('wecom.sync.review.status.rejected') },
+    { value: 'superseded', label: t('wecom.sync.review.status.superseded') },
+  ]
+
+  const columns: ColumnDef[] = [
     { field: 'wecom_id', headerName: t('wecom.sync.review.wecomId'), width: 130 },
     {
       field: 'entity_name',
@@ -285,12 +297,12 @@ export function SyncPanel({ entityType, embedded = false }: { entityType: SyncEn
           const name = String(p.name || c.name || wxDeptNames[row.wecom_id] || (row.local_entity_id ? localDeptNames[String(row.local_entity_id)] : '') || '—')
           const fullPath = wxDeptNames[row.wecom_id] || (row.local_entity_id ? localDeptNames[String(row.local_entity_id)] : '')
           return (
-            <Stack spacing={0} sx={{ py: 0.5, overflow: 'hidden' }}>
-              <Typography variant="body2" sx={{ fontWeight: 500 }} noWrap title={name}>{name}</Typography>
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0, py: 0.5, overflow: 'hidden' }}>
+              <Text variant="body2" sx={{ fontWeight: 500 }} noWrap title={name}>{name}</Text>
               {fullPath && fullPath !== name && (
-                <Typography variant="caption" color="text.secondary" noWrap title={fullPath}>{fullPath}</Typography>
+                <Text variant="caption" color="text.secondary" noWrap title={fullPath}>{fullPath}</Text>
               )}
-            </Stack>
+            </Box>
           )
         }
         const empName = String(
@@ -298,25 +310,23 @@ export function SyncPanel({ entityType, embedded = false }: { entityType: SyncEn
         )
         const alias = String(p.alias || c.alias || '')
         return (
-          <Stack spacing={0} sx={{ py: 0.5, overflow: 'hidden' }}>
-            <Typography variant="body2" sx={{ fontWeight: 500 }} noWrap title={empName}>
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0, py: 0.5, overflow: 'hidden' }}>
+            <Text variant="body2" sx={{ fontWeight: 500 }} noWrap title={empName}>
               {alias && !empName.includes(alias) ? `${empName} (${alias})` : empName}
-            </Typography>
+            </Text>
             {row.local_entity_id && localEmpNames[String(row.local_entity_id)] && (
-              <Typography variant="caption" color="text.secondary" noWrap>
+              <Text variant="caption" color="text.secondary" noWrap>
                 {localEmpNames[String(row.local_entity_id)]}
-              </Typography>
+              </Text>
             )}
-          </Stack>
+          </Box>
         )
       },
     },
     {
       field: 'change_type', headerName: t('wecom.sync.review.changeType'), width: 110,
       renderCell: ({ row }: { row: PendingChange }) => (
-        <Chip size="small"
-          color={row.change_type === 'create' ? 'success' : row.change_type === 'remove' ? 'error' : 'warning'}
-          label={t(`wecom.sync.review.change.${row.change_type}`)} />
+        <Tag color={changeColor(row.change_type)}>{t(`wecom.sync.review.change.${row.change_type}`)}</Tag>
       ),
     },
     {
@@ -324,59 +334,58 @@ export function SyncPanel({ entityType, embedded = false }: { entityType: SyncEn
       renderCell: ({ row }: { row: PendingChange }) => {
         if (row.change_type === 'create') {
           const text = renderCreateSummary(row, wxDeptNames, localDeptNames, t)
-          return <Typography variant="body2" color="text.secondary" noWrap title={text}>{text}</Typography>
+          return <Text variant="body2" color="text.secondary" noWrap title={text}>{text}</Text>
         }
         if (row.change_type === 'remove') {
-          return <Typography variant="body2" color="error">{t(`wecom.sync.review.removeNote.${row.entity_type}`)}</Typography>
+          return <Text variant="body2" color="error.main">{t(`wecom.sync.review.removeNote.${row.entity_type}`)}</Text>
         }
         const diffs = renderSummary(row, wxDeptNames, localDeptNames, t)
         if (diffs.length === 0) {
-          return <Typography variant="body2" color="text.secondary">{t('wecom.sync.review.noDiff')}</Typography>
+          return <Text variant="body2" color="text.secondary">{t('wecom.sync.review.noDiff')}</Text>
         }
         return (
-          <Stack spacing={0.25} sx={{ py: 0.25, overflow: 'hidden' }}>
+          <Box sx={LINES}>
             {diffs.map((d) => {
               const line = `${d.label}: ${d.local} → ${d.remote}`
               return (
-                <Typography key={d.field} variant="caption" component="div" noWrap title={line}>
+                <Text key={d.field} variant="caption" component="div" noWrap title={line}>
                   <Box component="span" sx={{ fontWeight: 600, color: 'text.primary' }}>{d.label}: </Box>
                   <Box component="span" sx={{ color: 'text.secondary' }}>{d.local}</Box>
                   <Box component="span" sx={{ mx: 0.5, color: 'warning.main', fontWeight: 600 }}>→</Box>
                   <Box component="span" sx={{ color: 'primary.main', fontWeight: 500 }}>{d.remote}</Box>
-                </Typography>
+                </Text>
               )
             })}
-          </Stack>
+          </Box>
         )
       },
     },
     {
       field: 'status', headerName: t('common.label.status'), width: 110,
       renderCell: ({ row }: { row: PendingChange }) => (
-        <Chip size="small" color={STATUS_COLORS[row.status]}
-          label={t(`wecom.sync.review.status.${row.status}`)} />
+        <Tag color={STATUS_COLORS[row.status]}>{t(`wecom.sync.review.status.${row.status}`)}</Tag>
       ),
     },
     {
       field: 'actions', headerName: t('common.label.actions'), width: 120, sortable: false,
       renderCell: ({ row }: { row: PendingChange }) => (
         row.status !== 'pending' ? (
-          <Typography variant="caption" color="text.secondary">{t('wecom.sync.review.reviewed')}</Typography>
+          <Text variant="caption" color="text.secondary">{t('wecom.sync.review.reviewed')}</Text>
         ) : (
-          <Stack direction="row" spacing={0.5}>
-            <Button size="small" color="success"
-              startIcon={<ApproveIcon />}
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+            <Button size="small" color="green" variant="solid"
+              icon={<ApproveIcon aria-hidden />}
               disabled={approveMutation.isPending}
               onClick={() => approveMutation.mutate(row.id)}>
               {t('wecom.sync.review.approve')}
             </Button>
-            <Button size="small" color="error"
-              startIcon={<RejectIcon />}
+            <Button size="small" danger
+              icon={<RejectIcon aria-hidden />}
               disabled={rejectMutation.isPending}
               onClick={() => rejectMutation.mutate(row.id)}>
               {t('wecom.sync.review.reject')}
             </Button>
-          </Stack>
+          </Box>
         )
       ),
     },
@@ -385,16 +394,14 @@ export function SyncPanel({ entityType, embedded = false }: { entityType: SyncEn
   const actions = (
     <>
       <Tooltip title={t('common.action.refresh')}>
-        <IconButton size="small" onClick={invalidate} aria-label={t('common.action.refresh')}>
-          <RefreshIcon fontSize="small" />
-        </IconButton>
+        <Button size="small" type="text" onClick={invalidate} aria-label={t('common.action.refresh')} icon={<RefreshIcon aria-hidden />} />
       </Tooltip>
-      <Button variant="outlined" startIcon={<SyncIcon />}
+      <Button icon={<SyncIcon aria-hidden />}
         disabled={triggerMutation.isPending}
         onClick={() => triggerMutation.mutate()}>
         {t(entityType === 'department' ? 'wecom.sync.triggerDepartments' : 'wecom.sync.triggerEmployees')}
       </Button>
-      <Button variant="contained" startIcon={<ApproveAllIcon />}
+      <Button type="primary" icon={<ApproveAllIcon aria-hidden />}
         disabled={!activeRecordId || approveAllMutation.isPending}
         onClick={() => activeRecordId && approveAllMutation.mutate(activeRecordId)}>
         {t('wecom.sync.review.approveAll')}
@@ -403,26 +410,23 @@ export function SyncPanel({ entityType, embedded = false }: { entityType: SyncEn
   )
 
   const filters = (
-    <FormControl size="small" sx={{ width: 130 }}>
-      <InputLabel>{t('common.label.status')}</InputLabel>
-      <Select value={statusFilter} label={t('common.label.status')}
-        onChange={(e) => { setStatusFilter(e.target.value); resetPage() }}>
-        <MenuItem value="">{t('common.option.all')}</MenuItem>
-        <MenuItem value="pending">{t('wecom.sync.review.status.pending')}</MenuItem>
-        <MenuItem value="approved">{t('wecom.sync.review.status.approved')}</MenuItem>
-        <MenuItem value="rejected">{t('wecom.sync.review.status.rejected')}</MenuItem>
-        <MenuItem value="superseded">{t('wecom.sync.review.status.superseded')}</MenuItem>
-      </Select>
-    </FormControl>
+    // The filter row keeps one control height; the name is on the control, as on the month range.
+    <FilterSelect
+      label={t('common.label.status')}
+      value={statusFilter}
+      onChange={(value: '' | PendingChangeStatus) => { setStatusFilter(value); resetPage() }}
+      options={statusOptions}
+      style={{ width: 130 }}
+    />
   )
 
   const selectionBar = (
     <SelectionBar count={selectedIds.length} onClear={clearSelection}>
       <Button
         size="small"
-        variant="contained"
-        color="success"
-        startIcon={<ApproveIcon />}
+        color="green"
+        variant="solid"
+        icon={<ApproveIcon aria-hidden />}
         disabled={batchLoading}
         onClick={() => handleBatchReview('approve')}
       >
@@ -430,9 +434,9 @@ export function SyncPanel({ entityType, embedded = false }: { entityType: SyncEn
       </Button>
       <Button
         size="small"
+        color="danger"
         variant="outlined"
-        color="error"
-        startIcon={<RejectIcon />}
+        icon={<RejectIcon aria-hidden />}
         disabled={batchLoading}
         onClick={() => handleBatchReview('reject')}
       >
@@ -444,7 +448,7 @@ export function SyncPanel({ entityType, embedded = false }: { entityType: SyncEn
   const body = (
     <>
       {departmentsNotLinked && (
-        <Alert severity="warning" sx={{ mb: 2, flexShrink: 0 }}>{t('wecom.sync.departmentsFirst')}</Alert>
+        <Alert type="warning" showIcon title={t('wecom.sync.departmentsFirst')} style={{ marginBottom: 16, flexShrink: 0 }} />
       )}
       <Box sx={embedded ? { flex: 1, minHeight: 320, display: 'flex', flexDirection: 'column' } : { height: '100%' }}>
         <DataTable
@@ -463,17 +467,17 @@ export function SyncPanel({ entityType, embedded = false }: { entityType: SyncEn
 
       {/* 同步历史 */}
       <Box sx={{ mt: 2, flexShrink: 0 }}>
-        <Typography variant="subtitle1" sx={{ mb: 1 }}>{t('wecom.sync.history')}</Typography>
+        <Text variant="subtitle1" sx={{ mb: 1, display: 'block' }}>{t('wecom.sync.history')}</Text>
         {history.length === 0 ? (
-          <Typography variant="body2" color="text.secondary">{t('wecom.sync.noHistory')}</Typography>
+          <Text variant="body2" color="text.secondary">{t('wecom.sync.noHistory')}</Text>
         ) : (
-          <Stack spacing={0.5}>
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
             {history.map((r) => (
-              <Typography key={r.id} variant="caption" component="div" color="text.secondary">
+              <Text key={r.id} variant="caption" component="div" color="text.secondary">
                 {`#${r.id} ${r.sync_type} · ${r.status} · ${r.success_count}/${r.total_count} · ${new Date(r.started_at).toLocaleString()}${r.error_message ? ` · ${r.error_message}` : ''}`}
-              </Typography>
+              </Text>
             ))}
-          </Stack>
+          </Box>
         )}
       </Box>
     </>
@@ -483,7 +487,7 @@ export function SyncPanel({ entityType, embedded = false }: { entityType: SyncEn
   if (embedded) {
     return (
       <Box sx={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, height: '100%' }}>
-        <PageToolbar filters={filters} actions={actions} />
+        <FilterBar filters={filters} actions={actions} />
         <Box sx={{ mb: selectedIds.length > 0 ? 1 : 0, flexShrink: 0 }}>{selectionBar}</Box>
         {body}
       </Box>

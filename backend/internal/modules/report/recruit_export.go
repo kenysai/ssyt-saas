@@ -256,12 +256,21 @@ func MonthlyTable(m *MonthlyReport) Table {
 func FunnelCandidatesTable(p *FunnelCandidatePage) Table {
 	t := Table{Sheet: "漏斗明细", Columns: []string{"姓名", "手机号", "当前状态", "职位", "Base 城市"}, Rows: [][]any{}}
 	for _, c := range p.Items {
-		t.Rows = append(t.Rows, []any{c.Name, c.Phone, c.CurrentStatus, strCell(c.JobTitle), c.BaseCity})
+		t.Rows = append(t.Rows, []any{c.Name, c.Phone, c.CurrentStatus, strCell(c.JobTitle), funnelBaseCity(c)})
 	}
 	if p.Total > len(p.Items) { // the file holds the first rows only: say so, so that nobody takes it for the whole list
 		t.Rows = append(t.Rows, []any{fmt.Sprintf("（仅导出前 %d 条，共 %d 条）", len(p.Items), p.Total), nil, nil, nil, nil})
 	}
 	return t
+}
+
+// funnelBaseCity words the Base地 of one row of the list the way the screen does: the dictionary's name when the
+// row carries a code ("浙江 / 杭州"), else the city that was typed.
+func funnelBaseCity(c FunnelCandidate) string {
+	if c.DistrictName != "" {
+		return c.DistrictName
+	}
+	return c.BaseCity
 }
 
 func statsRow(label string, total DayStats, segs []CycleSegment) []any {

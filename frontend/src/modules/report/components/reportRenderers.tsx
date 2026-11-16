@@ -1,11 +1,13 @@
-import { ReactNode } from 'react'
-import { Box, Chip, Tooltip, Typography } from '@mui/material'
+import type { ReactNode } from 'react'
+import { Tag, Tooltip } from 'antd'
+import { Box, Text } from '@/ui'
 
 // Cell renderers for ReportTable columns. Kept out of ReportTable.tsx so that
 // file only exports components (react-refresh/only-export-components).
 
 export function renderStatus(status: string, t?: (key: string, opts?: Record<string, unknown>) => string): ReactNode {
-  const colors: Record<string, 'success' | 'warning' | 'error' | 'info' | 'default'> = {
+  // MUI's chip colours in antd's tag names: `info` is `processing` there, the rest are the same words.
+  const colors: Record<string, 'success' | 'warning' | 'error' | 'processing' | 'default'> = {
     active: 'success',
     inactive: 'warning',
     pending: 'warning',
@@ -20,7 +22,7 @@ export function renderStatus(status: string, t?: (key: string, opts?: Record<str
   const label = t
     ? t(`report.table.status.${status}`, { defaultValue: status })
     : status
-  return <Chip label={label} color={colors[status] || 'default'} size="small" />
+  return <Tag color={colors[status] || 'default'}>{label}</Tag>
 }
 
 export function renderPercent(value: number, target: number = 100): ReactNode {
@@ -29,9 +31,9 @@ export function renderPercent(value: number, target: number = 100): ReactNode {
   return (
     <Tooltip title={`${value}%`}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-        <Typography variant="body2" color={color}>
+        <Text variant="body2" color={color}>
           {percent}%
-        </Typography>
+        </Text>
       </Box>
     </Tooltip>
   )

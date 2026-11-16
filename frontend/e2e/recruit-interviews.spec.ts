@@ -1,7 +1,7 @@
 import { expect, request, test, type Browser, type Locator, type Page } from '@playwright/test'
 import { expireFeedbackLink } from './db'
 import { WEB_ORIGIN } from './env'
-import { Api, BACKEND_URL, gridRow, t, toast, uniq } from './helpers'
+import { Api, BACKEND_URL, gridRow, pickOption, t, toast, uniq } from './helpers'
 
 interface ApiInterview {
   id: number
@@ -85,9 +85,9 @@ test.describe('recruitment interviews', () => {
     await drawer.getByRole('button', { name: t('recruit.action.scheduleInterview') }).click()
     const form = page.getByRole('dialog', { name: t('recruit.dialog.interviewSchedule', { n: 1 }) })
 
-    // nothing is sent without an interviewer
+    // nothing is sent without an interviewer, and the box says so underneath
     await form.getByRole('button', { name: t('common.action.save') }).click()
-    await expect(toast(page, t('recruit.message.interviewerRequired'))).toBeVisible()
+    await expect(form.getByText(t('recruit.message.interviewerRequired'))).toBeVisible()
 
     // the pasted invitation fills the link, the platform and the time
     await form.getByRole('textbox', { name: t('recruit.label.meetingInvite') }).fill(`会议主题：技术面试\n时间：${ymd(day)} 14:30\n会议链接：https://meeting.tencent.com/dm/e2e${Date.now().toString(36)}`)
@@ -95,7 +95,7 @@ test.describe('recruitment interviews', () => {
     await expect(form.getByRole('status')).toContainText('已识别：')
     await expect(form.getByText('腾讯会议')).toBeVisible()
     await form.getByLabel(t('recruit.field.interviewer_name')).fill(interviewer)
-    await page.getByRole('option', { name: `${emp.name} (${emp.employee_no})` }).click()
+    await pickOption(page, `${emp.name} (${emp.employee_no})`)
     await form.getByRole('button', { name: t('common.action.save') }).click()
     await expect(toast(page, t('recruit.toast.interviewSaved'))).toBeVisible()
 
@@ -336,10 +336,10 @@ test.describe('the interviewer\'s feedback link', () => {
       await expect(anon.page.getByRole('navigation')).toHaveCount(0)
       await expect(anon.page.getByText(cand.phone)).toHaveCount(0)
 
-      // a comment that is too short is not sent
+      // a comment that is too short is not sent, and the box says so underneath
       await anon.page.getByRole('textbox', { name: new RegExp(t('recruit.label.commentTitle')) }).fill('太短了')
       await anon.page.getByRole('button', { name: t('recruit.action.submitFeedback') }).click()
-      await expect(toast(anon.page, t('recruit.message.feedbackTooShort'))).toBeVisible()
+      await expect(anon.page.getByText(t('recruit.message.feedbackTooShort'))).toBeVisible()
 
       // ratings (a second click on a star takes it back), a recommendation, the comment
       const tech = anon.page.getByRole('group', { name: t('recruit.label.ratingTech') })

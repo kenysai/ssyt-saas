@@ -1,21 +1,25 @@
 import { useState } from 'react'
+import { Alert, Button, Checkbox, Modal, Tag, Tooltip } from 'antd'
 import {
-  Alert, Box, Button, Checkbox, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, IconButton, InputAdornment, List, ListItem, ListItemText,
-  TextField, Tooltip, Typography,
-} from '@mui/material'
-import {
-  DeleteForever as PurgeIcon, Refresh as RefreshIcon, Restore as RestoreIcon, RestoreFromTrash as BatchRestoreIcon, Search as SearchIcon, WarningAmber as WarningIcon,
-} from '@mui/icons-material'
-import type { GridColDef, GridRowSelectionModel, GridSortModel } from '@mui/x-data-grid'
+  DeleteOutlined as PurgeIcon, ReloadOutlined as RefreshIcon, UndoOutlined as RestoreIcon,
+  HistoryOutlined as BatchRestoreIcon, WarningOutlined as WarningIcon,
+} from '@ant-design/icons'
+import type { ColumnDef, RowSelection, SortModel } from '@/components/table/types'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ConfirmDialog, DataTable, ListPageShell, SelectionBar, useToast, DEFAULT_PAGE_SIZE } from '@/components'
+import { FilterInput } from '@/components/antd/FilterControls'
+import { Box, Text } from '@/ui'
 import { useAuthStore } from '@/store/authStore'
 import { candidateApi, type BatchFailure, type CandidateListItem } from '../api'
 import { CandidateStatusChip } from '../components/CandidateStatusChip'
 import { LoadErrorAlert } from '../components/LoadErrorAlert'
-import { errorMessage, formatDateTime, hasErrorCode, isBrokenResponse, pageOf, relativeTime, scoreTone, toApiPage } from '../utils'
+import { errorMessage, formatDateTime, hasErrorCode, isBrokenResponse, pageOf, relativeTime, scoreTone, toApiPage, type ScoreTone } from '../utils'
 import { sortParams } from '@/utils/tableSort'
+import { listJoin } from '@/utils/list'
+
+// the AI score's tone as an antd tag colour
+const TONE_COLORS: Record<ScoreTone, string> = { success: 'success', info: 'blue', warning: 'warning', error: 'error' }
 
 interface Conflict {
   title: string
@@ -41,8 +45,8 @@ export function TrashPage() {
   const [keyword, setKeyword] = useState('')
   const [dupOnly, setDupOnly] = useState(false)
   const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: DEFAULT_PAGE_SIZE })
-  const [sortModel, setSortModel] = useState<GridSortModel>([])
-  const [selection, setSelection] = useState<GridRowSelectionModel>({ type: 'include', ids: new Set() })
+  const [sortModel, setSortModel] = useState<SortModel>([])
+  const [selection, setSelection] = useState<RowSelection>({ type: 'include', ids: new Set() })
   const [confirm, setConfirm] = useState<Confirm | null>(null)
   const [conflict, setConflict] = useState<Conflict | null>(null)
 
@@ -132,7 +136,7 @@ export function TrashPage() {
 
   const busy = restore.isPending || restoreBatch.isPending || purge.isPending || purgeMany.isPending
 
-  const columns: GridColDef<CandidateListItem>[] = [
+  const columns: ColumnDef<CandidateListItem>[] = [
     {
       field: 'name',
       headerName: t('recruit.column.candidate'),
@@ -140,14 +144,14 @@ export function TrashPage() {
       renderCell: ({ row }) => (
         <Box sx={{ lineHeight: 1.4 }}>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-            <Typography variant="body2" sx={{ fontWeight: 600 }}>{row.name}</Typography>
+            <Text variant="body2" sx={{ fontWeight: 600 }}>{row.name}</Text>
             {row.has_active_duplicate && (
               <Tooltip title={t('recruit.message.activeDuplicateHint')}>
-                <Chip size="small" color="warning" variant="outlined" icon={<WarningIcon />} label={t('recruit.label.activeDuplicate')} />
+                <Tag variant="outlined" color="warning" icon={<WarningIcon aria-hidden />}>{t('recruit.label.activeDuplicate')}</Tag>
               </Tooltip>
             )}
           </Box>
-          <Typography variant="caption" color="text.secondary">{row.phone}</Typography>
+          <Text variant="caption" color="text.secondary">{row.phone}</Text>
         </Box>
       ),
     },
@@ -157,7 +161,7 @@ export function TrashPage() {
       headerName: t('recruit.column.aiScore'),
       width: 90,
       renderCell: ({ row }) =>
-        row.analysis_status === 'done' ? <Chip size="small" variant="outlined" color={scoreTone(row.ai_match_score)} label={row.ai_match_score} /> : '-',
+        row.analysis_status === 'done' ? <Tag variant="outlined" color={TONE_COLORS[scoreTone(row.ai_match_score)]}>{row.ai_match_score}</Tag> : '-',
     },
     {
       field: 'job_title',
@@ -167,15 +171,15 @@ export function TrashPage() {
       sortable: false,
       valueGetter: (_, row) => row.job_title || t('recruit.label.noJob'),
     },
-    { field: 'base_city', headerName: t('recruit.column.base'), width: 96, sortable: false },
+    { field: 'base_city', headerName: t('recruit.column.base'), width: 96, sortable: false, renderCell: ({ row }) => row.district_name || row.base_city },
     {
       field: 'deleted_at',
       headerName: t('recruit.column.deletedAt'),
       width: 150,
       renderCell: ({ row }) => (
         <Box sx={{ lineHeight: 1.4 }}>
-          <Typography variant="body2">{formatDateTime(row.deleted_at)}</Typography>
-          <Typography variant="caption" color="text.secondary">{relativeTime(t, row.deleted_at)}</Typography>
+          <Text variant="body2">{formatDateTime(row.deleted_at)}</Text>
+          <Text variant="caption" color="text.secondary">{relativeTime(t, row.deleted_at)}</Text>
         </Box>
       ),
     },
@@ -188,16 +192,27 @@ export function TrashPage() {
         <Box>
           {canEdit && (
             <Tooltip title={t('recruit.action.restore')}>
-              <IconButton size="small" color="success" aria-label={`${t('recruit.action.restore')} ${row.name}`} disabled={busy} onClick={() => setConfirm({ kind: 'restore', row })}>
-                <RestoreIcon fontSize="small" />
-              </IconButton>
+              <Button
+                type="text"
+                size="small"
+                icon={<RestoreIcon aria-hidden />}
+                aria-label={`${t('recruit.action.restore')} ${row.name}`}
+                disabled={busy}
+                onClick={() => setConfirm({ kind: 'restore', row })}
+              />
             </Tooltip>
           )}
           {canPurge && (
             <Tooltip title={t('recruit.action.purge')}>
-              <IconButton size="small" color="error" aria-label={`${t('recruit.action.purge')} ${row.name}`} disabled={busy} onClick={() => setConfirm({ kind: 'purge', row })}>
-                <PurgeIcon fontSize="small" />
-              </IconButton>
+              <Button
+                type="text"
+                size="small"
+                danger
+                icon={<PurgeIcon aria-hidden />}
+                aria-label={`${t('recruit.action.purge')} ${row.name}`}
+                disabled={busy}
+                onClick={() => setConfirm({ kind: 'purge', row })}
+              />
             </Tooltip>
           )}
         </Box>
@@ -205,7 +220,7 @@ export function TrashPage() {
     },
   ]
 
-  const selectedNames = rows.filter((r) => selection.ids.has(r.id)).slice(0, 5).map((r) => r.name).join('、')
+  const selectedNames = listJoin(rows.filter((r) => selection.ids.has(r.id)).slice(0, 5).map((r) => r.name))
   const confirmProps = (() => {
     switch (confirm?.kind) {
       case 'restore':
@@ -233,12 +248,10 @@ export function TrashPage() {
       actions={
         <>
           <Tooltip title={t('common.action.refresh')}>
-            <IconButton size="small" onClick={refresh} aria-label={t('common.action.refresh')}>
-              <RefreshIcon fontSize="small" />
-            </IconButton>
+            <Button type="text" size="small" onClick={refresh} icon={<RefreshIcon aria-hidden />} aria-label={t('common.action.refresh')} />
           </Tooltip>
           {canPurge && (
-            <Button variant="outlined" color="error" disabled={busy || total === 0} onClick={() => setConfirm({ kind: 'empty' })}>
+            <Button danger disabled={busy || total === 0} onClick={() => setConfirm({ kind: 'empty' })}>
               {t('recruit.action.emptyTrash')}
             </Button>
           )}
@@ -248,12 +261,12 @@ export function TrashPage() {
         canEdit || canPurge ? (
           <SelectionBar count={selectedIds.length} onClear={() => setSelection({ type: 'include', ids: new Set() })}>
             {canEdit && (
-              <Button size="small" variant="contained" startIcon={<BatchRestoreIcon />} disabled={busy} onClick={() => setConfirm({ kind: 'restoreBatch' })}>
+              <Button size="small" type="primary" icon={<BatchRestoreIcon aria-hidden />} disabled={busy} onClick={() => setConfirm({ kind: 'restoreBatch' })}>
                 {t('recruit.action.restoreBatch')}
               </Button>
             )}
             {canPurge && (
-              <Button size="small" variant="outlined" color="error" startIcon={<PurgeIcon />} disabled={busy} onClick={() => setConfirm({ kind: 'purgeBatch' })}>
+              <Button size="small" danger icon={<PurgeIcon aria-hidden />} disabled={busy} onClick={() => setConfirm({ kind: 'purgeBatch' })}>
                 {t('recruit.action.purgeBatch')}
               </Button>
             )}
@@ -262,39 +275,33 @@ export function TrashPage() {
       }
       filters={
         <>
-          <Typography variant="body2" color="text.secondary">{t('recruit.label.trashTotal', { count: total })}</Typography>
-          <TextField
-            size="small"
-            placeholder={t('recruit.filter.searchTrash')}
+          <Text variant="body2" color="text.secondary">{t('recruit.label.trashTotal', { count: total })}</Text>
+          <FilterInput
+            label={t('recruit.filter.searchTrash')}
             value={keyword}
             onChange={(e) => {
               setKeyword(e.target.value)
               setPaginationModel((m) => ({ ...m, page: 0 }))
               setSelection({ type: 'include', ids: new Set() })
             }}
-            sx={{ width: 200 }}
-            slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon /></InputAdornment> } }}
+            style={{ width: 200 }}
           />
-          <FormControlLabel
-            control={
-              <Checkbox
-                size="small"
-                checked={dupOnly}
-                onChange={(e) => {
-                  setDupOnly(e.target.checked)
-                  setPaginationModel((m) => ({ ...m, page: 0 }))
-                  setSelection({ type: 'include', ids: new Set() })
-                }}
-              />
-            }
-            label={<Typography variant="body2">{t('recruit.filter.dupOnly')}</Typography>}
-          />
+          <Checkbox
+            checked={dupOnly}
+            onChange={(e) => {
+              setDupOnly(e.target.checked)
+              setPaginationModel((m) => ({ ...m, page: 0 }))
+              setSelection({ type: 'include', ids: new Set() })
+            }}
+          >
+            <Text variant="body2">{t('recruit.filter.dupOnly')}</Text>
+          </Checkbox>
         </>
       }
     >
       <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column', gap: 1 }}>
         {loadFailed && <LoadErrorAlert onRetry={refresh} />}
-        <Alert severity="warning" sx={{ flexShrink: 0 }}>{t(canPurge ? 'recruit.message.trashHintAdmin' : 'recruit.message.trashHint')}</Alert>
+        <Alert type="warning" style={{ flexShrink: 0 }} title={t(canPurge ? 'recruit.message.trashHintAdmin' : 'recruit.message.trashHint')} />
         <Box sx={{ flex: 1, minHeight: 280 }}>
           <DataTable
             rows={rows}
@@ -310,7 +317,7 @@ export function TrashPage() {
             checkboxSelection={canEdit || canPurge}
             rowSelectionModel={selection}
             onRowSelectionModelChange={setSelection}
-            rowHeight={60}
+            rowHeight={56}
             localeText={{ noRowsLabel: t(total === 0 && !keyword && !dupOnly ? 'recruit.message.trashEmpty' : 'recruit.message.trashNoMatch') }}
           />
         </Box>
@@ -328,16 +335,18 @@ export function TrashPage() {
           onCancel={() => setConfirm(null)}
         />
       )}
-      <Dialog open={!!conflict} onClose={() => setConflict(null)} maxWidth="sm" fullWidth>
-        <DialogTitle>{conflict?.title}</DialogTitle>
-        <DialogContent>
-          <Typography variant="body2">{t('recruit.message.restoreConflictIntro')}</Typography>
-          <List dense>
-            {conflict?.lines.map((line) => <ListItem key={line}><ListItemText primary={line} /></ListItem>)}
-          </List>
-        </DialogContent>
-        <DialogActions><Button onClick={() => setConflict(null)}>{t('recruit.action.gotIt')}</Button></DialogActions>
-      </Dialog>
+      <Modal
+        open={!!conflict}
+        title={conflict?.title}
+        width={640}
+        onCancel={() => setConflict(null)}
+        footer={[<Button key="ok" onClick={() => setConflict(null)}>{t('recruit.action.gotIt')}</Button>]}
+      >
+        <Text variant="body2">{t('recruit.message.restoreConflictIntro')}</Text>
+        <Box component="ul" sx={{ m: 0, mt: 1, pl: 2.5 }}>
+          {conflict?.lines.map((line) => <Box component="li" key={line} sx={{ py: 0.5 }}><Text variant="body2">{line}</Text></Box>)}
+        </Box>
+      </Modal>
     </ListPageShell>
   )
 }

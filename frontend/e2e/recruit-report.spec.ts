@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import { runOnTestDb } from './db'
 import { WEB_ORIGIN } from './env'
 import { fakeAI } from './fake-ai'
-import { Api, BACKEND_URL, muiSelect, t, uniq } from './helpers'
+import { Api, BACKEND_URL, selectControl, pickOption, t, uniq } from './helpers'
 
 // The recruitment dashboard and reports (/hr/overview). Every figure the screens show is checked against fixtures the
 // spec creates through the API. The numbers are exact only for a user whose scope is "own": nobody else enters
@@ -226,8 +226,8 @@ test.describe('recruitment report', () => {
 
     // the jobs, narrowed to the team of the spec: its one job with the people in hand and no reason to look at it
     const jobs = page.getByTestId('block-jobs')
-    await muiSelect(jobs, t('recruitReport.filter.team')).click()
-    await page.getByRole('option', { name: teamName }).click()
+    await selectControl(jobs, t('recruitReport.filter.team')).click()
+    await pickOption(page, teamName)
     const job = jobs.getByTestId('job-rows').getByRole('row').filter({ hasText: 'E2ERepJob' })
     await expect(job).toHaveCount(1)
     await expect(job.locator('[data-field="headcount"]')).toHaveText('3')
@@ -235,8 +235,8 @@ test.describe('recruitment report', () => {
 
     // grouping one block changes that block only
     const block = page.getByTestId('block-time-to-hire')
-    await muiSelect(block, t('recruitReport.filter.groupBy')).click()
-    await page.getByRole('option', { name: t('recruitReport.filter.group_job') }).click()
+    await selectControl(block, t('recruitReport.filter.groupBy')).click()
+    await pickOption(page, t('recruitReport.filter.group_job'))
     await expect(block.getByTestId('groups-table')).toBeVisible()
     await expect(page.getByTestId('block-interviews').getByTestId('interview-groups')).toBeVisible()
 
@@ -250,8 +250,8 @@ test.describe('recruitment report', () => {
     const page = await ctx.newPage()
     await page.goto('/hr/overview')
     await expect(page.getByTestId('team-performance').getByText(teamName)).toBeVisible()
-    await muiSelect(page, t('report.layout.format')).click()
-    await page.getByRole('option', { name: 'CSV' }).click()
+    await selectControl(page, t('report.layout.format')).click()
+    await pickOption(page, 'CSV')
     const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: t('report.layout.export'), exact: true }).click()])
     expect(download.suggestedFilename()).toMatch(/^recruit-overview-\d{8}\.csv$/)
     const text = fs.readFileSync(await download.path(), 'utf8')

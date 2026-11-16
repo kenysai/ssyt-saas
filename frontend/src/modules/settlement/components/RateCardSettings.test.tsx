@@ -36,7 +36,7 @@ const show = (list: RateCard[] = cards) => {
   vi.spyOn(settlementApi, 'listRates').mockResolvedValue(ok(list))
   renderWithProviders(<RateCardSettings />)
 }
-const rowOf = async (text: string) => (await screen.findByText(text)).closest('[role="row"]') as HTMLElement
+const rowOf = async (text: string) => (await screen.findByText(text)).closest('tr') as HTMLElement
 
 describe('RateCardSettings', () => {
   it('shows every price with its date and who entered it, and marks the one each level uses now', async () => {
@@ -63,7 +63,8 @@ describe('RateCardSettings', () => {
     await userEvent.click(await screen.findByRole('button', { name: /新增单价/ }))
     const dialog = await screen.findByRole('dialog')
     await userEvent.click(within(dialog).getByLabelText('职级'))
-    await userEvent.click(await screen.findByRole('option', { name: '高级' }))
+    // the items that take the click are the visible ones; the role="option" nodes are a hidden copy for screen readers
+    await userEvent.click(await screen.findByText('高级', { selector: '.ant-select-item-option-content' }))
     await userEvent.type(within(dialog).getByLabelText(/单价/), '40000')
     const date = within(dialog).getByLabelText(/生效日期/) as HTMLInputElement
     await userEvent.clear(date)
@@ -80,6 +81,18 @@ describe('RateCardSettings', () => {
     const dialog = await screen.findByRole('dialog')
     await userEvent.click(within(dialog).getByRole('button', { name: '保存' }))
     expect(await screen.findByText('请填写大于 0 的单价')).toBeInTheDocument()
+    expect(create).not.toHaveBeenCalled()
+  })
+
+  it('refuses a price that does not say which day it starts on', async () => {
+    show()
+    const create = vi.spyOn(settlementApi, 'createRate')
+    await userEvent.click(await screen.findByRole('button', { name: /新增单价/ }))
+    const dialog = await screen.findByRole('dialog')
+    await userEvent.type(within(dialog).getByLabelText(/单价/), '36000')
+    await userEvent.clear(within(dialog).getByLabelText(/生效日期/))
+    await userEvent.click(within(dialog).getByRole('button', { name: '保存' }))
+    expect(await screen.findByText('请选择生效日期')).toBeInTheDocument()
     expect(create).not.toHaveBeenCalled()
   })
 

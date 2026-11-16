@@ -2,12 +2,15 @@ import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
+import { Alert, Button, Form, Input, Modal, Select, Tag, Tooltip } from 'antd'
 import {
-  Alert, Autocomplete, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, InputAdornment, MenuItem, TextField, Tooltip, Typography,
-} from '@mui/material'
-import { Block as VoidIcon, ContentCopy as CopyIcon, Download as DownloadIcon, Link as LinkIcon, Refresh as RefreshIcon, Search as SearchIcon } from '@mui/icons-material'
-import { GridColDef, type GridSortModel } from '@mui/x-data-grid'
+  CopyOutlined as CopyIcon, DownloadOutlined as DownloadIcon, LinkOutlined as LinkIcon,
+  ReloadOutlined as RefreshIcon, StopOutlined as VoidIcon,
+} from '@ant-design/icons'
+import type { ColumnDef, SortModel } from '@/components/table/types'
 import { DataTable, InfoHint, ListPageShell, useToast, DEFAULT_PAGE_SIZE } from '@/components'
+import { FilterInput, FilterSelect } from '@/components/antd/FilterControls'
+import { Box, Text } from '@/ui'
 import { useAuthStore } from '@/store/authStore'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { apiErrorMessage } from '@/utils/apiError'
@@ -32,12 +35,15 @@ export function InvoiceHistory({ onCopy }: { onCopy?: (inv: Invoice) => void }) 
   const [status, setStatus] = useState('')
   const [projectId, setProjectId] = useState<number | null>(null)
   const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: DEFAULT_PAGE_SIZE })
-  const [sortModel, setSortModel] = useState<GridSortModel>([])
+  const [sortModel, setSortModel] = useState<SortModel>([])
   const [voiding, setVoiding] = useState<Invoice | null>(null)
-  const [reason, setReason] = useState('')
+  // Each dialog holds its own values: the project an invoice is filed under, and why it is voided.
+  const [linkForm] = Form.useForm<{ project_id: number | null }>()
+  const [voidForm] = Form.useForm<{ reason: string }>()
+  // The reason the void button waits for: the form's own value, told one task late, so the empty start answers first.
+  const reason = Form.useWatch('reason', voidForm) ?? ''
   // An issued invoice can still be filed under its project afterwards (or taken back out); its Bill To never changes.
   const [linking, setLinking] = useState<Invoice | null>(null)
-  const [linkProjectID, setLinkProjectID] = useState<number | null>(null)
 
   const { data, isFetching } = useQuery({
     queryKey: ['invoices', 'list', debouncedKeyword, status, projectId, paginationModel, sortModel],
@@ -56,7 +62,6 @@ export function InvoiceHistory({ onCopy }: { onCopy?: (inv: Invoice) => void }) 
     queryFn: () => projectApi.list({ page: 1, page_size: 200 }),
   })
   const projects = useMemo(() => (projectsData?.success ? projectsData.data.items : []), [projectsData])
-  const selectedProject = useMemo(() => projects.find((p) => p.id === projectId) ?? null, [projects, projectId])
   // The picker offers the projects the caller can see; an invoice whose project is out of that list still shows its own.
   const projectPicker = useMemo(() => {
     const options = projects.map((p) => ({ id: p.id, name: p.name }))
@@ -109,7 +114,7 @@ export function InvoiceHistory({ onCopy }: { onCopy?: (inv: Invoice) => void }) 
       toast.success(t('invoice.toast.voidSuccess'))
       queryClient.invalidateQueries({ queryKey: ['invoices'] })
       setVoiding(null)
-      setReason('')
+      voidForm.setFieldsValue({ reason: '' })
     },
     onError: (e: unknown) => toast.error(apiErrorMessage(e, t('invoice.toast.voidFailed'))),
   })
@@ -129,10 +134,10 @@ export function InvoiceHistory({ onCopy }: { onCopy?: (inv: Invoice) => void }) 
 
   const openLink = (inv: Invoice) => {
     setLinking(inv)
-    setLinkProjectID(inv.project_id ?? null)
+    linkForm.setFieldsValue({ project_id: inv.project_id ?? null })
   }
 
-  const columns: GridColDef<Invoice>[] = useMemo(() => [
+  const columns: ColumnDef<Invoice>[] = useMemo(() => [
     { field: 'invoice_no', headerName: t('invoice.column.invoiceNo'), width: 135 },
     { field: 'invoice_date', headerName: t('invoice.column.date'), width: 105 },
     { field: 'bill_to_name', headerName: t('invoice.column.customer'), flex: 1, minWidth: 200, sortable: false },
@@ -147,7 +152,7 @@ export function InvoiceHistory({ onCopy }: { onCopy?: (inv: Invoice) => void }) 
       field: 'status', headerName: t('invoice.column.status'), width: 96,
       renderCell: (params) => (
         <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
-          <Chip size="small" label={t(`invoice.status.${params.row.status}`)} color={params.row.status === 'void' ? 'error' : 'success'} />
+          <Tag color={params.row.status === 'void' ? 'error' : 'success'}>{t(`invoice.status.${params.row.status}`)}</Tag>
         </Box>
       ),
     },
@@ -160,23 +165,27 @@ export function InvoiceHistory({ onCopy }: { onCopy?: (inv: Invoice) => void }) 
       field: 'actions', headerName: t('invoice.column.actions'), width: 136, sortable: false,
       renderCell: (params) => (
         <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
-          <IconButton size="small" title={t('invoice.action.download')} aria-label={t('invoice.action.download')} onClick={() => download(params.row)}>
-            <DownloadIcon fontSize="small" />
-          </IconButton>
+          <Button
+            type="text" size="small" title={t('invoice.action.download')} aria-label={t('invoice.action.download')}
+            icon={<DownloadIcon aria-hidden />} onClick={() => download(params.row)}
+          />
           {onCopy && (
-            <IconButton size="small" title={t('invoice.action.copy')} aria-label={t('invoice.action.copy')} onClick={() => onCopy(params.row)}>
-              <CopyIcon fontSize="small" />
-            </IconButton>
+            <Button
+              type="text" size="small" title={t('invoice.action.copy')} aria-label={t('invoice.action.copy')}
+              icon={<CopyIcon aria-hidden />} onClick={() => onCopy(params.row)}
+            />
           )}
           {canVoid && params.row.status === 'issued' && (
-            <IconButton size="small" color="error" title={t('invoice.action.void')} aria-label={t('invoice.action.void')} onClick={() => setVoiding(params.row)}>
-              <VoidIcon fontSize="small" />
-            </IconButton>
+            <Button
+              type="text" size="small" danger title={t('invoice.action.void')} aria-label={t('invoice.action.void')}
+              icon={<VoidIcon aria-hidden />} onClick={() => setVoiding(params.row)}
+            />
           )}
           {canLinkProject && (
-            <IconButton size="small" title={t('invoice.action.linkProject')} aria-label={t('invoice.action.linkProject')} onClick={() => openLink(params.row)}>
-              <LinkIcon fontSize="small" />
-            </IconButton>
+            <Button
+              type="text" size="small" title={t('invoice.action.linkProject')} aria-label={t('invoice.action.linkProject')}
+              icon={<LinkIcon aria-hidden />} onClick={() => openLink(params.row)}
+            />
           )}
         </Box>
       ),
@@ -189,38 +198,39 @@ export function InvoiceHistory({ onCopy }: { onCopy?: (inv: Invoice) => void }) 
       <ListPageShell
         filters={
           <>
-            <TextField
-              size="small" placeholder={t('invoice.field.keyword')} value={keyword}
+            <FilterInput
+              size="small" label={t('invoice.field.keyword')} value={keyword}
               onChange={(e) => { setKeyword(e.target.value); setPaginationModel((m) => ({ ...m, page: 0 })) }}
-              sx={{ width: 180 }}
-              slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon /></InputAdornment> } }}
+              style={{ width: 180 }}
             />
-            <TextField
-              select size="small" label={t('invoice.column.status')} value={status} sx={{ width: 120 }}
-              onChange={(e) => { setStatus(e.target.value); setPaginationModel((m) => ({ ...m, page: 0 })) }}
-              slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}
-            >
-              <MenuItem value="">{t('invoice.status.all')}</MenuItem>
-              <MenuItem value="issued">{t('invoice.status.issued')}</MenuItem>
-              <MenuItem value="void">{t('invoice.status.void')}</MenuItem>
-            </TextField>
+            {/* The filter row keeps one control height, so the name of a filter is on the control itself. */}
+            <FilterSelect
+              label={t('invoice.column.status')} value={status} style={{ width: 120 }}
+              onChange={(value: string) => { setStatus(value); setPaginationModel((m) => ({ ...m, page: 0 })) }}
+              options={[
+                { value: '', label: t('invoice.status.all') },
+                { value: 'issued', label: t('invoice.status.issued') },
+                { value: 'void', label: t('invoice.status.void') },
+              ]}
+            />
             {/* One invoice can only be issued for one project, so this narrows the list to that project's invoices. */}
-            <Autocomplete
-              size="small" sx={{ width: 180 }} options={projects} value={selectedProject}
-              getOptionLabel={(p) => p.name} isOptionEqualToValue={(a, b) => a.id === b.id}
-              onChange={(_, p) => { setProjectId(p?.id ?? null); setPaginationModel((m) => ({ ...m, page: 0 })) }}
-              renderInput={(params) => <TextField {...params} label={t('invoice.column.project')} />}
+            <FilterSelect
+              label={t('invoice.column.project')} style={{ width: 180 }}
+              value={projectId ?? undefined} allowClear showSearch={{ optionFilterProp: 'label' }}
+              onChange={(value?: number) => { setProjectId(value ?? null); setPaginationModel((m) => ({ ...m, page: 0 })) }}
+              options={projects.map((p) => ({ value: p.id, label: p.name }))}
             />
           </>
         }
         actions={
           <>
             <Tooltip title={t('common.action.refresh')}>
-              <IconButton size="small" onClick={() => queryClient.invalidateQueries({ queryKey: ['invoices'] })} aria-label={t('common.action.refresh')}>
-                <RefreshIcon fontSize="small" />
-              </IconButton>
+              <Button
+                type="text" size="small" aria-label={t('common.action.refresh')} icon={<RefreshIcon aria-hidden />}
+                onClick={() => queryClient.invalidateQueries({ queryKey: ['invoices'] })}
+              />
             </Tooltip>
-            <Button variant="outlined" startIcon={<DownloadIcon />} onClick={handleExport} disabled={exporting}>
+            <Button icon={<DownloadIcon aria-hidden />} onClick={handleExport} disabled={exporting}>
               {t('common.action.export')}
             </Button>
           </>
@@ -237,56 +247,73 @@ export function InvoiceHistory({ onCopy }: { onCopy?: (inv: Invoice) => void }) 
         />
       </ListPageShell>
 
-      <Dialog open={!!linking} onClose={() => setLinking(null)} maxWidth="sm" fullWidth>
-        <DialogTitle sx={{ display: 'flex', alignItems: 'center' }}>
-          {t('invoice.dialog.linkProjectTitle', { no: linking?.invoice_no })}
-          <InfoHint title={t('invoice.dialog.linkProjectHint')} />
-        </DialogTitle>
-        <DialogContent>
-          <Typography variant="body2" sx={{ mb: 2 }} color="text.secondary">
-            {linking?.bill_to_name}
-          </Typography>
-          <Autocomplete
-            options={projectPicker}
-            value={projectPicker.find((o) => o.id === linkProjectID) ?? null}
-            getOptionLabel={(o) => o.name}
-            isOptionEqualToValue={(a, b) => a.id === b.id}
-            noOptionsText={t('invoice.field.projectNoOption')}
-            onChange={(_, v) => setLinkProjectID(v?.id ?? null)}
-            renderInput={(params) => <TextField {...params} size="small" label={t('invoice.field.project')} />}
-          />
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setLinking(null)}>{t('common.action.cancel')}</Button>
+      <Modal
+        open={!!linking}
+        title={
+          <Box sx={{ display: 'flex', alignItems: 'center' }}>
+            {t('invoice.dialog.linkProjectTitle', { no: linking?.invoice_no })}
+            <InfoHint title={t('invoice.dialog.linkProjectHint')} />
+          </Box>
+        }
+        width={480}
+        onCancel={() => setLinking(null)}
+        footer={[
+          <Button key="cancel" onClick={() => setLinking(null)}>{t('common.action.cancel')}</Button>,
           <Button
-            variant="contained" disabled={linkMutation.isPending}
-            onClick={() => linking && linkMutation.mutate({ id: linking.id, projectID: linkProjectID })}
+            key="ok" type="primary" disabled={linkMutation.isPending}
+            onClick={() => linkForm.submit()}
           >
             {t('common.action.save')}
-          </Button>
-        </DialogActions>
-      </Dialog>
+          </Button>,
+        ]}
+      >
+        <Text variant="body2" sx={{ mb: 2 }} color="text.secondary">
+          {linking?.bill_to_name}
+        </Text>
+        <Form
+          form={linkForm}
+          layout="vertical"
+          onFinish={(values) => linking && linkMutation.mutate({ id: linking.id, projectID: values.project_id ?? null })}
+          initialValues={{ project_id: null }}
+        >
+          <Form.Item name="project_id" label={t('invoice.field.project')}>
+            <Select
+              allowClear showSearch={{ optionFilterProp: 'label' }}
+              notFoundContent={t('invoice.field.projectNoOption')}
+              options={projectPicker.map((o) => ({ value: o.id, label: o.name }))}
+            />
+          </Form.Item>
+        </Form>
+      </Modal>
 
-      <Dialog open={!!voiding} onClose={() => setVoiding(null)} maxWidth="sm" fullWidth>
-        <DialogTitle>{t('invoice.dialog.voidTitle', { no: voiding?.invoice_no })}</DialogTitle>
-        <DialogContent>
-          <Alert severity="warning" sx={{ mb: 2 }}>{t('invoice.dialog.voidWarning')}</Alert>
-          <Typography variant="body2" sx={{ mb: 1 }}>{voiding?.bill_to_name}</Typography>
-          <TextField
-            autoFocus required fullWidth multiline minRows={2} label={t('invoice.field.reason')} value={reason}
-            onChange={(e) => setReason(e.target.value)} slotProps={{ htmlInput: { maxLength: 500 } }}
-          />
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setVoiding(null)}>{t('common.action.cancel')}</Button>
+      <Modal
+        open={!!voiding}
+        title={t('invoice.dialog.voidTitle', { no: voiding?.invoice_no })}
+        width={480}
+        onCancel={() => setVoiding(null)}
+        footer={[
+          <Button key="cancel" onClick={() => setVoiding(null)}>{t('common.action.cancel')}</Button>,
           <Button
-            variant="contained" color="error" disabled={!reason.trim() || voidMutation.isPending}
-            onClick={() => voiding && voidMutation.mutate({ id: voiding.id, reason })}
+            key="ok" type="primary" danger disabled={!reason.trim() || voidMutation.isPending}
+            onClick={() => voidForm.submit()}
           >
             {t('invoice.action.void')}
-          </Button>
-        </DialogActions>
-      </Dialog>
+          </Button>,
+        ]}
+      >
+        <Alert type="warning" style={{ marginBottom: 16 }} title={t('invoice.dialog.voidWarning')} />
+        <Text variant="body2" sx={{ mb: 1 }}>{voiding?.bill_to_name}</Text>
+        <Form
+          form={voidForm}
+          layout="vertical"
+          onFinish={(values) => voiding && voidMutation.mutate({ id: voiding.id, reason: values.reason })}
+          initialValues={{ reason: '' }}
+        >
+          <Form.Item name="reason" label={t('invoice.field.reason')} required>
+            <Input.TextArea autoFocus autoSize={{ minRows: 2 }} maxLength={500} />
+          </Form.Item>
+        </Form>
+      </Modal>
     </>
   )
 }

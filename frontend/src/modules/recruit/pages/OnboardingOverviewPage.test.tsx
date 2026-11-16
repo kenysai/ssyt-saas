@@ -31,7 +31,7 @@ const show = (data: OnboardingOverview = overview([item(1), item(2, { risk: 'ove
   return spy
 }
 const lastParams = (spy: ReturnType<typeof show>) => spy.mock.calls[spy.mock.calls.length - 1][0]
-const rowOf = async (text: string) => (await screen.findByText(text)).closest('[role="row"]') as HTMLElement
+const rowOf = async (text: string) => (await screen.findByText(text)).closest('tr') as HTMLElement
 
 describe('OnboardingOverviewPage', () => {
   it('asks for the first page with the defaults: nearest start first, no filter', async () => {
@@ -88,7 +88,7 @@ describe('OnboardingOverviewPage', () => {
     const spy = show()
     await screen.findByText('候选人1')
     await userEvent.click(screen.getByRole('combobox', { name: '风险状态' }))
-    await userEvent.click(await screen.findByRole('option', { name: '日期待确认' }))
+    await userEvent.click(await screen.findByText('日期待确认', { selector: '.ant-select-item-option-content' }))
     await waitFor(() => expect(lastParams(spy)).toMatchObject({ risk: 'no-date' }))
   })
 

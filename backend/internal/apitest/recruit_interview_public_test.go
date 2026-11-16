@@ -139,7 +139,7 @@ func TestFeedbackViewShowsTheBackgroundOnly(t *testing.T) {
 	keys := jsonKeys(t, r.Body)
 	for _, k := range keys {
 		switch k {
-		case "id", "candidate_id", "interview_id", "phone", "email", "expected_salary", "age", "resume_text", "created_by_user_id", "token":
+		case "id", "candidate_id", "interview_id", "phone", "email", "expected_salary", "age", "resume_text", "created_by_user_id", "token", "district_code":
 			t.Errorf("the feedback page carries the key %q", k)
 		}
 	}
@@ -149,7 +149,7 @@ func TestFeedbackViewShowsTheBackgroundOnly(t *testing.T) {
 		top = append(top, k)
 	}
 	sort.Strings(top)
-	wantTop := []string{"ai_evaluation", "already_submitted", "appointment_time", "base_city", "candidate_name", "education", "expired",
+	wantTop := []string{"ai_evaluation", "already_submitted", "appointment_time", "base_city", "candidate_name", "district_name", "education", "expired",
 		"interview_questions", "job_title", "project_team_name", "project_experience", "round_number", "submitted_at", "work_experience", "years_of_experience"}
 	sort.Strings(wantTop)
 	if !sameStrings(top, wantTop) {
@@ -197,6 +197,31 @@ func TestFeedbackViewShowsTheBackgroundOnly(t *testing.T) {
 	env.Exec(t, `UPDATE candidates SET job_id = NULL WHERE id = $1`, cid)
 	if got := publicGet(t, env, tok).Map(t); got["job_title"] != nil || got["project_team_name"] != nil {
 		t.Errorf("no vacancy at all: %v", got)
+	}
+}
+
+// The Base地 of the page is the dictionary's name when the candidate has a code, and the city that was typed when
+// there is none: the code itself stays on the server (the page shows no id of anything).
+func TestFeedbackViewWordsTheBaseCity(t *testing.T) {
+	env := testutil.New(t)
+	cid := candidateIn(t, env, "City", "面试中", 0)
+	env.Exec(t, `UPDATE candidates SET district_code = '330100', base_city = NULL WHERE id = $1`, cid)
+	_, tok := feedbackLink(t, env, cid)
+
+	r := publicGet(t, env, tok)
+	want(t, r, 200)
+	if m := r.Map(t); m["district_name"] != "浙江 / 杭州" || m["base_city"] != "" {
+		t.Errorf("a coded candidate: district_name = %v, base_city = %v", m["district_name"], m["base_city"])
+	}
+	// a province has no city under it to name
+	env.Exec(t, `UPDATE candidates SET district_code = '810000' WHERE id = $1`, cid)
+	if got := publicGet(t, env, tok).Map(t)["district_name"]; got != "香港" {
+		t.Errorf("a province is named alone, got %v", got)
+	}
+	// the city that was typed is kept when there is no code
+	env.Exec(t, `UPDATE candidates SET district_code = NULL, base_city = '伦敦' WHERE id = $1`, cid)
+	if m := publicGet(t, env, tok).Map(t); m["base_city"] != "伦敦" || m["district_name"] != "" {
+		t.Errorf("a typed city: %v", m)
 	}
 }
 

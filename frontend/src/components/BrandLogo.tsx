@@ -1,4 +1,3 @@
-import { Box } from '@mui/material'
 import logoColor from '@/assets/logo-color.png'
 
 // The company logo for the pages with a light background (sign-in, pages opened from a link).
@@ -9,5 +8,5 @@ import logoColor from '@/assets/logo-color.png'
 const SHIFT = '-13%'
 
 export function BrandLogo({ height }: { height: number }) {
-  return <Box component="img" src={logoColor} alt="盛世云图" sx={{ height, width: 'auto', transform: `translateX(${SHIFT})` }} />
+  return <img src={logoColor} alt="盛世云图" style={{ height, width: 'auto', transform: `translateX(${SHIFT})` }} />
 }

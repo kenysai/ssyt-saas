@@ -1,12 +1,12 @@
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
-import {
-  Alert, Badge, Box, Button, Checkbox, Chip, FormControl, FormControlLabel, IconButton, InputLabel, ListItemText, MenuItem, Popover, Select, Switch, TextField, Tooltip, Typography,
-} from '@mui/material'
-import { Add as AddIcon, FilterList as FilterIcon, Refresh as RefreshIcon, StickyNote2 as RemarkIcon } from '@mui/icons-material'
-import type { GridColDef, GridSortModel } from '@mui/x-data-grid'
+import { Alert, Badge, Button, Input, Popover, Switch, Tag, Tooltip } from 'antd'
+import { FilterOutlined as FilterIcon, PlusOutlined as AddIcon, ReloadOutlined as RefreshIcon, FileTextOutlined as RemarkIcon } from '@ant-design/icons'
+import type { ColumnDef, SortModel } from '@/components/table/types'
 import { DataTable, ListPageShell, DEFAULT_PAGE_SIZE } from '@/components'
+import { FilterInput, FilterSelect } from '@/components/antd/FilterControls'
+import { Box, Field, Text } from '@/ui'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { useAuthStore } from '@/store/authStore'
 import { formatDateTime } from '@/utils/date'
@@ -28,11 +28,11 @@ export function AllocationChangeLogPage() {
   const [startDate, setStartDate] = useState('')
   const [endDate, setEndDate] = useState('')
   const [onlyRemark, setOnlyRemark] = useState(false)
-  const [sortModel, setSortModel] = useState<GridSortModel>([{ field: 'occurred_at', sort: 'desc' }])
+  const [sortModel, setSortModel] = useState<SortModel>([{ field: 'occurred_at', sort: 'desc' }])
   const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: DEFAULT_PAGE_SIZE })
   const [remarkFor, setRemarkFor] = useState<RemarkPreset | null>(null)
   const [remarkOpen, setRemarkOpen] = useState(false)
-  const [filterAnchor, setFilterAnchor] = useState<HTMLElement | null>(null)
+  const [filtersOpen, setFiltersOpen] = useState(false)
   const moreFilterCount = [startDate, endDate, operator.trim(), onlyRemark].filter(Boolean).length
 
   const debouncedProject = useDebouncedValue(project.trim())
@@ -68,18 +68,18 @@ export function AllocationChangeLogPage() {
     setRemarkOpen(true)
   }
 
-  const columns = useMemo<GridColDef<AssignmentChangeLog>[]>(() => {
-    const cols: GridColDef<AssignmentChangeLog>[] = [
+  const columns = useMemo<ColumnDef<AssignmentChangeLog>[]>(() => {
+    const cols: ColumnDef<AssignmentChangeLog>[] = [
       {
         field: 'occurred_at',
         headerName: t('allocation.column.time'),
         width: 148,
         renderCell: ({ row }) => (
           <Box>
-            <Typography variant="body2">{formatDateTime(row.occurred_at)}</Typography>
+            <Text variant="body2">{formatDateTime(row.occurred_at)}</Text>
             {row.source === 'backfill' && (
               <Tooltip title={t('allocation.label.historicalHint')}>
-                <Chip size="small" variant="outlined" label={t('allocation.label.historical')} sx={{ mt: 0.25 }} />
+                <Tag style={{ marginTop: 2 }}>{t('allocation.label.historical')}</Tag>
               </Tooltip>
             )}
           </Box>
@@ -92,8 +92,8 @@ export function AllocationChangeLogPage() {
         sortable: false,
         renderCell: ({ row }) => (
           <Box>
-            <Typography variant="body2">{row.employee_name}</Typography>
-            {row.employee_no && <Typography variant="caption" color="text.secondary">{row.employee_no}</Typography>}
+            <Text variant="body2">{row.employee_name}</Text>
+            {row.employee_no && <Text variant="caption" color="text.secondary">{row.employee_no}</Text>}
           </Box>
         ),
       },
@@ -114,7 +114,7 @@ export function AllocationChangeLogPage() {
         sortable: false,
         renderCell: ({ row }) => (
           <Box>
-            <Chip size="small" label={t(`allocation.label.changeAction.${row.action}`, { defaultValue: row.action })} sx={{ mr: 1 }} />
+            <Tag style={{ marginRight: 4 }}>{t(`allocation.label.changeAction.${row.action}`, { defaultValue: row.action })}</Tag>
             <ChangeSummary row={row} />
           </Box>
         ),
@@ -126,7 +126,7 @@ export function AllocationChangeLogPage() {
         width: 110,
         sortable: false,
         renderCell: ({ row }) =>
-          row.operator_name ? row.operator_name : <Typography variant="body2" color="text.secondary">{t('allocation.label.unknownOperator')}</Typography>,
+          row.operator_name ? row.operator_name : <Text variant="body2" color="text.secondary">{t('allocation.label.unknownOperator')}</Text>,
       },
     ]
     if (canRemark) {
@@ -137,8 +137,11 @@ export function AllocationChangeLogPage() {
         sortable: false,
         renderCell: ({ row }) => (
           <Tooltip title={t('allocation.action.addRemark')}>
-            <IconButton
+            <Button
+              type="text"
               size="small"
+              aria-label={t('allocation.action.addRemark')}
+              icon={<RemarkIcon aria-hidden />}
               onClick={() =>
                 openRemark({
                   employee: { id: row.employee_id, name: row.employee_name, employee_no: row.employee_no },
@@ -146,9 +149,7 @@ export function AllocationChangeLogPage() {
                   assignmentId: row.assignment_id,
                 })
               }
-            >
-              <RemarkIcon fontSize="small" />
-            </IconButton>
+            />
           </Tooltip>
         ),
       })
@@ -161,12 +162,16 @@ export function AllocationChangeLogPage() {
       actions={
         <>
           <Tooltip title={t('common.action.refresh')}>
-            <IconButton size="small" onClick={() => queryClient.invalidateQueries({ queryKey: ['allocations', 'changes'] })} aria-label={t('common.action.refresh')}>
-              <RefreshIcon fontSize="small" />
-            </IconButton>
+            <Button
+              type="text"
+              size="small"
+              icon={<RefreshIcon aria-hidden />}
+              onClick={() => queryClient.invalidateQueries({ queryKey: ['allocations', 'changes'] })}
+              aria-label={t('common.action.refresh')}
+            />
           </Tooltip>
           {canRemark && (
-            <Button variant="contained" startIcon={<AddIcon />} onClick={() => openRemark(null)}>
+            <Button type="primary" icon={<AddIcon aria-hidden />} onClick={() => openRemark(null)}>
               {t('allocation.action.addRemark')}
             </Button>
           )}
@@ -174,83 +179,88 @@ export function AllocationChangeLogPage() {
       }
       filters={
         <>
-          <TextField size="small" label={t('allocation.filter.project')} value={project} onChange={(e) => { setProject(e.target.value); resetPage() }} sx={{ width: 150 }} />
-          <TextField size="small" label={t('allocation.filter.employee')} value={employee} onChange={(e) => { setEmployee(e.target.value); resetPage() }} sx={{ width: 150 }} />
-          <FormControl size="small" sx={{ width: 140 }}>
-            <InputLabel id="change-action-label">{t('allocation.filter.action')}</InputLabel>
-            <Select
-              labelId="change-action-label"
-              multiple
-              value={actions}
-              label={t('allocation.filter.action')}
-              onChange={(e) => { setActions(e.target.value as ChangeAction[]); resetPage() }}
-              renderValue={(selected) => selected.map((a) => t(`allocation.label.changeAction.${a}`)).join(', ')}
+          {/* Each name sits inside its own control, so the strip needs no line above it; the width is the control's own. */}
+          <FilterInput style={{ width: 150 }}
+            label={t('allocation.filter.project')}
+            value={project}
+            onChange={(e) => { setProject(e.target.value); resetPage() }}
+          />
+          <FilterInput style={{ width: 150 }}
+            label={t('allocation.filter.employee')}
+            value={employee}
+            onChange={(e) => { setEmployee(e.target.value); resetPage() }}
+          />
+          <FilterSelect style={{ width: 140 }}
+            label={t('allocation.filter.action')}
+            mode="multiple"
+            value={actions}
+            onChange={(value: ChangeAction[]) => { setActions(value); resetPage() }}
+            options={CHANGE_ACTIONS.map((a) => ({ value: a, label: t(`allocation.label.changeAction.${a}`) }))}
+          />
+          <Badge count={moreFilterCount} size="small">
+            <Popover
+              open={filtersOpen}
+              onOpenChange={setFiltersOpen}
+              trigger="click"
+              placement="bottomLeft"
+              content={
+                <Box sx={{ width: 320, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+                  <Box sx={{ display: 'flex', gap: 1 }}>
+                    <Box sx={{ flex: 1 }}>
+                      <Field label={t('allocation.filter.startDate')} error={rangeInvalid}>
+                        <Input type="date" value={startDate} onChange={(e) => { setStartDate(e.target.value); resetPage() }} />
+                      </Field>
+                    </Box>
+                    <Box sx={{ flex: 1 }}>
+                      <Field
+                        label={t('allocation.filter.endDate')}
+                        error={rangeInvalid}
+                        helperText={rangeInvalid ? t('allocation.filter.rangeInvalid') : undefined}
+                      >
+                        <Input type="date" value={endDate} onChange={(e) => { setEndDate(e.target.value); resetPage() }} />
+                      </Field>
+                    </Box>
+                  </Box>
+                  <Field label={t('allocation.filter.operator')}>
+                    <Input value={operator} onChange={(e) => { setOperator(e.target.value); resetPage() }} />
+                  </Field>
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                    <Switch size="small" aria-label={t('allocation.filter.onlyRemark')} checked={onlyRemark}
+                      onChange={(checked) => { setOnlyRemark(checked); resetPage() }} />
+                    <Text>{t('allocation.filter.onlyRemark')}</Text>
+                  </Box>
+                  {moreFilterCount > 0 && (
+                    <Button
+                      size="small"
+                      onClick={() => { setStartDate(''); setEndDate(''); setOperator(''); setOnlyRemark(false); resetPage() }}
+                    >
+                      {t('common.filter.clearMore')}
+                    </Button>
+                  )}
+                </Box>
+              }
             >
-              {CHANGE_ACTIONS.map((a) => (
-                <MenuItem key={a} value={a}>
-                  <Checkbox size="small" checked={actions.includes(a)} />
-                  <ListItemText primary={t(`allocation.label.changeAction.${a}`)} />
-                </MenuItem>
-              ))}
-            </Select>
-          </FormControl>
-          <Badge badgeContent={moreFilterCount} color="primary">
-            <Button
-              variant={moreFilterCount > 0 ? 'contained' : 'outlined'}
-              size="small"
-              startIcon={<FilterIcon />}
-              onClick={(e) => setFilterAnchor(e.currentTarget)}
-            >
-              {t('common.filter.more')}
-            </Button>
+              <Button
+                type={moreFilterCount > 0 ? 'primary' : 'default'}
+                size="small"
+                icon={<FilterIcon aria-hidden />}
+                aria-expanded={filtersOpen}
+              >
+                {t('common.filter.more')}
+              </Button>
+            </Popover>
           </Badge>
-          <Popover
-            open={!!filterAnchor}
-            anchorEl={filterAnchor}
-            onClose={() => setFilterAnchor(null)}
-            anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
-          >
-            <Box sx={{ p: 2, width: 320, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-              <Box sx={{ display: 'flex', gap: 1 }}>
-                <TextField
-                  size="small" type="date" fullWidth label={t('allocation.filter.startDate')} value={startDate}
-                  onChange={(e) => { setStartDate(e.target.value); resetPage() }}
-                  error={rangeInvalid} slotProps={{ inputLabel: { shrink: true } }}
-                />
-                <TextField
-                  size="small" type="date" fullWidth label={t('allocation.filter.endDate')} value={endDate}
-                  onChange={(e) => { setEndDate(e.target.value); resetPage() }}
-                  error={rangeInvalid} helperText={rangeInvalid ? t('allocation.filter.rangeInvalid') : undefined}
-                  slotProps={{ inputLabel: { shrink: true } }}
-                />
-              </Box>
-              <TextField size="small" fullWidth label={t('allocation.filter.operator')} value={operator} onChange={(e) => { setOperator(e.target.value); resetPage() }} />
-              <FormControlLabel
-                control={<Switch size="small" checked={onlyRemark} onChange={(e) => { setOnlyRemark(e.target.checked); resetPage() }} />}
-                label={t('allocation.filter.onlyRemark')}
-              />
-              {moreFilterCount > 0 && (
-                <Button
-                  size="small"
-                  onClick={() => { setStartDate(''); setEndDate(''); setOperator(''); setOnlyRemark(false); resetPage() }}
-                >
-                  {t('common.filter.clearMore')}
-                </Button>
-              )}
-            </Box>
-          </Popover>
         </>
       }
     >
       <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
         {isError && (
           <Alert
-            severity="error"
-            sx={{ mb: 2, flexShrink: 0 }}
-            action={<Button color="inherit" size="small" onClick={() => refetch()}>{t('allocation.action.retry')}</Button>}
-          >
-            {t('allocation.message.loadChangesFailed')}
-          </Alert>
+            type="error"
+            style={{ marginBottom: 16, flexShrink: 0 }}
+            action={<Button size="small" onClick={() => refetch()}>{t('allocation.action.retry')}</Button>}
+            title={t('allocation.message.loadChangesFailed')}
+          />
         )}
         <Box sx={{ flex: 1, minHeight: 280 }}>
           <DataTable
@@ -264,15 +274,14 @@ export function AllocationChangeLogPage() {
             sortingMode="server"
             sortModel={sortModel}
             onSortModelChange={(m) => { setSortModel(m); resetPage() }}
-            getRowHeight={() => 'auto'}
+            wrapCells
             slots={{
               noRowsOverlay: () => (
                 <Box sx={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                  <Typography color="text.secondary">{isError ? '' : t('allocation.status.noChanges')}</Typography>
+                  <Text color="text.secondary">{isError ? '' : t('allocation.status.noChanges')}</Text>
                 </Box>
               ),
             }}
-            sx={{ '& .MuiDataGrid-cell': { py: 1, whiteSpace: 'normal', overflowWrap: 'anywhere', lineHeight: 1.5 } }}
           />
         </Box>
       </Box>

@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
-import { Box, Card, CardActionArea, CardContent, Typography } from '@mui/material'
-import { TrendingDown as TrendingDownIcon, TrendingUp as TrendingUpIcon } from '@mui/icons-material'
+import { FallOutlined as TrendingDownIcon, RiseOutlined as TrendingUpIcon } from '@ant-design/icons'
 import { useTranslation } from 'react-i18next'
+import { Box, Text } from '@/ui'
 
 interface DashboardKpiCardProps {
   label: string
@@ -13,30 +13,56 @@ interface DashboardKpiCardProps {
   onOpen: () => void
 }
 
+// The outlined panel the theme gave MUI's cards, with the padding its content had.
+const CARD = {
+  height: '100%',
+  border: '1px solid',
+  borderColor: 'divider',
+  borderRadius: '12px',
+  bgcolor: 'background.paper',
+  overflow: 'hidden',
+} as const
+// The whole card is the button, as MUI's card action area was: the same hover tint and the content filling it.
+const ACTION = {
+  width: '100%',
+  height: '100%',
+  display: 'flex',
+  alignItems: 'flex-start',
+  p: 2,
+  border: 'none',
+  bgcolor: 'transparent',
+  color: 'inherit',
+  font: 'inherit',
+  textAlign: 'left',
+  cursor: 'pointer',
+  '&:hover': { bgcolor: 'rgba(0, 0, 0, 0.04)' },
+} as const
+const CONTENT = { width: '100%' } as const
+
 // One headline figure of the dashboard. The number wears the text colour and the icon the one accent: no colour per
 // card, and a rise is not painted good or bad (more staff is not better in itself).
 export function DashboardKpiCard({ label, value, icon, delta, onOpen }: DashboardKpiCardProps) {
   const { t } = useTranslation()
   return (
-    <Card sx={{ height: '100%' }}>
-      <CardActionArea onClick={onOpen} sx={{ height: '100%', display: 'flex', alignItems: 'flex-start' }} aria-label={label}>
-        <CardContent sx={{ width: '100%' }}>
+    <Box sx={CARD}>
+      <Box component="button" type="button" onClick={onOpen} aria-label={label} sx={ACTION}>
+        <Box sx={CONTENT}>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, color: 'text.secondary', mb: 1 }}>
             <Box sx={{ display: 'flex', color: 'primary.main' }}>{icon}</Box>
-            <Typography variant="body2">{label}</Typography>
+            <Text variant="body2">{label}</Text>
           </Box>
-          <Typography variant="h2" component="div" sx={{ fontSize: '1.75rem', lineHeight: 1.2 }}>{value}</Typography>
+          <Text variant="h2" component="div" sx={{ fontSize: '1.75rem', lineHeight: 1.2 }}>{value}</Text>
           {delta != null && (
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mt: 0.5, color: 'text.secondary' }}>
-              {delta > 0 && <TrendingUpIcon sx={{ fontSize: '1rem' }} />}
-              {delta < 0 && <TrendingDownIcon sx={{ fontSize: '1rem' }} />}
-              <Typography variant="caption">
+              {delta > 0 && <TrendingUpIcon aria-hidden style={{ fontSize: 16 }} />}
+              {delta < 0 && <TrendingDownIcon aria-hidden style={{ fontSize: 16 }} />}
+              <Text variant="caption">
                 {delta === 0 ? t('report.dashboard.flat') : t('report.dashboard.vsLastMonth', { delta: `${delta > 0 ? '+' : ''}${delta}` })}
-              </Typography>
+              </Text>
             </Box>
           )}
-        </CardContent>
-      </CardActionArea>
-    </Card>
+        </Box>
+      </Box>
+    </Box>
   )
 }

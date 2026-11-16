@@ -1,13 +1,16 @@
-import { useEffect, useState } from 'react'
-import { Alert, Box, Button, Chip, CircularProgress, Drawer, IconButton, Tab, Tabs, Tooltip, Typography } from '@mui/material'
+import { useEffect, useRef, useState } from 'react'
+import { Alert, Button, Spin, Tabs, Tag, Tooltip } from 'antd'
 import {
-  Badge as BadgeIcon, Close as CloseIcon, Download as DownloadIcon, Edit as EditIcon, LinkOff as LinkOffIcon, PersonAddAlt1 as PersonAddIcon, Refresh as RefreshIcon, Star as StarIcon, Autorenew as RecycleIcon, UploadFile as UploadIcon, AutoFixHigh as ReanalyzeIcon,
-} from '@mui/icons-material'
+  DisconnectOutlined as LinkOffIcon, DownloadOutlined as DownloadIcon, EditOutlined as EditIcon, IdcardOutlined as BadgeIcon,
+  ReloadOutlined as RefreshIcon, StarOutlined as StarIcon, SyncOutlined as RecycleIcon, ThunderboltOutlined as ReanalyzeIcon,
+  UploadOutlined as UploadIcon, UserAddOutlined as PersonAddIcon,
+} from '@ant-design/icons'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
-import { ConfirmDialog, useToast } from '@/components'
+import { ConfirmDialog, DetailDrawer, useToast } from '@/components'
 import { useAuthStore } from '@/store/authStore'
+import { Box, Text } from '@/ui'
 import { CANDIDATE_STATUSES, candidateApi, candidateEmployeeApi, type CandidateStatus } from '../api'
 import { readMandatory, stageLabel, streamErrorText } from '../analysis'
 import { useIntakeStream } from '../useIntakeStream'
@@ -29,6 +32,8 @@ import { StabilityPanel } from './StabilityPanel'
 import { ToPoolDialog } from './ToPoolDialog'
 
 type TabKey = 'interviews' | 'stability' | 'ai' | 'resume' | 'exam' | 'offer'
+
+const TABS: TabKey[] = ['interviews', 'stability', 'ai', 'resume', 'exam', 'offer']
 
 interface CandidateDetailDrawerProps {
   candidateId: number | null
@@ -63,6 +68,7 @@ export function CandidateDetailDrawer({ candidateId, onClose, initialTab = 'inte
   const [unlinking, setUnlinking] = useState(false)
   const canCreateEmployee = useAuthStore((s) => s.hasPermission('employee:create'))
   const navigate = useNavigate()
+  const fileInput = useRef<HTMLInputElement>(null)
 
   const { data, isLoading, isFetching } = useQuery({
     queryKey: ['candidates', 'detail', candidateId],
@@ -149,83 +155,87 @@ export function CandidateDetailDrawer({ candidateId, onClose, initialTab = 'inte
   const salary = c ? formatSalaryRange(c.job_salary_min, c.job_salary_max) : ''
 
   return (
-    <Drawer anchor="right" open={candidateId != null} onClose={onClose} slotProps={{ paper: { sx: { width: 'min(1180px, 96vw)' } } }}>
-      {isLoading || !c ? (
-        <Box sx={{ p: 4, display: 'flex', justifyContent: 'center' }}><CircularProgress /></Box>
-      ) : (
-        <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }} role="dialog" aria-label={t('recruit.drawer.title', { name: c.name })}>
-          <Box sx={{ px: 3, py: 2, display: 'flex', flexDirection: 'column', gap: 1.5, flexShrink: 0, bgcolor: 'grey.50', borderBottom: '1px solid', borderColor: 'divider' }}>
-            <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 2 }}>
-              <Box sx={{ flex: 1, minWidth: 0 }}>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-                  <Typography variant="h5">{c.name}</Typography>
-                  <CandidateStatusChip candidate={c} />
-                  {inPool && <Chip size="small" color="warning" variant="outlined" label={t('recruit.label.pool')} />}
-                  {c.project_team_name && <Chip size="small" color="secondary" variant="outlined" label={c.project_team_name} />}
-                  {c.job_title && <Chip size="small" variant="outlined" label={c.job_title} />}
-                  <AnalysisStateChip
-                    status={c.analysis_status}
-                    score={c.ai_match_score}
-                    startedAt={c.analysis_started_at}
-                    error={c.analysis_error}
-                    onRetry={canEdit ? () => reanalyze.mutate() : undefined}
-                    retrying={reanalyze.isPending}
-                  />
-                  <MandatoryBadge mandatory={readMandatory(c.ai_mandatory_check)} />
-                </Box>
-                <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-                  {[
-                    c.phone,
-                    c.base_city,
-                    c.years_of_experience != null && t('recruit.label.yearsOfExperience', { count: c.years_of_experience }),
-                    c.age != null && t('recruit.label.age', { count: c.age }),
-                    c.expected_salary && t('recruit.label.expectedSalary', { salary: c.expected_salary }),
-                    salary && t('recruit.label.jobSalary', { salary }),
-                    c.email,
-                    c.source && sourceLabel(t, c.source),
-                  ].filter(Boolean).join(' · ')}
-                </Typography>
-                {c.current_status === '淘汰' && c.rejection_reason && (
-                  <Typography variant="body2" color="error" sx={{ mt: 0.5 }}>
-                    {t('recruit.label.rejectionReason', { reason: reasonLabel(t, c.rejection_reason) })}
-                    {c.rejection_note ? ` · ${c.rejection_note}` : ''}
-                    {c.rejected_by_name ? ` (${c.rejected_by_name})` : ''}
-                  </Typography>
-                )}
-                {inPool && (
-                  <Typography variant="body2" color="warning.main" sx={{ mt: 0.5 }}>
-                    {[
-                      c.reserve_reason && reasonLabel(t, c.reserve_reason),
-                      c.reserve_direction && directionLabel(t, c.reserve_direction),
-                      c.reserved_by_name && t('recruit.label.reservedBy', { name: c.reserved_by_name }),
-                    ].filter(Boolean).join(' · ')}
-                  </Typography>
-                )}
-                {inPool && Array.isArray(c.reserve_tags) && c.reserve_tags.length > 0 && (
-                  <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap', mt: 0.5 }}>
-                    {c.reserve_tags.map((tag) => <Chip key={tag} size="small" variant="outlined" label={tag} />)}
-                  </Box>
-                )}
-                {inPool && c.reserve_note && (
-                  <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, whiteSpace: 'pre-wrap' }}>{t('recruit.pool.noteLine', { note: c.reserve_note })}</Typography>
-                )}
+    <DetailDrawer
+      open={candidateId != null}
+      onClose={onClose}
+      title={t('recruit.drawer.title', { name: c?.name ?? '' })}
+      size="xl"
+      loading={isLoading || !c}
+    >
+      {c && (
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, height: '100%', minHeight: 0 }}>
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, flexShrink: 0, pb: 1.5, borderBottom: '1px solid', borderColor: 'divider' }}>
+            <Box sx={{ minWidth: 0 }}>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+                <Text variant="h5">{c.name}</Text>
+                <CandidateStatusChip candidate={c} />
+                {inPool && <Tag color="warning" variant="outlined">{t('recruit.label.pool')}</Tag>}
+                {c.project_team_name && <Tag color="purple" variant="outlined">{c.project_team_name}</Tag>}
+                {c.job_title && <Tag variant="outlined">{c.job_title}</Tag>}
+                <AnalysisStateChip
+                  status={c.analysis_status}
+                  score={c.ai_match_score}
+                  startedAt={c.analysis_started_at}
+                  error={c.analysis_error}
+                  onRetry={canEdit ? () => reanalyze.mutate() : undefined}
+                  retrying={reanalyze.isPending}
+                />
+                <MandatoryBadge mandatory={readMandatory(c.ai_mandatory_check)} />
               </Box>
-            <IconButton size="small" onClick={onClose} aria-label={t('common.action.close')}><CloseIcon /></IconButton>
+              <Text variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                {[
+                  c.phone,
+                  // A district is shown by the name the server composes (浙江 / 杭州); a city typed by hand by what was typed.
+                  c.district_name || c.base_city,
+                  c.years_of_experience != null && t('recruit.label.yearsOfExperience', { count: c.years_of_experience }),
+                  c.age != null && t('recruit.label.age', { count: c.age }),
+                  c.expected_salary && t('recruit.label.expectedSalary', { salary: c.expected_salary }),
+                  salary && t('recruit.label.jobSalary', { salary }),
+                  c.email,
+                  c.source && sourceLabel(t, c.source),
+                ].filter(Boolean).join(' · ')}
+              </Text>
+              {c.current_status === '淘汰' && c.rejection_reason && (
+                <Text variant="body2" color="error.main" sx={{ mt: 0.5 }}>
+                  {t('recruit.label.rejectionReason', { reason: reasonLabel(t, c.rejection_reason) })}
+                  {c.rejection_note ? ` · ${c.rejection_note}` : ''}
+                  {c.rejected_by_name ? ` (${c.rejected_by_name})` : ''}
+                </Text>
+              )}
+              {inPool && (
+                <Text variant="body2" color="warning.main" sx={{ mt: 0.5 }}>
+                  {[
+                    c.reserve_reason && reasonLabel(t, c.reserve_reason),
+                    c.reserve_direction && directionLabel(t, c.reserve_direction),
+                    c.reserved_by_name && t('recruit.label.reservedBy', { name: c.reserved_by_name }),
+                  ].filter(Boolean).join(' · ')}
+                </Text>
+              )}
+              {inPool && Array.isArray(c.reserve_tags) && c.reserve_tags.length > 0 && (
+                <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap', mt: 0.5 }}>
+                  {c.reserve_tags.map((tag) => <Tag key={tag} variant="outlined">{tag}</Tag>)}
+                </Box>
+              )}
+              {inPool && c.reserve_note && (
+                <Text variant="body2" color="text.secondary" sx={{ mt: 0.5, whiteSpace: 'pre-wrap' }}>{t('recruit.pool.noteLine', { note: c.reserve_note })}</Text>
+              )}
             </Box>
             <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center' }}>
               {link?.linked && (
-                <Chip
-                  size="small"
+                <Tag
                   color="success"
-                  icon={<BadgeIcon />}
-                  label={link.employee ? t('recruit.label.employeeRecord', { no: link.employee.employee_no }) : t('recruit.label.employeeRecordUnknown')}
+                  icon={<BadgeIcon aria-hidden />}
+                  closable={canEdit}
+                  closeIcon={<LinkOffIcon aria-label={t('recruit.action.unlinkEmployee')} aria-hidden />}
+                  // the tag stays until the record says so: asking is not unlinking
+                  onClose={(e) => { e.preventDefault(); setUnlinking(true) }}
                   onClick={link.employee ? () => navigate(`/employees?view=${link.employee!.id}`) : undefined}
-                  onDelete={canEdit ? () => setUnlinking(true) : undefined}
-                  deleteIcon={<LinkOffIcon aria-label={t('recruit.action.unlinkEmployee')} />}
-                />
+                >
+                  {link.employee ? t('recruit.label.employeeRecord', { no: link.employee.employee_no }) : t('recruit.label.employeeRecordUnknown')}
+                </Tag>
               )}
               {canEdit && canCreateEmployee && link?.eligible && (
-                <Button size="small" variant="outlined" startIcon={<PersonAddIcon />} onClick={() => navigate(`/employees?from_candidate=${candidateId}`)}>
+                <Button size="small" icon={<PersonAddIcon aria-hidden />} onClick={() => navigate(`/employees?from_candidate=${candidateId}`)}>
                   {t('recruit.action.createEmployee')}
                 </Button>
               )}
@@ -233,76 +243,86 @@ export function CandidateDetailDrawer({ candidateId, onClose, initialTab = 'inte
                 // someone waiting to join or already joined cannot go to the pool (the server refuses as well)
                 <Tooltip title={poolBlocked ? t('recruit.message.poolStatusBlocked') : ''}>
                   <span>
-                    <Button size="small" variant="outlined" startIcon={<StarIcon />} disabled={poolBlocked} onClick={() => setDialog('toPool')}>{t('recruit.action.toPool')}</Button>
+                    <Button size="small" icon={<StarIcon aria-hidden />} disabled={poolBlocked} onClick={() => setDialog('toPool')}>{t('recruit.action.toPool')}</Button>
                   </span>
                 </Tooltip>
               )}
               {canEdit && (c.current_status === '淘汰' || inPool) && (
-                <Button size="small" variant="outlined" color="warning" startIcon={<RecycleIcon />} onClick={() => setDialog('recommend')}>
+                <Button size="small" color="orange" variant="outlined" icon={<RecycleIcon aria-hidden />} onClick={() => setDialog('recommend')}>
                   {t(inPool ? 'recruit.action.activate' : 'recruit.action.recommend')}
                 </Button>
               )}
               {canEdit && (
-                <Button size="small" startIcon={<EditIcon />} onClick={() => setDialog('edit')}>{t('recruit.action.editInfo')}</Button>
+                <Button size="small" icon={<EditIcon aria-hidden />} onClick={() => setDialog('edit')}>{t('recruit.action.editInfo')}</Button>
               )}
               {canEdit && inPool && (
-                <Button size="small" variant="outlined" startIcon={<EditIcon />} onClick={() => setDialog('poolEdit')}>{t('recruit.pool.edit.action')}</Button>
+                <Button size="small" icon={<EditIcon aria-hidden />} onClick={() => setDialog('poolEdit')}>{t('recruit.pool.edit.action')}</Button>
               )}
               {canEdit && c.analysis_status === 'done' && (
-                <Button size="small" startIcon={<ReanalyzeIcon />} disabled={reanalyze.isPending} onClick={() => reanalyze.mutate()}>{t('recruit.intake.eval.reanalyze')}</Button>
+                <Button size="small" icon={<ReanalyzeIcon aria-hidden />} disabled={reanalyze.isPending} onClick={() => reanalyze.mutate()}>{t('recruit.intake.eval.reanalyze')}</Button>
               )}
               {canEdit && (
-                <Button component="label" size="small" startIcon={<UploadIcon />} disabled={reupload.busy}>
-                  {t('recruit.intake.resume.reupload')}
-                  <input type="file" hidden accept={RESUME_ACCEPT} aria-label={t('recruit.intake.resume.reuploadInput')} onChange={(e) => { const f = e.target.files?.[0] ?? null; e.target.value = ''; void pickReupload(f) }} />
-                </Button>
+                <>
+                  <Button size="small" icon={<UploadIcon aria-hidden />} disabled={reupload.busy} onClick={() => fileInput.current?.click()}>
+                    {t('recruit.intake.resume.reupload')}
+                  </Button>
+                  <input
+                    ref={fileInput}
+                    type="file"
+                    hidden
+                    accept={RESUME_ACCEPT}
+                    aria-label={t('recruit.intake.resume.reuploadInput')}
+                    onChange={(e) => { const f = e.target.files?.[0] ?? null; e.target.value = ''; void pickReupload(f) }}
+                  />
+                </>
               )}
               {c.has_resume_file && (
-                <Button size="small" startIcon={<DownloadIcon />} disabled={download.isPending} onClick={() => download.mutate()}>{t('recruit.intake.resume.download')}</Button>
+                <Button size="small" icon={<DownloadIcon aria-hidden />} disabled={download.isPending} onClick={() => download.mutate()}>{t('recruit.intake.resume.download')}</Button>
               )}
-              <Button size="small" startIcon={<RefreshIcon />} disabled={isFetching} onClick={refreshAll}>{t('common.action.refresh')}</Button>
+              <Button size="small" icon={<RefreshIcon aria-hidden />} disabled={isFetching} onClick={refreshAll}>{t('common.action.refresh')}</Button>
             </Box>
           </Box>
           {reupload.stage && (
             <Alert
-              sx={{ mx: 3, mt: 1.5, flexShrink: 0 }}
-              severity={reupload.failed ? 'error' : reupload.finished ? 'success' : 'info'}
-              icon={reupload.busy ? <CircularProgress size={16} /> : undefined}
-              action={!reupload.busy && <Button color="inherit" size="small" onClick={resetReupload}>{t('common.action.close')}</Button>}
-            >
-              {reupload.failed ? streamErrorText(t, reupload) : stageLabel(t, 'reupload', reupload)}
-            </Alert>
+              style={{ flexShrink: 0 }}
+              type={reupload.failed ? 'error' : reupload.finished ? 'success' : 'info'}
+              icon={reupload.busy ? <Spin size="small" /> : undefined}
+              title={reupload.failed ? streamErrorText(t, reupload) : stageLabel(t, 'reupload', reupload)}
+              action={!reupload.busy && <Button size="small" onClick={resetReupload}>{t('common.action.close')}</Button>}
+            />
           )}
 
           <Box sx={{ flex: 1, minHeight: 0, display: 'flex' }}>
-            <Box sx={{ flex: 1, minWidth: 0, overflow: 'auto', p: 3, display: 'flex', flexDirection: 'column', gap: 2 }}>
+            <Box sx={{ flex: 1, minWidth: 0, overflow: 'auto', display: 'flex', flexDirection: 'column', gap: 2 }}>
               {canEdit && (
                 <Box sx={{ px: 1.5, py: 1.25, border: '1px solid', borderColor: 'divider', borderRadius: '12px' }}>
-                  <Typography variant="caption" color="text.secondary">{t('recruit.label.quickMove')}</Typography>
+                  <Text variant="caption" color="text.secondary">{t('recruit.label.quickMove')}</Text>
                   <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mt: 0.5 }}>
-                    {CANDIDATE_STATUSES.map((s) => (
-                      <Chip
-                        key={s}
-                        label={statusLabel(t, s)}
-                        clickable={s !== c.current_status}
-                        disabled={s === c.current_status || changeStatus.isPending}
-                        color={s === c.current_status ? 'primary' : s === '淘汰' ? 'error' : 'default'}
-                        variant={s === c.current_status ? 'filled' : 'outlined'}
-                        onClick={() => requestStatus(s)}
-                      />
-                    ))}
+                    {CANDIDATE_STATUSES.map((s) => {
+                      const current = s === c.current_status
+                      return (
+                        <Button
+                          key={s}
+                          size="small"
+                          type={current ? 'primary' : 'default'}
+                          danger={s === '淘汰'}
+                          aria-pressed={current}
+                          disabled={current || changeStatus.isPending}
+                          onClick={() => requestStatus(s)}
+                        >
+                          {statusLabel(t, s)}
+                        </Button>
+                      )
+                    })}
                   </Box>
                 </Box>
               )}
 
-              <Tabs value={tab} onChange={(_, v: TabKey) => setTab(v)} sx={{ borderBottom: '1px solid', borderColor: 'divider' }}>
-                <Tab value="interviews" label={t('recruit.drawer.interviews')} />
-                <Tab value="stability" label={t('recruit.drawer.stability')} />
-                <Tab value="ai" label={t('recruit.drawer.ai')} />
-                <Tab value="resume" label={t('recruit.drawer.resume')} />
-                <Tab value="exam" label={t('recruit.drawer.exam')} />
-                <Tab value="offer" label={t('recruit.drawer.offer')} />
-              </Tabs>
+              <Tabs
+                activeKey={tab}
+                onChange={(key) => setTab(key as TabKey)}
+                items={TABS.map((key) => ({ key, label: t(`recruit.drawer.${key}`) }))}
+              />
               {tab === 'interviews' && <InterviewPanel candidate={c} canEdit={canEdit} />}
               {tab === 'stability' && <StabilityPanel candidate={c} canEdit={canEdit} />}
               {tab === 'ai' && <AIEvaluationPanel candidate={c} canEdit={canEdit} onChanged={refreshAll} />}
@@ -348,6 +368,6 @@ export function CandidateDetailDrawer({ candidateId, onClose, initialTab = 'inte
           />
         </Box>
       )}
-    </Drawer>
+    </DetailDrawer>
   )
 }

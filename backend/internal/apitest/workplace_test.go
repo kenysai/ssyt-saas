@@ -61,11 +61,13 @@ func TestWorkplaceCRUD(t *testing.T) {
 	}
 	// an on-site workplace belongs to a client, not a company: the company is cleared and the client stored
 	clientID := env.Client(t, "Some Client")
+	env.Exec(t, `UPDATE clients SET short_name='SC' WHERE id=$1`, clientID)
 	onsite := env.Do(t, testutil.Admin, "POST", "/api/workplaces", map[string]any{
 		"company_id": cid, "client_id": clientID, "name": "客户驻场", "type": "onsite",
 	})
 	want(t, onsite, 201)
 	if got := onsite.Map(t); got["type"] != "onsite" || got["client_id"] != float64(clientID) || got["client_name"] != "Some Client" ||
+		got["client_short_name"] != "SC" ||
 		got["company_id"] != nil || got["company_name"] != "" {
 		t.Fatalf("unexpected on-site workplace: %v", got)
 	}
@@ -460,7 +462,7 @@ func TestCompanyDeleteBlockedByWorkplaces(t *testing.T) {
 	want(t, env.Do(t, testutil.Admin, "DELETE", "/api/companies/"+itoa(cid), nil), 204)
 }
 
-func TestAdminExportIncludesWorkplacesAndBaseCities(t *testing.T) {
+func TestAdminExportIncludesWorkplaces(t *testing.T) {
 	env := testutil.New(t)
 	cid := env.DefaultCompanyID(t)
 	w := createWorkplace(t, env, cid, "Exported")
@@ -473,9 +475,6 @@ func TestAdminExportIncludesWorkplacesAndBaseCities(t *testing.T) {
 	r.Decode(t, &tables)
 	if len(tables["workplaces"]) != 1 || tables["workplaces"][0]["name"] != "Exported" {
 		t.Fatalf("workplaces not exported: %v", tables["workplaces"])
-	}
-	if len(tables["base_cities"]) < 100 {
-		t.Fatalf("base_cities not exported: %d rows", len(tables["base_cities"]))
 	}
 	var found bool
 	for _, e := range tables["employees"] {

@@ -1,10 +1,11 @@
 import { useState } from 'react'
-import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Link, Typography } from '@mui/material'
-import { Close as CloseIcon } from '@mui/icons-material'
-import type { GridColDef } from '@mui/x-data-grid'
+import { Button, Modal } from 'antd'
+import { CloseOutlined } from '@ant-design/icons'
+import type { ColumnDef } from '@/components/table/types'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { DataTable } from '@/components'
+import { Box, Text } from '@/ui'
 import { statusLabel } from '@/modules/recruit/utils'
 import { LoadErrorAlert } from '@/modules/recruit/components/LoadErrorAlert'
 import { recruitReportApi, type FunnelCandidate, type FunnelStageCode, type RangeParams } from '../api'
@@ -34,7 +35,7 @@ export function FunnelCandidatesDialog({ stage, loss, range, onOpenCandidate, on
   const page = dataOf(res)
   const failed = loadFailed(isError, res)
 
-  const columns: GridColDef<FunnelCandidate>[] = [
+  const columns: ColumnDef<FunnelCandidate>[] = [
     {
       field: 'name',
       headerName: t('recruitReport.column.name'),
@@ -42,7 +43,7 @@ export function FunnelCandidatesDialog({ stage, loss, range, onOpenCandidate, on
       sortable: false,
       renderCell: ({ row }) =>
         onOpenCandidate ? (
-          <Link component="button" type="button" underline="hover" onClick={() => onOpenCandidate(row.candidate_id)} sx={{ fontWeight: 600, textAlign: 'left' }}>{row.name}</Link>
+          <Button type="link" onClick={() => onOpenCandidate(row.candidate_id)} style={{ fontWeight: 600, padding: 0, height: 'auto', textAlign: 'left' }}>{row.name}</Button>
         ) : (
           row.name
         ),
@@ -50,36 +51,41 @@ export function FunnelCandidatesDialog({ stage, loss, range, onOpenCandidate, on
     { field: 'phone', headerName: t('recruitReport.column.phone'), width: 140, sortable: false },
     { field: 'current_status', headerName: t('recruitReport.column.status'), width: 110, sortable: false, valueGetter: (_, row) => statusLabel(t, row.current_status) },
     { field: 'job_title', headerName: t('recruitReport.column.job'), flex: 1, minWidth: 160, sortable: false, valueGetter: (_, row) => row.job_title || '—' },
-    { field: 'base_city', headerName: t('recruitReport.column.baseCity'), width: 110, sortable: false, valueGetter: (_, row) => row.base_city || '—' },
+    { field: 'base_city', headerName: t('recruitReport.column.baseCity'), width: 110, sortable: false, valueGetter: (_, row) => row.district_name || row.base_city || '—' },
   ]
 
   return (
-    <Dialog open onClose={onClose} maxWidth="md" fullWidth>
-      <DialogTitle sx={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', pr: 1 }}>
-        <Box>
-          {loss ? t('recruitReport.dialog.lostTitle', { label: t(`recruitReport.funnel.lossLabel_${stage}`) }) : t('recruitReport.dialog.reachedTitle', { stage: t(`recruitReport.stage.${stage}`) })}
-          <Typography variant="caption" color="text.secondary" component="div">{t('recruitReport.dialog.listHint', { total: page?.total ?? 0 })}</Typography>
+    <Modal
+      open
+      width={640}
+      onCancel={onClose}
+      // the cross sits in the title, as it did: no second one in the corner
+      closable={false}
+      title={
+        <Box sx={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 1, pr: 1 }}>
+          <Box>
+            {loss ? t('recruitReport.dialog.lostTitle', { label: t(`recruitReport.funnel.lossLabel_${stage}`) }) : t('recruitReport.dialog.reachedTitle', { stage: t(`recruitReport.stage.${stage}`) })}
+            <Text variant="caption" color="text.secondary" component="div">{t('recruitReport.dialog.listHint', { total: page?.total ?? 0 })}</Text>
+          </Box>
+          <Button type="text" icon={<CloseOutlined aria-hidden />} onClick={onClose} aria-label={t('common.action.close')} />
         </Box>
-        <IconButton onClick={onClose} aria-label={t('common.action.close')}><CloseIcon /></IconButton>
-      </DialogTitle>
-      <DialogContent>
-        {failed && <Box sx={{ mb: 1 }}><LoadErrorAlert onRetry={() => void refetch()} /></Box>}
-        <Box sx={{ height: 440 }}>
-          <DataTable
-            rows={failed ? [] : page?.items ?? []}
-            columns={columns}
-            getRowId={(r) => r.candidate_id}
-            loading={isLoading}
-            rowCount={page?.total ?? 0}
-            paginationMode="server"
-            paginationModel={paginationModel}
-            onPaginationModelChange={setPaginationModel}
-            pageSizeOptions={[PAGE_SIZE]}
-            localeText={{ noRowsLabel: t('recruitReport.empty.table') }}
-          />
-        </Box>
-      </DialogContent>
-      <DialogActions><Button onClick={onClose}>{t('common.action.close')}</Button></DialogActions>
-    </Dialog>
+      }
+      footer={[<Button key="close" onClick={onClose}>{t('common.action.close')}</Button>]}
+    >
+      {failed && <Box sx={{ mb: 1 }}><LoadErrorAlert onRetry={() => void refetch()} /></Box>}
+      <Box sx={{ height: 440 }}>
+        <DataTable
+          rows={failed ? [] : page?.items ?? []}
+          columns={columns}
+          getRowId={(r) => r.candidate_id}
+          loading={isLoading}
+          rowCount={page?.total ?? 0}
+          paginationMode="server"
+          paginationModel={paginationModel}
+          onPaginationModelChange={setPaginationModel}
+          localeText={{ noRowsLabel: t('recruitReport.empty.table') }}
+        />
+      </Box>
+    </Modal>
   )
 }

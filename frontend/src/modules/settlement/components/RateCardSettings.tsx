@@ -1,12 +1,11 @@
 import { useMemo, useState } from 'react'
-import {
-  Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, TextField, Typography,
-} from '@mui/material'
-import { Add as AddIcon } from '@mui/icons-material'
-import type { GridColDef } from '@mui/x-data-grid'
+import { Button, Form, Input, Modal, Select, Tag } from 'antd'
+import { PlusOutlined as AddIcon } from '@ant-design/icons'
+import type { ColumnDef } from '@/components/table/types'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { DataTable, InfoHint, useToast, DEFAULT_PAGE_SIZE } from '@/components'
+import { Box, Text } from '@/ui'
 import { useAuthStore } from '@/store/authStore'
 import { apiErrorMessage } from '@/utils/apiError'
 import { formatDate, formatDateTime } from '@/utils/date'
@@ -15,7 +14,19 @@ import { settlementApi, type RateCard } from '../api'
 // The six levels, in the order of the employee form.
 const LEVELS = ['intern', 'junior', 'mid', 'senior', 'staff', 'expert']
 
+// A new price as the dialog asks for it: the level, the amount and the day it starts on.
+interface RateFormValues {
+  base_level: string
+  monthly_rate: string
+  valid_from: string
+}
+
+// The fields are spaced by the dialog's own gap, so a form item brings no margin of its own.
+const NO_ITEM_MARGIN = { marginBottom: 0 }
+
 const today = () => new Date().toISOString().slice(0, 10)
+
+const emptyRate = (): RateFormValues => ({ base_level: 'mid', monthly_rate: '', valid_from: today() })
 
 export function RateCardSettings() {
   const toast = useToast()
@@ -23,7 +34,8 @@ export function RateCardSettings() {
   const { t } = useTranslation()
   const canManage = useAuthStore((s) => s.hasPermission('settlement:manage'))
   const [dialogOpen, setDialogOpen] = useState(false)
-  const [form, setForm] = useState({ base_level: 'mid', monthly_rate: '', valid_from: today() })
+  // The price lives in the form: it holds the level, the amount and the date, and marks what is missing.
+  const [rateForm] = Form.useForm<RateFormValues>()
 
   const { data } = useQuery({ queryKey: ['settlement-rates'], queryFn: settlementApi.listRates })
   const cards = useMemo(() => (data?.success ? data.data : []), [data])
@@ -53,26 +65,18 @@ export function RateCardSettings() {
   })
 
   const openDialog = () => {
-    setForm({ base_level: 'mid', monthly_rate: '', valid_from: today() })
+    rateForm.resetFields()
+    rateForm.setFieldsValue(emptyRate())
     setDialogOpen(true)
   }
 
-  const handleSave = () => {
-    const rate = Number(form.monthly_rate)
-    if (!form.monthly_rate.trim() || !Number.isFinite(rate) || rate <= 0) {
-      toast.error(t('settlement.rateCard.toast.rateRequired'))
-      return
-    }
-    if (!form.valid_from) {
-      toast.error(t('settlement.rateCard.toast.dateRequired'))
-      return
-    }
-    createMutation.mutate({ base_level: form.base_level, monthly_rate: rate, valid_from: form.valid_from })
+  const handleSave = ({ base_level, monthly_rate, valid_from }: RateFormValues) => {
+    createMutation.mutate({ base_level, monthly_rate: Number(monthly_rate), valid_from })
   }
 
   const levelLabel = (level: string) => t(`employee.baseLevel.${level}`, { defaultValue: level })
 
-  const columns: GridColDef<RateCard>[] = [
+  const columns: ColumnDef<RateCard>[] = [
     { field: 'base_level', headerName: t('settlement.rateCard.column.level'), width: 120, sortable: false, valueGetter: (_, row) => levelLabel(row.base_level) },
     {
       field: 'monthly_rate',
@@ -82,7 +86,7 @@ export function RateCardSettings() {
       renderCell: (p) => (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
           {p.row.monthly_rate.toLocaleString('zh-CN')}
-          {current.has(p.row.id) && <Chip size="small" color="primary" variant="outlined" label={t('settlement.rateCard.column.current')} />}
+          {current.has(p.row.id) && <Tag variant="outlined" color="blue">{t('settlement.rateCard.column.current')}</Tag>}
         </Box>
       ),
     },
@@ -94,64 +98,72 @@ export function RateCardSettings() {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, height: '100%' }}>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2, flexShrink: 0 }}>
-        <Typography variant="h6" sx={{ display: 'flex', alignItems: 'center' }}>
+        <Text variant="h6" sx={{ display: 'flex', alignItems: 'center' }}>
           {t('settlement.rateCard.title')}
           <InfoHint title={t('settlement.rateCard.intro')} />
-        </Typography>
+        </Text>
         {canManage && (
-          <Button variant="contained" startIcon={<AddIcon />} onClick={openDialog}>{t('settlement.rateCard.action.add')}</Button>
+          <Button type="primary" icon={<AddIcon aria-hidden />} onClick={openDialog}>{t('settlement.rateCard.action.add')}</Button>
         )}
       </Box>
       <Box sx={{ flex: 1, minHeight: 320, display: 'flex', flexDirection: 'column' }}>
         <DataTable
           rows={cards}
           columns={columns}
-          disableColumnMenu
           initialState={{ pagination: { paginationModel: { pageSize: DEFAULT_PAGE_SIZE } } }}
           localeText={{ noRowsLabel: t('settlement.rateCard.message.empty') }}
         />
       </Box>
 
-      <Dialog open={dialogOpen} onClose={() => setDialogOpen(false)} maxWidth="xs" fullWidth>
-        <DialogTitle>{t('settlement.rateCard.dialog.create')}</DialogTitle>
-        <DialogContent>
+      <Modal
+        open={dialogOpen}
+        title={t('settlement.rateCard.dialog.create')}
+        width={360}
+        onCancel={() => setDialogOpen(false)}
+        footer={[
+          <Button key="cancel" onClick={() => setDialogOpen(false)}>{t('common.action.cancel')}</Button>,
+          <Button key="ok" type="primary" onClick={() => rateForm.submit()} disabled={createMutation.isPending}>{t('common.action.save')}</Button>,
+        ]}
+      >
+        <Form form={rateForm} layout="vertical" onFinish={handleSave} initialValues={emptyRate()}>
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 1 }}>
-            <TextField
-              select
-              fullWidth
-              label={t('settlement.rateCard.field.level')}
-              value={form.base_level}
-              onChange={(e) => setForm({ ...form, base_level: e.target.value })}
-            >
-              {LEVELS.map((level) => (
-                <MenuItem key={level} value={level}>{levelLabel(level)}</MenuItem>
-              ))}
-            </TextField>
-            <TextField
-              required
-              fullWidth
-              type="number"
+            <Form.Item name="base_level" label={t('settlement.rateCard.field.level')} style={NO_ITEM_MARGIN}>
+              <Select options={LEVELS.map((level) => ({ value: level, label: levelLabel(level) }))} />
+            </Form.Item>
+            <Form.Item
+              name="monthly_rate"
               label={t('settlement.rateCard.field.rate')}
-              value={form.monthly_rate}
-              onChange={(e) => setForm({ ...form, monthly_rate: e.target.value })}
-            />
-            <TextField
-              required
-              fullWidth
-              type="date"
+              style={NO_ITEM_MARGIN}
+              rules={[
+                // An empty box is the required rule's business; whitespace counts as empty.
+                { required: true, whitespace: true, message: t('settlement.rateCard.toast.rateRequired') },
+                {
+                  // What is typed has to be a number greater than zero, which is what the server prices with.
+                  validator: (_, value: string) => {
+                    const typed = String(value ?? '').trim()
+                    if (typed === '') return Promise.resolve()
+                    const rate = Number(typed)
+                    return Number.isFinite(rate) && rate > 0
+                      ? Promise.resolve()
+                      : Promise.reject(new Error(t('settlement.rateCard.toast.rateRequired')))
+                  },
+                },
+              ]}
+            >
+              <Input type="number" />
+            </Form.Item>
+            <Form.Item
+              name="valid_from"
               label={t('settlement.rateCard.field.validFrom')}
-              value={form.valid_from}
-              helperText={t('settlement.rateCard.dialog.note')}
-              onChange={(e) => setForm({ ...form, valid_from: e.target.value })}
-              slotProps={{ inputLabel: { shrink: true } }}
-            />
+              extra={t('settlement.rateCard.dialog.note')}
+              style={NO_ITEM_MARGIN}
+              rules={[{ required: true, message: t('settlement.rateCard.toast.dateRequired') }]}
+            >
+              <Input type="date" />
+            </Form.Item>
           </Box>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setDialogOpen(false)}>{t('common.action.cancel')}</Button>
-          <Button variant="contained" onClick={handleSave} disabled={createMutation.isPending}>{t('common.action.save')}</Button>
-        </DialogActions>
-      </Dialog>
+        </Form>
+      </Modal>
     </Box>
   )
 }

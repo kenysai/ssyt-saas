@@ -1,8 +1,9 @@
 import { createContext, useContext } from 'react'
-import type { AlertColor } from '@mui/material'
+
+export type ToastSeverity = 'success' | 'error' | 'warning' | 'info'
 
 export interface ToastContextType {
-  showToast: (message: string, severity?: AlertColor) => void
+  showToast: (message: string, severity?: ToastSeverity) => void
   success: (message: string) => void
   error: (message: string) => void
   warning: (message: string) => void

@@ -30,7 +30,7 @@ const open = (props: Partial<Parameters<typeof FindFromPoolDialog>[0]> = {}) => 
   renderWithProviders(<FindFromPoolDialog job={job} onClose={onClose} {...props} />)
   return { onClose }
 }
-const names = () => screen.getAllByRole('checkbox').map((c) => c.getAttribute('aria-label')?.replace('选择 ', ''))
+const names = () => screen.getAllByRole('checkbox').map((c) => document.querySelector(`label[for="${c.id}"]`)?.textContent?.replace('选择 ', ''))
 
 describe('FindFromPoolDialog', () => {
   it('lists the pool by rule score, the best first and the ones that cannot be scored last, and says it is not AI', async () => {
@@ -61,7 +61,7 @@ describe('FindFromPoolDialog', () => {
     expect(names()).toHaveLength(3)
 
     await userEvent.click(screen.getByRole('combobox', { name: '城市' }))
-    await userEvent.click(await screen.findByRole('option', { name: '北京' }))
+    await userEvent.click(await screen.findByText('北京', { selector: '.ant-select-item-option-content' }))
     expect(names()).toEqual(['一般者'])
   })
 

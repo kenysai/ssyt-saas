@@ -1,12 +1,13 @@
 import { expect, test, type Page } from '@playwright/test'
-import { Api, gridRow, t, uniq } from './helpers'
+import { Api, gridRow, pickOption, t, uniq } from './helpers'
 
 // Menu access (which entries a role sees) and data access (what it may read inside them) are set separately in
 // the role editor, which warns when a shown menu would open to a page the role cannot read.
 // This table starts on 20 rows; the helper is kept so a page big enough for every role is explicit.
 async function showAllRoles(page: Page) {
   await page.getByRole('combobox', { name: /每页行数|Rows per page/ }).click()
-  await page.getByRole('option', { name: '100', exact: true }).click()
+  // antd's list items carry role="option" only on a hidden copy that takes no click; pickOption clicks the drawn item
+  await pickOption(page, '100')
 }
 
 test.describe('role editor: menus and permissions', () => {
@@ -28,7 +29,8 @@ test.describe('role editor: menus and permissions', () => {
     await page.getByRole('button', { name: t('settings.nav.roleList') }).click()
     await showAllRoles(page)
     // the table scrolls and draws only the rows in view; the new role is the last one
-    await page.getByRole('grid').hover()
+    // the rows live in the scrolling body, which is what the wheel has to sit on
+    await page.locator('.ant-table-body, .ant-table-content').first().hover()
     await page.mouse.wheel(0, 5000)
     const row = gridRow(page, name)
     await expect(row).toBeVisible()
@@ -72,7 +74,8 @@ test.describe('role editor: menus and permissions', () => {
     await create.getByRole('button', { name: t('common.action.cancel') }).click()
 
     // a role that already has it opens with it chosen, with the same explanation
-    await page.getByRole('grid').hover()
+    // the rows live in the scrolling body, which is what the wheel has to sit on
+    await page.locator('.ant-table-body, .ant-table-content').first().hover()
     await page.mouse.wheel(0, 5000)
     await gridRow(page, name).getByRole('button', { name: t('common.action.edit') }).click()
     const edit = page.getByRole('dialog')
@@ -88,7 +91,8 @@ test.describe('role editor: menus and permissions', () => {
     await page.goto('/system-settings')
     await page.getByRole('button', { name: t('settings.nav.roleList') }).click()
     await showAllRoles(page)
-    await page.getByRole('grid').hover()
+    // the rows live in the scrolling body, which is what the wheel has to sit on
+    await page.locator('.ant-table-body, .ant-table-content').first().hover()
     await page.mouse.wheel(0, 5000)
     await gridRow(page, name).getByRole('button', { name: t('common.action.edit') }).click()
     const edit = page.getByRole('dialog')
@@ -108,7 +112,8 @@ test.describe('role editor: menus and permissions', () => {
     await page.goto('/system-settings')
     await page.getByRole('button', { name: t('settings.nav.roleList') }).click()
     await showAllRoles(page)
-    await page.getByRole('grid').hover()
+    // the rows live in the scrolling body, which is what the wheel has to sit on
+    await page.locator('.ant-table-body, .ant-table-content').first().hover()
     await page.mouse.wheel(0, 5000)
     const row = gridRow(page, name)
     await row.getByRole('button', { name: t('common.action.edit') }).click()

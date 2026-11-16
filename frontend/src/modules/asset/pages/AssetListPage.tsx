@@ -1,28 +1,25 @@
 import { useState, useCallback, useMemo } from 'react'
+import { AutoComplete, Button, Dropdown, Form, Input, Modal, Radio, Select, Tag, Tooltip, type FormInstance, type MenuProps } from 'antd'
 import {
-  Box, TextField, Select, MenuItem, FormControl, InputLabel,
-  Button, Dialog, DialogTitle, DialogContent, DialogActions, Grid,
-  Typography, Chip, IconButton, Stack, Menu, ListItemIcon, ListItemText,
-  Autocomplete, RadioGroup, FormControlLabel, Radio, Tooltip,
-} from '@mui/material'
-import {
-  Add as AddIcon,
-  Edit as EditIcon,
-  Delete as DeleteIcon,
-  PersonAdd as AssignIcon,
-  PersonRemove as UnassignIcon,
-  Build as RepairIcon,
-  CheckCircle as RepairEndIcon,
-  ExitToApp as OutboundIcon,
-  Refresh as RefreshIcon,
-  MoreVert as MoreVertIcon,
-  Upload as UploadIcon,
-  Download as DownloadIcon,
-} from '@mui/icons-material'
-import { GridColDef, type GridRowSelectionModel, type GridSortModel } from '@mui/x-data-grid'
+  PlusOutlined as AddIcon,
+  EditOutlined as EditIcon,
+  DeleteOutlined as DeleteIcon,
+  UserAddOutlined as AssignIcon,
+  UserDeleteOutlined as UnassignIcon,
+  ToolOutlined as RepairIcon,
+  CheckCircleOutlined as RepairEndIcon,
+  LogoutOutlined as OutboundIcon,
+  ReloadOutlined as RefreshIcon,
+  MoreOutlined as MoreVertIcon,
+  UploadOutlined as UploadIcon,
+  DownloadOutlined as DownloadIcon,
+} from '@ant-design/icons'
+import type { ColumnDef, RowSelection, SortModel } from '@/components/table/types'
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useToast, ConfirmDialog, DataTable, ListPageShell, DetailDrawer, DetailSection, SelectionBar, ImportDialog, DEFAULT_PAGE_SIZE } from '@/components'
+import { FilterInput, FilterSelect } from '@/components/antd/FilterControls'
+import { Box, Text, type Sx } from '@/ui'
 import {
   assetApi, Asset, AssetType, AssetStatus, LifecycleEvent,
   EVENT_TYPE_LABELS,
@@ -37,9 +34,10 @@ import { parseTableFile, cleanText, exportToExcel, type SampleColumn } from '@/u
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { sortParams } from '@/utils/tableSort'
 
-const STATUS_COLORS: Record<AssetStatus, 'default' | 'success' | 'warning' | 'error' | 'info'> = {
+// MUI's `info` has no tag colour of that name in antd; `processing` is the same state there.
+const STATUS_COLORS: Record<AssetStatus, 'default' | 'success' | 'warning' | 'error' | 'processing'> = {
   in_stock: 'success',
-  assigned: 'info',
+  assigned: 'processing',
   under_repair: 'warning',
   pending_retire: 'error',
   retired: 'default',
@@ -68,36 +66,88 @@ const ASSET_SAMPLE_COLUMNS: SampleColumn[] = [
   { key: 'notes', zh: '备注', en: 'Notes' },
 ]
 
+// The form is four fields to a row from `md` up and two from `sm`; a section title or a text area spans the row.
+const FORM_GRID: Sx = {
+  display: 'grid',
+  gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))', md: 'repeat(4, minmax(0, 1fr))' },
+  gap: 1.5,
+  pt: 1,
+}
+const WIDE: Sx = { gridColumn: '1 / -1' }
+const WIDE_MD: Sx = { gridColumn: { xs: '1 / -1', md: 'span 3' } }
+// The rows are spaced by the grid itself, so an item brings no margin of its own.
+const NO_ITEM_MARGIN = { marginBottom: 0 }
+
+// The asset of the add/edit dialog: everything the server takes, as the form holds it.
+interface AssetFormValues {
+  asset_no: string
+  name: string
+  serial_number: string
+  asset_type: AssetType
+  category_id: string | number
+  brand: string
+  model: string
+  purchase_date: string
+  purchase_price: string
+  warranty_expiry: string
+  unit: string
+  purchase_channel: string
+  workplace_id: string | number
+  notes: string
+}
+
+// What one action taken on an asset carries: the note, and the answers the action asks for.
+interface ActionValues {
+  note: string
+  employee: string
+  assign_type: AssignType
+  due_date: string
+  outbound_reason?: OutboundReason
+}
+
+// What every action dialog starts at: nothing said, an assignment, and no reason to send the asset out.
+const EMPTY_ACTION: ActionValues = { note: '', employee: '', assign_type: 'assign', due_date: '', outbound_reason: undefined }
+
+// What the employee picker calls an employee: name, position and department.
+function employeeLabel(opt: EmployeeOption): string {
+  return `${opt.name}${opt.position ? ` - ${opt.position}` : ''}${opt.department_name ? ` - ${opt.department_name}` : ''}`
+}
+
+// One dialog for every action taken on an asset: the note that goes with it is the form's own value, and the boxes an
+// action asks for (who to assign to, why it goes out) are handed to it as children.
 function ActionDialog({
-  open, title, onClose, onConfirm, loading, children,
+  form, open, title, onClose, onConfirm, loading, children,
 }: {
-  open: boolean; title: string; onClose: () => void; onConfirm: (note: string) => void; loading: boolean; children?: React.ReactNode
+  form: FormInstance<ActionValues>
+  open: boolean; title: string; onClose: () => void; onConfirm: (values: ActionValues) => void; loading: boolean; children?: React.ReactNode
 }) {
-  const [note, setNote] = useState('')
   const { t } = useTranslation()
-  const handleConfirm = () => { onConfirm(note); setNote('') }
-  const handleClose = () => { setNote(''); onClose() }
   return (
-    <Dialog open={open} onClose={handleClose} maxWidth="sm" fullWidth>
-      <DialogTitle>{title}</DialogTitle>
-      <DialogContent>
+    <Modal
+      open={open}
+      title={title}
+      width={480}
+      onCancel={onClose}
+      footer={[
+        <Button key="cancel" onClick={onClose}>{t('common.action.cancel')}</Button>,
+        <Button key="ok" type="primary" onClick={() => form.submit()} disabled={loading}>{t('common.action.confirm')}</Button>,
+      ]}
+    >
+      <Form form={form} layout="vertical" onFinish={onConfirm} initialValues={EMPTY_ACTION}>
         {children}
-        <TextField fullWidth label={t('common.placeholder.fill')} multiline rows={2} value={note}
-          onChange={e => setNote(e.target.value)} sx={{ mt: 2 }} />
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={handleClose}>{t('common.action.cancel')}</Button>
-        <Button variant="contained" onClick={handleConfirm} disabled={loading}>{t('common.action.confirm')}</Button>
-      </DialogActions>
-    </Dialog>
+        <Form.Item name="note" label={t('common.placeholder.fill')} style={{ marginTop: 16 }}>
+          <Input.TextArea autoSize={{ minRows: 2, maxRows: 2 }} />
+        </Form.Item>
+      </Form>
+    </Modal>
   )
 }
 
 function FormSection({ title }: { title: string }) {
   return (
-    <Grid size={12}>
-      <Typography variant="subtitle2" color="text.secondary">{title}</Typography>
-    </Grid>
+    <Box sx={WIDE}>
+      <Text variant="subtitle2" color="text.secondary">{title}</Text>
+    </Box>
   )
 }
 
@@ -111,7 +161,7 @@ export function AssetListPage() {
   const canDelete = hasPermission('asset:delete')
 
   const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: DEFAULT_PAGE_SIZE })
-  const [sortModel, setSortModel] = useState<GridSortModel>([])
+  const [sortModel, setSortModel] = useState<SortModel>([])
   const [keyword, setKeyword] = useState('')
   const debouncedKeyword = useDebouncedValue(keyword)
   const [assetTypeFilter, setAssetTypeFilter] = useState('')
@@ -122,9 +172,9 @@ export function AssetListPage() {
   const [deleteConfirm, setDeleteConfirm] = useState<Asset | null>(null)
   const [eventsAsset, setEventsAsset] = useState<Asset | null>(null)
   const [actionDialog, setActionDialog] = useState<{ type: string; asset: Asset } | null>(null)
-  const [rowMenuAnchor, setRowMenuAnchor] = useState<HTMLElement | null>(null)
+  const [rowMenuOpen, setRowMenuOpen] = useState(false)
   const [rowMenuAsset, setRowMenuAsset] = useState<Asset | null>(null)
-  const [selection, setSelection] = useState<GridRowSelectionModel>({ type: 'include', ids: new Set() })
+  const [selection, setSelection] = useState<RowSelection>({ type: 'include', ids: new Set() })
   const selectedIds = Array.from(selection.ids, Number)
   const clearSelection = () => setSelection({ type: 'include', ids: new Set() })
   const [batchAction, setBatchAction] = useState<'assign' | 'unassign' | null>(null)
@@ -237,25 +287,26 @@ export function AssetListPage() {
   }
 
   // Assign dialog state
-  const [assignEmployee, setAssignEmployee] = useState<EmployeeOption | null>(null)
-  const [empSearchInput, setEmpSearchInput] = useState('')
   const [empSearchKeyword, setEmpSearchKeyword] = useState('')
-  const [assignType, setAssignType] = useState<AssignType>('assign')
-  const [borrowDueDate, setBorrowDueDate] = useState('')
-
-  // Outbound dialog state
-  const [outboundReason, setOutboundReason] = useState<OutboundReason | ''>('')
+  // The add/edit dialog holds its own values: the form marks the name when it is empty and hands over only a filled
+  // asset. The two action dialogs hold theirs separately, so an assignment can be prepared without losing the other's.
+  const [assetForm] = Form.useForm<AssetFormValues>()
+  const [actionForm] = Form.useForm<ActionValues>()
+  const [batchForm] = Form.useForm<ActionValues>()
+  // Whether the boxes of a borrowed asset are drawn: the form's own answer, told one task late, so `assign` answers first.
+  const actionAssignType = Form.useWatch('assign_type', actionForm) ?? 'assign'
+  const batchAssignType = Form.useWatch('assign_type', batchForm) ?? 'assign'
 
   const debouncedSetKeyword = useMemo(() => {
     let t: ReturnType<typeof setTimeout>
     return (v: string) => { clearTimeout(t); t = setTimeout(() => setEmpSearchKeyword(v), 300) }
   }, [])
 
-  const [form, setForm] = useState({
-    asset_no: '', name: '', serial_number: '', asset_type: 'laptop' as AssetType,
-    category_id: '' as string | number, brand: '', model: '',
-    purchase_date: '', purchase_price: '', warranty_expiry: '',
-    notes: '', unit: '', purchase_channel: '', workplace_id: '' as string | number,
+  // A new asset starts as a laptop, counted in the unit the list reads them in by default.
+  const emptyAssetForm = (): AssetFormValues => ({
+    asset_no: '', name: '', serial_number: '', asset_type: 'laptop', category_id: '',
+    brand: '', model: '', purchase_date: '', purchase_price: '', warranty_expiry: '',
+    notes: '', unit: t('asset.field.unitDefault'), purchase_channel: '', workplace_id: '',
   })
 
   const { data, isLoading } = useQuery({
@@ -296,7 +347,7 @@ export function AssetListPage() {
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ['assets'] })
 
   const createMutation = useMutation({
-    mutationFn: (d: typeof form) => assetApi.create({
+    mutationFn: (d: AssetFormValues) => assetApi.create({
       ...d,
       asset_no: d.asset_no || undefined,
       asset_type: d.asset_type,
@@ -309,7 +360,7 @@ export function AssetListPage() {
   })
 
   const updateMutation = useMutation({
-    mutationFn: (d: typeof form) => assetApi.update(editingAsset!.id, {
+    mutationFn: (d: AssetFormValues) => assetApi.update(editingAsset!.id, {
       ...d,
       asset_no: d.asset_no || undefined,
       asset_type: d.asset_type,
@@ -327,19 +378,26 @@ export function AssetListPage() {
     onError: (e: unknown) => toast.error(apiErrorMessage(e, t('asset.toast.deleteFailed'))),
   })
 
+  // Every dialog goes back to what it started at: nothing said, and an assignment to nobody.
   const resetActionState = () => {
-    setAssignEmployee(null); setEmpSearchInput(''); setEmpSearchKeyword('')
-    setAssignType('assign'); setBorrowDueDate(''); setOutboundReason('')
+    setEmpSearchKeyword('')
+    actionForm.resetFields()
+    batchForm.resetFields()
   }
 
+  // The employee the picker's text names: what is typed narrows the list the server answers with, and what is picked
+  // is that person, found again by the label the box shows.
+  const employeeOf = (label: string) => employees.find((o) => employeeLabel(o) === label)
+
   const actionMutation = useMutation({
-    mutationFn: ({ type, asset, note }: { type: string; asset: Asset; note: string }) => {
+    mutationFn: ({ type, asset, values }: { type: string; asset: Asset; values: ActionValues }) => {
       switch (type) {
-        case 'assign': return assetApi.assign(asset.id, assignEmployee!.id, note, assignType, borrowDueDate || undefined)
-        case 'unassign': return assetApi.unassign(asset.id, note)
-        case 'repair_start': return assetApi.repairStart(asset.id, note)
-        case 'repair_end': return assetApi.repairEnd(asset.id, note)
-        case 'outbound': return assetApi.outbound(asset.id, note, outboundReason || undefined)
+        case 'assign':
+          return assetApi.assign(asset.id, employeeOf(values.employee)!.id, values.note, values.assign_type, values.due_date || undefined)
+        case 'unassign': return assetApi.unassign(asset.id, values.note)
+        case 'repair_start': return assetApi.repairStart(asset.id, values.note)
+        case 'repair_end': return assetApi.repairEnd(asset.id, values.note)
+        case 'outbound': return assetApi.outbound(asset.id, values.note, values.outbound_reason || undefined)
         default: throw new Error('unknown action')
       }
     },
@@ -355,15 +413,13 @@ export function AssetListPage() {
 
   const openCreate = () => {
     setEditingAsset(null)
-    setForm({ asset_no: '', name: '', serial_number: '', asset_type: 'laptop', category_id: '',
-      brand: '', model: '', purchase_date: '', purchase_price: '', warranty_expiry: '',
-      notes: '', unit: t('asset.field.unitDefault'), purchase_channel: '', workplace_id: '' })
+    assetForm.setFieldsValue(emptyAssetForm())
     setEditOpen(true)
   }
 
   const openEdit = useCallback((a: Asset) => {
     setEditingAsset(a)
-    setForm({
+    assetForm.setFieldsValue({
       asset_no: a.asset_no ?? '', name: a.name, serial_number: a.serial_number ?? '',
       asset_type: a.asset_type, category_id: a.category_id ?? '',
       brand: a.brand ?? '', model: a.model ?? '',
@@ -373,17 +429,16 @@ export function AssetListPage() {
       workplace_id: a.workplace_id ?? '',
     })
     setEditOpen(true)
-  }, [t])
+  }, [t, assetForm])
 
-  const handleSubmit = () => {
-    if (!form.name) { toast.error(t('asset.toast.nameRequired')); return }
-    if (editingAsset) { updateMutation.mutate(form) } else { createMutation.mutate(form) }
+  // The form has already refused an asset without a name, so this only sends it.
+  const handleSubmit = (values: AssetFormValues) => {
+    if (editingAsset) { updateMutation.mutate(values) } else { createMutation.mutate(values) }
   }
 
-  const handleAction = (note: string) => {
+  const handleAction = (values: ActionValues) => {
     if (!actionDialog) return
-    if (actionDialog.type === 'assign' && !assignEmployee?.id) { toast.error(t('asset.toast.selectEmployee')); return }
-    actionMutation.mutate({ type: actionDialog.type, asset: actionDialog.asset, note })
+    actionMutation.mutate({ type: actionDialog.type, asset: actionDialog.asset, values })
   }
 
   const updateSearch = (fn: () => void) => {
@@ -400,19 +455,16 @@ export function AssetListPage() {
   const canBatchAssign = selectedAssets.length > 0 && selectedAssets.every((a) => a.status === 'in_stock')
   const canBatchUnassign = selectedAssets.length > 0 && selectedAssets.every((a) => a.status === 'assigned')
 
-  const handleBatchAction = async (note: string) => {
+  // An assignment nobody was picked for is refused by the form itself, under the picker.
+  const handleBatchAction = async (values: ActionValues) => {
     if (!batchAction) return
-    if (batchAction === 'assign' && !assignEmployee?.id) {
-      toast.error(t('asset.toast.selectEmployee'))
-      return
-    }
     setBatchLoading(true)
     try {
       const results = await Promise.allSettled(
         selectedIds.map((id) =>
           batchAction === 'assign'
-            ? assetApi.assign(id, assignEmployee!.id, note, assignType, borrowDueDate || undefined)
-            : assetApi.unassign(id, note),
+            ? assetApi.assign(id, employeeOf(values.employee)!.id, values.note, values.assign_type, values.due_date || undefined)
+            : assetApi.unassign(id, values.note),
         ),
       )
       const done = results.filter((r) => r.status === 'fulfilled' && r.value.success).length
@@ -433,7 +485,44 @@ export function AssetListPage() {
     }
   }
 
-  const columns: GridColDef[] = useMemo(() => [
+  // The employees the picker offers: the server's answer to what is typed, labelled the one way. What is typed is
+  // the search; the form holds it, so the box keeps showing what was typed while the list follows behind.
+  const employees: EmployeeOption[] = empSearchData?.success ? empSearchData.data : []
+  const employeeChoices = employees.map((o) => ({ value: employeeLabel(o), label: employeeLabel(o) }))
+  const changeEmployeeText = (text: string) => debouncedSetKeyword(text)
+
+  // The ⋮ menu of a row: what can be done to that asset.
+  const rowMenuItems: NonNullable<MenuProps['items']> = [
+    ...(canEdit && rowMenuAsset?.status === 'in_stock'
+      ? [{ key: 'assign', icon: <AssignIcon aria-hidden />, label: t('asset.action.assign') }]
+      : []),
+    ...(canEdit && rowMenuAsset?.status === 'assigned'
+      ? [{ key: 'unassign', icon: <UnassignIcon aria-hidden />, label: t('asset.action.unassign') }]
+      : []),
+    ...(canEdit && (rowMenuAsset?.status === 'in_stock' || rowMenuAsset?.status === 'assigned')
+      ? [{ key: 'repair_start', icon: <RepairIcon aria-hidden />, label: t('asset.action.repairStart') }]
+      : []),
+    ...(canEdit && rowMenuAsset?.status === 'under_repair'
+      ? [{ key: 'repair_end', icon: <RepairEndIcon aria-hidden />, label: t('asset.action.repairEnd') }]
+      : []),
+    ...(canEdit && rowMenuAsset?.status === 'in_stock'
+      ? [{ key: 'outbound', danger: true, icon: <OutboundIcon aria-hidden />, label: t('asset.action.outbound') }]
+      : []),
+    ...(canDelete && rowMenuAsset
+      ? [{ key: 'delete', danger: true, icon: <DeleteIcon aria-hidden />, label: t('common.action.delete') }]
+      : []),
+  ]
+
+  const handleRowMenuClick = ({ key }: { key: string }) => {
+    const asset = rowMenuAsset
+    setRowMenuOpen(false)
+    setRowMenuAsset(null)
+    if (!asset) return
+    if (key === 'delete') { setDeleteConfirm(asset); return }
+    setActionDialog({ type: key, asset })
+  }
+
+  const columns: ColumnDef[] = useMemo(() => [
     { field: 'asset_no', headerName: t('asset.field.assetNo'), width: 125, valueGetter: (_: unknown, row: Asset) => row.asset_no ?? '-' },
     { field: 'name', headerName: t('asset.field.name'), flex: 1.3, minWidth: 150 },
     { field: 'category_name', headerName: t('asset.field.category'), width: 110, sortable: false, valueGetter: (_: unknown, row: Asset) => row.category_name ?? '-' },
@@ -442,7 +531,7 @@ export function AssetListPage() {
     {
       field: 'status', headerName: t('common.label.status'), width: 96,
       renderCell: ({ row }: { row: Asset }) => (
-        <Chip size="small" label={t(`asset.status.${row.status}`, { defaultValue: row.status })} color={STATUS_COLORS[row.status]} />
+        <Tag color={STATUS_COLORS[row.status]}>{t(`asset.status.${row.status}`, { defaultValue: row.status })}</Tag>
       ),
     },
     { field: 'assignee_name', headerName: t('asset.field.assignee'), width: 100, sortable: false, valueGetter: (_: unknown, row: Asset) => row.assignee_name ?? '-' },
@@ -455,22 +544,42 @@ export function AssetListPage() {
           (canEdit && (row.status === 'in_stock' || row.status === 'assigned' || row.status === 'under_repair')) ||
           canDelete
         return (
-          <Stack direction="row" spacing={0.5}>
-            {canEdit && <IconButton size="small" title={t('common.action.edit')} onClick={() => openEdit(row)}><EditIcon fontSize="small" /></IconButton>}
-            {hasMoreActions && (
-              <IconButton
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+            {canEdit && (
+              <Button
+                type="text"
                 size="small"
-                aria-label={`${t('common.label.actions')} ${row.name}`}
-                onClick={(e) => { setRowMenuAnchor(e.currentTarget); setRowMenuAsset(row) }}
-              >
-                <MoreVertIcon fontSize="small" />
-              </IconButton>
+                title={t('common.action.edit')}
+                aria-label={t('common.action.edit')}
+                icon={<EditIcon aria-hidden />}
+                onClick={() => openEdit(row)}
+              />
             )}
-          </Stack>
+            {hasMoreActions && (
+              <Dropdown
+                trigger={['click']}
+                open={rowMenuOpen}
+                onOpenChange={(open) => { setRowMenuOpen(open); if (!open) setRowMenuAsset(null) }}
+                menu={{ items: rowMenuItems, onClick: handleRowMenuClick }}
+              >
+                <Button
+                  type="text"
+                  size="small"
+                  icon={<MoreVertIcon aria-hidden />}
+                  aria-label={`${t('common.label.actions')} ${row.name}`}
+                  aria-haspopup="menu"
+                  aria-expanded={rowMenuOpen || undefined}
+                  onClick={() => setRowMenuAsset(row)}
+                />
+              </Dropdown>
+            )}
+          </Box>
         )
       },
-    } satisfies GridColDef<Asset>] : []),
-  ], [t, canEdit, canDelete, openEdit])
+    } satisfies ColumnDef<Asset>] : []),
+    // the row menu follows the row it was opened from, so the columns are rebuilt when it moves
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  ], [t, canEdit, canDelete, openEdit, rowMenuOpen, rowMenuAsset])
 
   const actionTitles: Record<string, string> = {
     assign: t('asset.action.assign'),
@@ -480,40 +589,82 @@ export function AssetListPage() {
     outbound: t('asset.action.outbound'),
   }
 
+  // The employee picker of both assign dialogs: one person, searched on the server. Its fields take their form from
+  // the dialog they are drawn in, so the same picker serves the single action and the one taken over a selection.
+  const employeePicker = (assignType: AssignType) => (
+    <>
+      <Form.Item
+        name="employee"
+        label={t('asset.assign.searchEmployee')}
+        rules={[{ required: true, message: t('asset.toast.selectEmployee') }]}
+      >
+        <AutoComplete
+          options={employeeChoices}
+          // the list is already the server's answer to what was typed; filtering it again would hide it
+          filterOption={false}
+          placeholder={t('asset.assign.searchPlaceholder')}
+          allowClear
+          onChange={(text: string | undefined) => changeEmployeeText(text ?? '')}
+        />
+      </Form.Item>
+      <Form.Item name="assign_type">
+        <Radio.Group>
+          <Radio value="assign">{t('asset.assignType.assign')}</Radio>
+          <Radio value="borrow">{t('asset.assignType.borrow')}</Radio>
+        </Radio.Group>
+      </Form.Item>
+      {assignType === 'borrow' && (
+        <Form.Item name="due_date" label={t('asset.assign.dueDate')}>
+          <Input type="date" />
+        </Form.Item>
+      )}
+    </>
+  )
+
   return (
     <ListPageShell
       actions={
         <>
           <Tooltip title={t('common.action.refresh')}>
-            <IconButton size="small" onClick={() => queryClient.invalidateQueries({ queryKey: ['assets'] })} aria-label={t('common.action.refresh')}>
-              <RefreshIcon fontSize="small" />
-            </IconButton>
+            <Button
+              type="text"
+              size="small"
+              icon={<RefreshIcon aria-hidden />}
+              aria-label={t('common.action.refresh')}
+              onClick={() => queryClient.invalidateQueries({ queryKey: ['assets'] })}
+            />
           </Tooltip>
-          <Button variant="outlined" startIcon={<DownloadIcon />} onClick={handleExport} disabled={exporting}>{t('common.action.export')}</Button>
-          {canCreate && <Button variant="outlined" startIcon={<UploadIcon />} onClick={openImport}>{t('common.action.import')}</Button>}
-          {canCreate && <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>{t('asset.action.add')}</Button>}
+          <Button icon={<DownloadIcon aria-hidden />} onClick={handleExport} disabled={exporting}>{t('common.action.export')}</Button>
+          {canCreate && <Button icon={<UploadIcon aria-hidden />} onClick={openImport}>{t('common.action.import')}</Button>}
+          {canCreate && <Button type="primary" icon={<AddIcon aria-hidden />} onClick={openCreate}>{t('asset.action.add')}</Button>}
         </>
       }
       filters={
         <>
-          <TextField size="small" label={t('asset.searchLabel')} value={keyword}
-            onChange={e => updateSearch(() => setKeyword(e.target.value))} sx={{ width: 280 }} />
-          <FormControl size="small" sx={{ width: 140 }}>
-            <InputLabel>{t('asset.field.type')}</InputLabel>
-            <Select value={assetTypeFilter} label={t('asset.field.type')}
-              onChange={e => updateSearch(() => setAssetTypeFilter(e.target.value))}>
-              <MenuItem value="">{t('common.option.all')}</MenuItem>
-              {ASSET_TYPES.map(type => <MenuItem key={type} value={type}>{t(`asset.type.${type}`, { defaultValue: type })}</MenuItem>)}
-            </Select>
-          </FormControl>
-          <FormControl size="small" sx={{ width: 130 }}>
-            <InputLabel>{t('common.label.status')}</InputLabel>
-            <Select value={statusFilter} label={t('common.label.status')}
-              onChange={e => updateSearch(() => setStatusFilter(e.target.value))}>
-              <MenuItem value="">{t('common.option.all')}</MenuItem>
-              {ASSET_STATUSES.map(s => <MenuItem key={s} value={s}>{t(`asset.status.${s}`, { defaultValue: s })}</MenuItem>)}
-            </Select>
-          </FormControl>
+          {/* Each name sits inside its own control, so the filter row needs no line above it; the width is the control's own. */}
+          <FilterInput style={{ width: 280 }}
+            label={t('asset.searchLabel')}
+            value={keyword}
+            onChange={e => updateSearch(() => setKeyword(e.target.value))}
+          />
+          <FilterSelect style={{ width: 140 }}
+            label={t('asset.field.type')}
+            value={assetTypeFilter}
+            onChange={(next: string) => updateSearch(() => setAssetTypeFilter(next))}
+            options={[
+              { value: '', label: t('common.option.all') },
+              ...ASSET_TYPES.map(type => ({ value: type, label: t(`asset.type.${type}`, { defaultValue: type }) })),
+            ]}
+          />
+          <FilterSelect style={{ width: 130 }}
+            label={t('common.label.status')}
+            value={statusFilter}
+            onChange={(next: string) => updateSearch(() => setStatusFilter(next))}
+            options={[
+              { value: '', label: t('common.option.all') },
+              ...ASSET_STATUSES.map(s => ({ value: s, label: t(`asset.status.${s}`, { defaultValue: s }) })),
+            ]}
+          />
         </>
       }
       selectionBar={
@@ -521,8 +672,8 @@ export function AssetListPage() {
           <SelectionBar count={selectedIds.length} onClear={clearSelection}>
             <Button
               size="small"
-              variant="contained"
-              startIcon={<AssignIcon />}
+              type="primary"
+              icon={<AssignIcon aria-hidden />}
               disabled={!canBatchAssign || batchLoading}
               onClick={() => { resetActionState(); setBatchAction('assign') }}
             >
@@ -530,8 +681,7 @@ export function AssetListPage() {
             </Button>
             <Button
               size="small"
-              variant="outlined"
-              startIcon={<UnassignIcon />}
+              icon={<UnassignIcon aria-hidden />}
               disabled={!canBatchUnassign || batchLoading}
               onClick={() => { resetActionState(); setBatchAction('unassign') }}
             >
@@ -554,149 +704,101 @@ export function AssetListPage() {
         onSortModelChange={(model) => { setSortModel(model); setPaginationModel(m => ({ ...m, page: 0 })) }}
       />
 
-      <Menu
-        anchorEl={rowMenuAnchor}
-        open={!!rowMenuAnchor}
-        onClose={() => { setRowMenuAnchor(null); setRowMenuAsset(null) }}
-      >
-        {canEdit && rowMenuAsset?.status === 'in_stock' && (
-          <MenuItem onClick={() => { const asset = rowMenuAsset; setRowMenuAnchor(null); setRowMenuAsset(null); setActionDialog({ type: 'assign', asset }) }}>
-            <ListItemIcon><AssignIcon fontSize="small" /></ListItemIcon>
-            <ListItemText>{t('asset.action.assign')}</ListItemText>
-          </MenuItem>
-        )}
-        {canEdit && rowMenuAsset?.status === 'assigned' && (
-          <MenuItem onClick={() => { const asset = rowMenuAsset; setRowMenuAnchor(null); setRowMenuAsset(null); setActionDialog({ type: 'unassign', asset }) }}>
-            <ListItemIcon><UnassignIcon fontSize="small" /></ListItemIcon>
-            <ListItemText>{t('asset.action.unassign')}</ListItemText>
-          </MenuItem>
-        )}
-        {canEdit && (rowMenuAsset?.status === 'in_stock' || rowMenuAsset?.status === 'assigned') && (
-          <MenuItem onClick={() => { const asset = rowMenuAsset; setRowMenuAnchor(null); setRowMenuAsset(null); setActionDialog({ type: 'repair_start', asset }) }}>
-            <ListItemIcon><RepairIcon fontSize="small" /></ListItemIcon>
-            <ListItemText>{t('asset.action.repairStart')}</ListItemText>
-          </MenuItem>
-        )}
-        {canEdit && rowMenuAsset?.status === 'under_repair' && (
-          <MenuItem onClick={() => { const asset = rowMenuAsset; setRowMenuAnchor(null); setRowMenuAsset(null); setActionDialog({ type: 'repair_end', asset }) }}>
-            <ListItemIcon><RepairEndIcon fontSize="small" /></ListItemIcon>
-            <ListItemText>{t('asset.action.repairEnd')}</ListItemText>
-          </MenuItem>
-        )}
-        {canEdit && rowMenuAsset?.status === 'in_stock' && (
-          <MenuItem sx={{ color: 'error.main' }} onClick={() => { const asset = rowMenuAsset; setRowMenuAnchor(null); setRowMenuAsset(null); setActionDialog({ type: 'outbound', asset }) }}>
-            <ListItemIcon><OutboundIcon fontSize="small" color="error" /></ListItemIcon>
-            <ListItemText>{t('asset.action.outbound')}</ListItemText>
-          </MenuItem>
-        )}
-        {canDelete && rowMenuAsset && (
-          <MenuItem sx={{ color: 'error.main' }} onClick={() => { const asset = rowMenuAsset; setRowMenuAnchor(null); setRowMenuAsset(null); setDeleteConfirm(asset) }}>
-            <ListItemIcon><DeleteIcon fontSize="small" color="error" /></ListItemIcon>
-            <ListItemText>{t('common.action.delete')}</ListItemText>
-          </MenuItem>
-        )}
-      </Menu>
-
       {/* Create / Edit Dialog */}
-      <Dialog open={editOpen} onClose={() => setEditOpen(false)} maxWidth="md" fullWidth>
-        <DialogTitle>{editingAsset ? t('asset.action.edit') : t('asset.action.add')}</DialogTitle>
-        <DialogContent sx={{ pt: 1 }}>
-          <Grid container spacing={1.5}>
+      <Modal
+        open={editOpen}
+        width={800}
+        title={editingAsset ? t('asset.action.edit') : t('asset.action.add')}
+        onCancel={() => setEditOpen(false)}
+        footer={[
+          <Button key="cancel" onClick={() => setEditOpen(false)}>{t('common.action.cancel')}</Button>,
+          <Button
+            key="ok"
+            type="primary"
+            onClick={() => assetForm.submit()}
+            disabled={createMutation.isPending || updateMutation.isPending}
+          >
+            {editingAsset ? t('common.action.update') : t('common.action.create')}
+          </Button>,
+        ]}
+      >
+        <Form form={assetForm} layout="vertical" onFinish={handleSubmit} initialValues={emptyAssetForm()}>
+          <Box sx={FORM_GRID}>
             <FormSection title={t('asset.form.basic')} />
-            <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-              <TextField size="small" fullWidth required label={t('asset.field.name')} value={form.name}
-                onChange={e => setForm({ ...form, name: e.target.value })} />
-            </Grid>
-            <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-              <TextField size="small" fullWidth label={t('asset.field.assetNo')} value={form.asset_no}
-                onChange={e => setForm({ ...form, asset_no: e.target.value })} />
-            </Grid>
-            <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-              <FormControl size="small" fullWidth required>
-                <InputLabel>{t('asset.field.type')}</InputLabel>
-                <Select value={form.asset_type} label={t('asset.field.type')}
-                  onChange={e => setForm({ ...form, asset_type: e.target.value as AssetType })}>
-                  {ASSET_TYPES.map(type => <MenuItem key={type} value={type}>{t(`asset.type.${type}`, { defaultValue: type })}</MenuItem>)}
-                </Select>
-              </FormControl>
-            </Grid>
-            <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-              <FormControl size="small" fullWidth>
-                <InputLabel>{t('asset.field.category')}</InputLabel>
-                <Select value={form.category_id} label={t('asset.field.category')}
-                  onChange={e => setForm({ ...form, category_id: e.target.value })}>
-                  <MenuItem value="">{t('common.option.none')}</MenuItem>
-                  {categories.map(c => <MenuItem key={c.id} value={c.id}>{c.name}</MenuItem>)}
-                </Select>
-              </FormControl>
-            </Grid>
+            <Form.Item
+              name="name"
+              label={t('asset.field.name')}
+              rules={[{ required: true, message: t('asset.toast.nameRequired') }]}
+              style={NO_ITEM_MARGIN}
+            >
+              <Input />
+            </Form.Item>
+            <Form.Item name="asset_no" label={t('asset.field.assetNo')} style={NO_ITEM_MARGIN}>
+              <Input />
+            </Form.Item>
+            <Form.Item name="asset_type" label={t('asset.field.type')} required style={NO_ITEM_MARGIN}>
+              <Select
+                options={ASSET_TYPES.map(type => ({ value: type, label: t(`asset.type.${type}`, { defaultValue: type }) }))}
+              />
+            </Form.Item>
+            <Form.Item name="category_id" label={t('asset.field.category')} style={NO_ITEM_MARGIN}>
+              <Select
+                options={[
+                  { value: '', label: t('common.option.none') },
+                  ...categories.map(c => ({ value: c.id, label: c.name })),
+                ]}
+              />
+            </Form.Item>
 
             <FormSection title={t('asset.form.hardware')} />
-            <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-              <TextField size="small" fullWidth label={t('asset.field.serialNumber')} value={form.serial_number}
-                onChange={e => setForm({ ...form, serial_number: e.target.value })} />
-            </Grid>
-            <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-              <TextField size="small" fullWidth label={t('asset.field.brand')} value={form.brand}
-                onChange={e => setForm({ ...form, brand: e.target.value })} />
-            </Grid>
-            <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-              <TextField size="small" fullWidth label={t('asset.field.model')} value={form.model}
-                onChange={e => setForm({ ...form, model: e.target.value })} />
-            </Grid>
-            <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-              <TextField size="small" fullWidth label={t('asset.field.unit')} value={form.unit}
-                onChange={e => setForm({ ...form, unit: e.target.value })} />
-            </Grid>
+            <Form.Item name="serial_number" label={t('asset.field.serialNumber')} style={NO_ITEM_MARGIN}>
+              <Input />
+            </Form.Item>
+            <Form.Item name="brand" label={t('asset.field.brand')} style={NO_ITEM_MARGIN}>
+              <Input />
+            </Form.Item>
+            <Form.Item name="model" label={t('asset.field.model')} style={NO_ITEM_MARGIN}>
+              <Input />
+            </Form.Item>
+            <Form.Item name="unit" label={t('asset.field.unit')} style={NO_ITEM_MARGIN}>
+              <Input />
+            </Form.Item>
 
             <FormSection title={t('asset.form.purchase')} />
-            <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-              <TextField size="small" fullWidth label={t('asset.field.purchaseChannel')} value={form.purchase_channel}
-                onChange={e => setForm({ ...form, purchase_channel: e.target.value })} />
-            </Grid>
-            <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-              <TextField size="small" fullWidth label={t('asset.field.purchasePrice')} type="number" value={form.purchase_price}
-                onChange={e => setForm({ ...form, purchase_price: e.target.value })} />
-            </Grid>
-            <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-              <TextField size="small" fullWidth label={t('asset.field.purchaseDate')} type="date" value={form.purchase_date}
-                onChange={e => setForm({ ...form, purchase_date: e.target.value })}
-                slotProps={{ inputLabel: { shrink: true } }} />
-            </Grid>
-            <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-              <TextField size="small" fullWidth label={t('asset.field.warrantyExpiryFull')} type="date" value={form.warranty_expiry}
-                onChange={e => setForm({ ...form, warranty_expiry: e.target.value })}
-                slotProps={{ inputLabel: { shrink: true } }} />
-            </Grid>
+            <Form.Item name="purchase_channel" label={t('asset.field.purchaseChannel')} style={NO_ITEM_MARGIN}>
+              <Input />
+            </Form.Item>
+            <Form.Item name="purchase_price" label={t('asset.field.purchasePrice')} style={NO_ITEM_MARGIN}>
+              <Input type="number" />
+            </Form.Item>
+            <Form.Item name="purchase_date" label={t('asset.field.purchaseDate')} style={NO_ITEM_MARGIN}>
+              <Input type="date" />
+            </Form.Item>
+            <Form.Item name="warranty_expiry" label={t('asset.field.warrantyExpiryFull')} style={NO_ITEM_MARGIN}>
+              <Input type="date" />
+            </Form.Item>
 
             <FormSection title={t('asset.form.other')} />
-            <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-              <FormControl size="small" fullWidth>
-                <InputLabel>{t('asset.field.workplace')}</InputLabel>
-                <Select value={form.workplace_id} label={t('asset.field.workplace')}
-                  onChange={e => setForm({ ...form, workplace_id: e.target.value })}>
-                  <MenuItem value="">{t('common.option.none')}</MenuItem>
-                  {workplaces.map(w => <MenuItem key={w.id} value={w.id}>{w.name}</MenuItem>)}
-                </Select>
-              </FormControl>
-            </Grid>
-            <Grid size={{ xs: 12, md: 9 }}>
-              <TextField size="small" fullWidth multiline rows={2} label={t('asset.field.notes')} value={form.notes}
-                onChange={e => setForm({ ...form, notes: e.target.value })} />
-            </Grid>
-          </Grid>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setEditOpen(false)}>{t('common.action.cancel')}</Button>
-          <Button variant="contained" onClick={handleSubmit}
-            disabled={createMutation.isPending || updateMutation.isPending}>
-            {editingAsset ? t('common.action.update') : t('common.action.create')}
-          </Button>
-        </DialogActions>
-      </Dialog>
+            <Form.Item name="workplace_id" label={t('asset.field.workplace')} style={NO_ITEM_MARGIN}>
+              <Select
+                options={[
+                  { value: '', label: t('common.option.none') },
+                  ...workplaces.map(w => ({ value: w.id, label: w.name })),
+                ]}
+              />
+            </Form.Item>
+            <Box sx={WIDE_MD}>
+              <Form.Item name="notes" label={t('asset.field.notes')} style={NO_ITEM_MARGIN}>
+                <Input.TextArea autoSize={{ minRows: 2, maxRows: 2 }} />
+              </Form.Item>
+            </Box>
+          </Box>
+        </Form>
+      </Modal>
 
       {/* Action Dialog */}
       <ActionDialog
+        form={actionForm}
         open={!!actionDialog}
         title={actionDialog ? actionTitles[actionDialog.type] : ''}
         onClose={() => { setActionDialog(null); resetActionState() }}
@@ -705,51 +807,21 @@ export function AssetListPage() {
       >
         {actionDialog?.type === 'assign' && (
           <Box sx={{ mt: 1 }}>
-            <Autocomplete
-              options={empSearchData?.success ? empSearchData.data : []}
-              getOptionLabel={o => `${o.name}${o.position ? ` - ${o.position}` : ''}${o.department_name ? ` - ${o.department_name}` : ''}`}
-              filterOptions={x => x}
-              inputValue={empSearchInput}
-              value={assignEmployee}
-              onInputChange={(_, v, reason) => {
-                setEmpSearchInput(v)
-                debouncedSetKeyword(v)
-                if (reason === 'input') setAssignEmployee(null)
-              }}
-              onChange={(_, v) => {
-                if (!v) { setAssignEmployee(null); return }
-                setAssignEmployee(v)
-                setEmpSearchInput(`${v.name}${v.position ? ` - ${v.position}` : ''}${v.department_name ? ` - ${v.department_name}` : ''}`)
-              }}
-              isOptionEqualToValue={(o, v) => o.id === v.id}
-              renderInput={params => (
-                <TextField {...params} required label={t('asset.assign.searchEmployee')} placeholder={t('asset.assign.searchPlaceholder')} />
-              )}
-            />
-            <RadioGroup row value={assignType} onChange={(_, v) => setAssignType(v as AssignType)} sx={{ mt: 1.5 }}>
-              <FormControlLabel value="assign" control={<Radio size="small" />} label={t('asset.assignType.assign')} />
-              <FormControlLabel value="borrow" control={<Radio size="small" />} label={t('asset.assignType.borrow')} />
-            </RadioGroup>
-            {assignType === 'borrow' && (
-              <TextField fullWidth label={t('asset.assign.dueDate')} type="date" value={borrowDueDate}
-                onChange={e => setBorrowDueDate(e.target.value)}
-                slotProps={{ inputLabel: { shrink: true } }} sx={{ mt: 1 }} />
-            )}
+            {employeePicker(actionAssignType)}
           </Box>
         )}
         {actionDialog?.type === 'outbound' && (
-          <FormControl fullWidth sx={{ mt: 1 }} required>
-            <InputLabel>{t('asset.outbound.reason')}</InputLabel>
-            <Select value={outboundReason} label={t('asset.outbound.reason')}
-              onChange={e => setOutboundReason(e.target.value as OutboundReason)}>
-              {OUTBOUND_REASONS.map(r => <MenuItem key={r} value={r}>{t(`asset.outboundReason.${r}`, { defaultValue: r })}</MenuItem>)}
-            </Select>
-          </FormControl>
+          <Form.Item name="outbound_reason" label={t('asset.outbound.reason')} required style={{ marginTop: 8 }}>
+            <Select
+              options={OUTBOUND_REASONS.map(r => ({ value: r, label: t(`asset.outboundReason.${r}`, { defaultValue: r }) }))}
+            />
+          </Form.Item>
         )}
       </ActionDialog>
 
       {/* Batch Action Dialog */}
       <ActionDialog
+        form={batchForm}
         open={!!batchAction}
         title={
           batchAction === 'assign'
@@ -764,36 +836,7 @@ export function AssetListPage() {
       >
         {batchAction === 'assign' && (
           <Box sx={{ mt: 1 }}>
-            <Autocomplete
-              options={empSearchData?.success ? empSearchData.data : []}
-              getOptionLabel={o => `${o.name}${o.position ? ` - ${o.position}` : ''}${o.department_name ? ` - ${o.department_name}` : ''}`}
-              filterOptions={x => x}
-              inputValue={empSearchInput}
-              value={assignEmployee}
-              onInputChange={(_, v, reason) => {
-                setEmpSearchInput(v)
-                debouncedSetKeyword(v)
-                if (reason === 'input') setAssignEmployee(null)
-              }}
-              onChange={(_, v) => {
-                if (!v) { setAssignEmployee(null); return }
-                setAssignEmployee(v)
-                setEmpSearchInput(`${v.name}${v.position ? ` - ${v.position}` : ''}${v.department_name ? ` - ${v.department_name}` : ''}`)
-              }}
-              isOptionEqualToValue={(o, v) => o.id === v.id}
-              renderInput={params => (
-                <TextField {...params} required label={t('asset.assign.searchEmployee')} placeholder={t('asset.assign.searchPlaceholder')} />
-              )}
-            />
-            <RadioGroup row value={assignType} onChange={(_, v) => setAssignType(v as AssignType)} sx={{ mt: 1.5 }}>
-              <FormControlLabel value="assign" control={<Radio size="small" />} label={t('asset.assignType.assign')} />
-              <FormControlLabel value="borrow" control={<Radio size="small" />} label={t('asset.assignType.borrow')} />
-            </RadioGroup>
-            {assignType === 'borrow' && (
-              <TextField fullWidth label={t('asset.assign.dueDate')} type="date" value={borrowDueDate}
-                onChange={e => setBorrowDueDate(e.target.value)}
-                slotProps={{ inputLabel: { shrink: true } }} sx={{ mt: 1 }} />
-            )}
+            {employeePicker(batchAssignType)}
           </Box>
         )}
       </ActionDialog>
@@ -808,7 +851,7 @@ export function AssetListPage() {
       <DetailDrawer open={!!eventsAsset} onClose={() => setEventsAsset(null)} title={eventsAsset?.name ?? ''} size="sm">
         <DetailSection title={t('asset.lifecycle.title')}>
           {events.length === 0 ? (
-            <Typography color="text.secondary" variant="body2">{t('common.empty.noRecords')}</Typography>
+            <Text color="text.secondary" variant="body2">{t('common.empty.noRecords')}</Text>
           ) : (
             <Box sx={{ ml: 0.75, borderLeft: '2px solid', borderColor: 'divider' }}>
               {events.map(ev => (
@@ -819,28 +862,30 @@ export function AssetListPage() {
                     '&::before': { content: '""', position: 'absolute', left: -6, top: 5, width: 10, height: 10, borderRadius: '50%', bgcolor: 'primary.main', border: '2px solid', borderColor: 'background.paper' },
                   }}
                 >
-                  <Typography variant="caption" color="text.secondary">
+                  <Text variant="caption" color="text.secondary">
                     {new Date(ev.occurred_at).toLocaleString('zh-CN')}
-                  </Typography>
-                  <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', flexWrap: 'wrap', rowGap: 0.5, mt: 0.25 }}>
-                    <Chip size="small" label={t(`asset.event.${ev.event_type}`, { defaultValue: EVENT_TYPE_LABELS[ev.event_type] })} />
+                  </Text>
+                  <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 0.5, mt: 0.25 }}>
+                    <Tag>{t(`asset.event.${ev.event_type}`, { defaultValue: EVENT_TYPE_LABELS[ev.event_type] })}</Tag>
                     {ev.assign_type && (
-                      <Chip size="small" variant="outlined"
-                        label={t(`asset.assignType.${ev.assign_type}`, { defaultValue: ev.assign_type })} />
+                      <Tag variant="outlined">
+                        {t(`asset.assignType.${ev.assign_type}`, { defaultValue: ev.assign_type })}
+                      </Tag>
                     )}
                     {ev.outbound_reason && (
-                      <Chip size="small" variant="outlined"
-                        label={t(`asset.outboundReason.${ev.outbound_reason}`, { defaultValue: ev.outbound_reason })} />
+                      <Tag variant="outlined">
+                        {t(`asset.outboundReason.${ev.outbound_reason}`, { defaultValue: ev.outbound_reason })}
+                      </Tag>
                     )}
-                  </Stack>
+                  </Box>
                   {ev.employee_name && (
-                    <Typography variant="body2" sx={{ mt: 0.75 }}>{t('asset.lifecycle.employee')}：{ev.employee_name}</Typography>
+                    <Text variant="body2" sx={{ mt: 0.75 }}>{t('asset.lifecycle.employee')}：{ev.employee_name}</Text>
                   )}
                   {ev.borrow_due_date && (
-                    <Typography variant="body2" sx={{ mt: 0.5 }}>{t('asset.lifecycle.returnDate')}：{ev.borrow_due_date}</Typography>
+                    <Text variant="body2" sx={{ mt: 0.5 }}>{t('asset.lifecycle.returnDate')}：{ev.borrow_due_date}</Text>
                   )}
-                  {ev.note && <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>{ev.note}</Typography>}
-                  {ev.created_by && <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>{t('asset.lifecycle.operator')}：{ev.created_by}</Typography>}
+                  {ev.note && <Text variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>{ev.note}</Text>}
+                  {ev.created_by && <Text variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>{t('asset.lifecycle.operator')}：{ev.created_by}</Text>}
                 </Box>
               ))}
             </Box>

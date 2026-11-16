@@ -74,11 +74,11 @@ describe('TalentPoolPage', () => {
     await waitFor(() => expect(lastParams()).toMatchObject({ keyword: 'k8s' }))
 
     await userEvent.click(screen.getByRole('combobox', { name: '方向' }))
-    await userEvent.click(await screen.findByRole('option', { name: '后端' }))
+    await userEvent.click(await screen.findByText('后端', { selector: '.ant-select-item-option-content' }))
     await waitFor(() => expect(lastParams()).toMatchObject({ direction: '后端', keyword: 'k8s' }))
 
     await userEvent.click(screen.getByRole('combobox', { name: '储备原因' }))
-    await userEvent.click(await screen.findByRole('option', { name: '暂无编制' }))
+    await userEvent.click(await screen.findByText('暂无编制', { selector: '.ant-select-item-option-content' }))
     await waitFor(() => expect(lastParams()).toMatchObject({ reserve_reason: '暂无编制', direction: '后端' }))
   })
 
@@ -86,12 +86,12 @@ describe('TalentPoolPage', () => {
     renderWithProviders(<TalentPoolPage />)
     await screen.findByText('张三')
     await userEvent.click(screen.getByRole('button', { name: '更多筛选' }))
-    const popover = await screen.findByRole('presentation')
-    await userEvent.type(within(popover).getByLabelText('标签'), 'Go')
-    await userEvent.type(within(popover).getByLabelText('年限下限'), '3')
-    await userEvent.type(within(popover).getByLabelText('年限上限'), '8')
-    await userEvent.click(within(popover).getByRole('combobox', { name: '学历' }))
-    await userEvent.click(await screen.findByRole('option', { name: '硕士' }))
+    // antd's popover has no `presentation` wrapper: it is found by the first field it holds.
+    await userEvent.type(await screen.findByLabelText('标签'), 'Go')
+    await userEvent.type(screen.getByLabelText('年限下限'), '3')
+    await userEvent.type(screen.getByLabelText('年限上限'), '8')
+    await userEvent.click(screen.getByRole('combobox', { name: '学历' }))
+    await userEvent.click(await screen.findByText('硕士', { selector: '.ant-select-item-option-content' }))
     await waitFor(() => expect(lastParams()).toMatchObject({ tag: 'Go', years_min: 3, years_max: 8, degree: '硕士' }))
   })
 
@@ -99,8 +99,7 @@ describe('TalentPoolPage', () => {
     renderWithProviders(<TalentPoolPage />)
     await screen.findByText('张三')
     await userEvent.click(screen.getByRole('button', { name: '更多筛选' }))
-    const popover = await screen.findByRole('presentation')
-    await userEvent.type(within(popover).getByLabelText('年限下限'), 'abc')
+    await userEvent.type(await screen.findByLabelText('年限下限'), 'abc')
     await waitFor(() => expect(poolApi.list).toHaveBeenCalled())
     expect(lastParams().years_min).toBeUndefined()
   })
@@ -171,6 +170,21 @@ describe('TalentPoolPage', () => {
     renderWithProviders(<TalentPoolPage />)
     expect(await screen.findByText('张三')).toBeInTheDocument()
     expect(screen.getByText(/本月新增/)).toHaveTextContent('本月新增: —')
+  })
+
+  it('sends a batch edit read off its own form: what is ticked, and what is filled under it', async () => {
+    const edit = vi.spyOn(poolApi, 'edit').mockResolvedValue(ok(null))
+    renderWithProviders(<TalentPoolPage />)
+    await screen.findByText('张三')
+    await userEvent.click(screen.getAllByRole('checkbox')[0]) // every row on the page
+    await userEvent.click(screen.getByRole('button', { name: '批量修改储备信息' }))
+    const dialog = await screen.findByRole('dialog')
+    // 方向 is ticked from the start: the value chosen under it is what the batch carries
+    await userEvent.click(within(dialog).getByRole('combobox', { name: '方向' }))
+    await userEvent.click(await screen.findByText('后端', { selector: '.ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option-content' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: '保存' }))
+    await waitFor(() => expect(edit).toHaveBeenCalledWith(7, { direction: '后端' }))
+    expect(edit).toHaveBeenCalledWith(8, { direction: '后端' })
   })
 
   it('opens the upload dialog on the pool, not on the pipeline', async () => {

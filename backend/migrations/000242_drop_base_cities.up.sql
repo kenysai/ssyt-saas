@@ -1,0 +1,12 @@
+-- 000242: the kept list of base cities goes.
+--
+-- Since 000236-000241 the city of an employee, a candidate, a vacancy and a workplace is a district code, and every
+-- picker reads the dictionary (GET /api/districts). What was left of this list was its own settings panel and the
+-- route behind it: nothing else read it. Employees do not point at it (their Base地 is a district code, or free text
+-- of their own -- the "other" channel of the picker), and no row of any other table references it.
+--
+-- The rows are a preference -- which cities a company keeps to hand, in which order, on or off -- not data: the
+-- cities themselves are in districts, which stays. 000048/000049 (the table and its seed), 000052 (whose clean
+-- section touched it) and 000241 (which linked it to the dictionary) stay in the tree as history: they are applied
+-- everywhere the schema has run, and a fresh database runs them in order and then this file.
+DROP TABLE base_cities;

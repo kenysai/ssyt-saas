@@ -14,6 +14,11 @@ type CandidateListItem struct {
 	Email             *string         `json:"email"`
 	CurrentStatus     Status          `json:"current_status"`
 	BaseCity          string          `json:"base_city"`
+	// DistrictCode is the dictionary province/city this candidate is based in; DistrictName is how a reader writes
+	// it ("浙江 / 杭州" for a city, "香港" for a province). The two channels are exclusive: a code means BaseCity
+	// is empty, a text means there is no code.
+	DistrictCode      *string         `json:"district_code"`
+	DistrictName      *string         `json:"district_name,omitempty"`
 	JobID             *int            `json:"job_id"`
 	JobTitle          *string         `json:"job_title"`
 	ProjectTeamID     *int            `json:"project_team_id"`
@@ -103,6 +108,7 @@ type CandidateFilter struct {
 	JobID         int
 	JobTitle      string // contains, case-insensitive
 	BaseCity      string
+	DistrictCode  string // a dictionary code, exactly; a province code also answers for every city under it
 	ProjectTeamID int
 	Keyword       string   // name or phone contains; in the talent pool also the resume text
 	CreatorIDs    []string // entered by one of these users (within what the request may see)
@@ -143,6 +149,7 @@ type CreateCandidateRequest struct {
 	Phone               string  `json:"phone"`
 	Email               *string `json:"email"`
 	BaseCity            string  `json:"base_city"`
+	DistrictCode        *string `json:"district_code"` // the dictionary province/city, exclusive with BaseCity
 	JobID               *int    `json:"job_id"`
 	ResumeText          string  `json:"resume_text"`
 	ExpectedSalary      string  `json:"expected_salary"`
@@ -160,6 +167,7 @@ type UpdateCandidateRequest struct {
 	Phone               Opt[string]        `json:"phone"`
 	Email               Opt[string]        `json:"email"`
 	BaseCity            Opt[string]        `json:"base_city"`
+	DistrictCode        Opt[string]        `json:"district_code"` // the dictionary code; giving either channel clears the other
 	JobID               Opt[int]           `json:"job_id"`
 	ExpectedSalary      Opt[string]        `json:"expected_salary"`
 	YearsOfExperience   Opt[int]           `json:"years_of_experience"`

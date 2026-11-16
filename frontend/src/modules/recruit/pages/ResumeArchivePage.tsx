@@ -1,11 +1,16 @@
 import { useState } from 'react'
-import { Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, InputAdornment, TextField, Tooltip, Typography } from '@mui/material'
-import { CleaningServices as PurgeIcon, Refresh as RefreshIcon, Search as SearchIcon, UploadFile as UploadIcon } from '@mui/icons-material'
-import type { GridColDef } from '@mui/x-data-grid'
+import { Alert, Button, Modal, Tag, Tooltip } from 'antd'
+import {
+  ClearOutlined as PurgeIcon, ReloadOutlined as RefreshIcon, UploadOutlined as UploadIcon,
+} from '@ant-design/icons'
+import type { ColumnDef } from '@/components/table/types'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ConfirmDialog, DataTable, InfoHint, ListPageShell, PageStats, useToast, DEFAULT_PAGE_SIZE } from '@/components'
+import { FilterInput } from '@/components/antd/FilterControls'
+import { NoAccessPage } from '@/components/NoAccessPage'
 import { useAuthStore } from '@/store/authStore'
+import { Box, Text } from '@/ui'
 import { archiveApi, type ArchiveBatch, type ArchiveItem } from '../api'
 import { toArchiveRecord } from '../archiveUtils'
 import { ArchiveBatchEditDialog } from '../components/ArchiveBatchEditDialog'
@@ -19,16 +24,19 @@ import { errorMessage, formatDateTime, isBrokenResponse, pageOf, toApiPage } fro
 function ArchiveRecordDialog({ item, onClose }: { item: ArchiveItem; onClose: () => void }) {
   const { t } = useTranslation()
   return (
-    <Dialog open onClose={onClose} maxWidth="sm" fullWidth>
-      <DialogTitle>{t('recruit.archiveLib.record.title', { name: item.name || '—' })}</DialogTitle>
-      <DialogContent>
-        <Typography variant="caption" color="text.secondary" component="div" sx={{ mb: 1 }}>
-          {[item.phone_raw, item.source_sheet, formatDateTime(item.created_at)].filter(Boolean).join(' · ')}
-        </Typography>
-        <ArchiveHitCards records={[toArchiveRecord(item)]} wrap />
-      </DialogContent>
-      <DialogActions><Button onClick={onClose}>{t('common.action.close')}</Button></DialogActions>
-    </Dialog>
+    <Modal
+      open
+      title={t('recruit.archiveLib.record.title', { name: item.name || '—' })}
+      width={640}
+      onCancel={onClose}
+      closable={false} // the footer's 关闭 is the one close button: an X next to it is the same name twice
+      footer={[<Button key="close" onClick={onClose}>{t('common.action.close')}</Button>]}
+    >
+      <Text variant="caption" color="text.secondary" component="div" sx={{ mb: 1 }}>
+        {[item.phone_raw, item.source_sheet, formatDateTime(item.created_at)].filter(Boolean).join(' · ')}
+      </Text>
+      <ArchiveHitCards records={[toArchiveRecord(item)]} wrap />
+    </Modal>
   )
 }
 
@@ -103,7 +111,7 @@ function ResumeArchiveContent() {
     },
   })
 
-  const columns: GridColDef<ArchiveItem>[] = [
+  const columns: ColumnDef<ArchiveItem>[] = [
     { field: 'name', headerName: t('recruit.archiveLib.column.name'), width: 140, sortable: false, valueGetter: (v: string | null) => v || '—' },
     { field: 'phone_raw', headerName: t('recruit.archiveLib.column.phone'), width: 150, sortable: false, valueGetter: (v: string | null) => v || '—' },
     { field: 'source_sheet', headerName: t('recruit.archiveLib.column.sheet'), width: 160, sortable: false, valueGetter: (v: string | null) => v || '—' },
@@ -123,31 +131,39 @@ function ResumeArchiveContent() {
       actions={
         <>
           <Tooltip title={t('common.action.refresh')}>
-            <IconButton size="small" onClick={refresh} aria-label={t('common.action.refresh')}>
-              <RefreshIcon fontSize="small" />
-            </IconButton>
+            <Button
+              type="text"
+              size="small"
+              icon={<RefreshIcon aria-hidden />}
+              aria-label={t('common.action.refresh')}
+              onClick={refresh}
+            />
           </Tooltip>
           {canManage && expiredCount > 0 && (
-            <Button variant="outlined" startIcon={<PurgeIcon />} onClick={() => setPurging(true)}>{t('recruit.archiveLib.purge.action', { count: expiredCount })}</Button>
+            <Button icon={<PurgeIcon aria-hidden />} onClick={() => setPurging(true)}>{t('recruit.archiveLib.purge.action', { count: expiredCount })}</Button>
           )}
-          {canManage && <Button variant="contained" startIcon={<UploadIcon />} onClick={() => setImporting(true)}>{t('recruit.archiveLib.import.action')}</Button>}
+          {canManage && <Button type="primary" icon={<UploadIcon aria-hidden />} onClick={() => setImporting(true)}>{t('recruit.archiveLib.import.action')}</Button>}
         </>
       }
       filters={
         <>
           <InfoHint title={t('recruit.archiveLib.note')} />
-          <TextField
+          <FilterInput
+            label={t('recruit.archiveLib.filter.search')}
             size="small"
-            placeholder={t('recruit.archiveLib.filter.search')}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onBlur={applyQuery}
             onKeyDown={(e) => e.key === 'Enter' && applyQuery()}
-            sx={{ width: 220 }}
-            slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon /></InputAdornment> } }}
+            style={{ width: 220 }}
           />
           {batchId && (
-            <Chip label={t('recruit.archiveLib.filter.batch', { file: activeBatch?.filename || batchId })} onDelete={() => { setBatchId(''); resetPage() }} />
+            <Tag
+              closable
+              onClose={() => { setBatchId(''); resetPage() }}
+            >
+              {t('recruit.archiveLib.filter.batch', { file: activeBatch?.filename || batchId })}
+            </Tag>
           )}
         </>
       }
@@ -163,9 +179,16 @@ function ResumeArchiveContent() {
             ]}
           />
         </Box>
-        {expiredCount > 0 && <Alert severity="warning" sx={{ flexShrink: 0 }}>{t('recruit.archiveLib.expiredNote', { count: expiredCount })}</Alert>}
+        {expiredCount > 0 && (
+          <Alert
+            type="warning"
+            showIcon
+            style={{ flexShrink: 0 }}
+            title={t('recruit.archiveLib.expiredNote', { count: expiredCount })}
+          />
+        )}
         <Box sx={{ flexShrink: 0, maxHeight: 280, overflow: 'auto' }}>
-          <Typography variant="subtitle2" sx={{ mb: 0.5 }}>{t('recruit.archiveLib.batch.title')}</Typography>
+          <Text variant="subtitle2" sx={{ mb: 0.5 }}>{t('recruit.archiveLib.batch.title')}</Text>
           <ArchiveBatchList
             batches={batches}
             canManage={canManage}
@@ -221,15 +244,9 @@ function ResumeArchiveContent() {
 // The page, or the notice that it is not for this user: the route is open to everybody who has the HR menu, so the page
 // asks for the permission itself (the menu entry is only a convenience).
 export function ResumeArchivePage() {
-  const { t } = useTranslation()
   const allowed = useAuthStore((s) => s.hasPermission('recruit:archive-view'))
   if (!allowed) {
-    return (
-      <Box sx={{ p: 4, textAlign: 'center' }}>
-        <Typography variant="h5" color="error">{t('common.error.noAccess')}</Typography>
-        <Typography variant="body1" color="text.secondary" sx={{ mt: 1 }}>{t('common.error.noAccessDetail')}</Typography>
-      </Box>
-    )
+    return <NoAccessPage />
   }
   return <ResumeArchiveContent />
 }

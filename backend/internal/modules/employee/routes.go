@@ -14,8 +14,6 @@ func RegisterRoutes(router *gin.RouterGroup, handler *Handler, rbacMiddleware *a
 		employees.GET("", rbacMiddleware.RequireDBPermission("employee:view"), handler.List)
 		// A picker's worth of people, open to whoever has a page that needs to choose one.
 		employees.GET("/options", rbacMiddleware.RequireAnyDBPermission("employee:view", "allocation:view", "project:view", "recruit:view", "asset:view", "department:edit"), handler.Options)
-		// The Base地 field's options; whoever may write an employee needs them too.
-		employees.GET("/base-cities", rbacMiddleware.RequireAnyDBPermission("employee:view", "employee:create", "employee:edit"), handler.BaseCities)
 		employees.GET("/:id", rbacMiddleware.RequireDBPermission("employee:view"), handler.Get)
 		employees.POST("", rbacMiddleware.RequireDBPermission("employee:create"), handler.Create)
 		employees.PUT("/:id", rbacMiddleware.RequireDBPermission("employee:edit"), handler.Update)

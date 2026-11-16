@@ -56,8 +56,12 @@ describe('FeedbackLinkSection', () => {
   it('makes a new link, and says the old one stops working, when asked to regenerate', async () => {
     const issue = vi.spyOn(interviewApi, 'feedbackToken').mockResolvedValue({ success: true, data: token })
     show(waiting())
-    expect(screen.getByRole('button', { name: '重新生成' }).closest('span')).toHaveAttribute('aria-label', '重新生成（旧链接失效）')
-    await userEvent.click(screen.getByRole('button', { name: '重新生成' }))
+    // the warning rides on a tooltip the button shows (antd does not put it on the button's own element)
+    const regenerate = screen.getByRole('button', { name: '重新生成' })
+    await userEvent.hover(regenerate)
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('重新生成（旧链接失效）')
+    await userEvent.unhover(regenerate)
+    await userEvent.click(regenerate)
     await waitFor(() => expect(issue).toHaveBeenCalledWith(5, 9, true))
     await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1))
   })
@@ -133,6 +137,20 @@ describe('FeedbackLinkSection', () => {
       notification_type: 'markdown',
       to_userids: ['wangchenglong'],
     })))
+  })
+
+  it('asks for a recipient under its own box when none was filled in, and sends nothing', async () => {
+    vi.spyOn(employeeApi, 'list').mockResolvedValue({ success: true, data: { items: [], total: 0, page: 1, pageSize: 20 } })
+    const sendSpy = vi.spyOn(wecomApi.notifications, 'send')
+    const issue = vi.spyOn(interviewApi, 'feedbackToken')
+
+    show(waiting())
+    await userEvent.click(screen.getByRole('button', { name: '企微推送面试官' }))
+    expect(await screen.findByText(/未匹配到面试官/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: '立即发送' }))
+    expect(await screen.findByText('请填写接收人企微账号')).toBeInTheDocument()
+    expect(sendSpy).not.toHaveBeenCalled()
+    expect(issue).not.toHaveBeenCalled()
   })
 
   it('warns when interviewer has no matching WeCom userid and resolves manually typed employee name to userid', async () => {

@@ -1,8 +1,9 @@
-import { Chip, CircularProgress, Tooltip, Typography } from '@mui/material'
+import { Spin, Tag, Tooltip } from 'antd'
 import { useTranslation } from 'react-i18next'
 import type { AnalysisStatus } from '../api'
 import { codeMessage, stuckMinutes } from '../analysis'
 import { scoreTone } from '../utils'
+import { Text } from '@/ui'
 
 interface AnalysisStateChipProps {
   status: AnalysisStatus
@@ -16,6 +17,14 @@ interface AnalysisStateChipProps {
   retrying?: boolean
 }
 
+const TAG_COLORS: Record<string, string> = {
+  success: 'success',
+  info: 'processing',
+  warning: 'warning',
+  error: 'error',
+  default: 'default',
+}
+
 // Where a candidate's AI analysis stands, in one chip: running (turning), stuck (running for minutes, the server restarts
 // it by itself when its lease runs out), failed (with a retry), or the score.
 export function AnalysisStateChip({ status, score, startedAt, error, onRetry, retrying }: AnalysisStateChipProps) {
@@ -26,25 +35,21 @@ export function AnalysisStateChip({ status, score, startedAt, error, onRetry, re
     if (minutes > 0) {
       return (
         <Tooltip title={t('recruit.intake.chip.stuckHint', { minutes })}>
-          <Chip
-            size="small"
+          <Tag
             color="warning"
-            variant="outlined"
-            disabled={retrying}
-            label={t(onRetry ? 'recruit.intake.chip.stuckRetry' : 'recruit.intake.chip.stuck', { minutes })}
-            onClick={onRetry}
-          />
+            onClick={retrying ? undefined : onRetry}
+            aria-disabled={retrying || undefined}
+            style={{ cursor: retrying ? 'not-allowed' : undefined, opacity: retrying ? 0.5 : 1 }}
+          >
+            {t(onRetry ? 'recruit.intake.chip.stuckRetry' : 'recruit.intake.chip.stuck', { minutes })}
+          </Tag>
         </Tooltip>
       )
     }
     return (
-      <Chip
-        size="small"
-        color="primary"
-        variant="outlined"
-        icon={<CircularProgress size={12} aria-hidden />}
-        label={t('recruit.status.analysisAnalyzing')}
-      />
+      <Tag color="processing" icon={<Spin size="small" aria-hidden />}>
+        {t('recruit.status.analysisAnalyzing')}
+      </Tag>
     )
   }
 
@@ -52,19 +57,19 @@ export function AnalysisStateChip({ status, score, startedAt, error, onRetry, re
     const why = error ? codeMessage(t, error, '') : ''
     return (
       <Tooltip title={[t(onRetry ? 'recruit.intake.chip.failedHint' : 'recruit.intake.chip.failedHintReadOnly'), why].filter(Boolean).join(' ')}>
-        <Chip
-          size="small"
+        <Tag
           color="error"
-          variant="outlined"
-          disabled={retrying}
-          label={t(onRetry ? 'recruit.intake.chip.failedRetry' : 'recruit.status.analysisFailed')}
-          onClick={onRetry}
-        />
+          onClick={retrying ? undefined : onRetry}
+          aria-disabled={retrying || undefined}
+          style={{ cursor: retrying ? 'not-allowed' : undefined, opacity: retrying ? 0.5 : 1 }}
+        >
+          {t(onRetry ? 'recruit.intake.chip.failedRetry' : 'recruit.status.analysisFailed')}
+        </Tag>
       </Tooltip>
     )
   }
 
-  if (status === 'none') return <Typography variant="body2" color="text.secondary">-</Typography>
+  if (status === 'none') return <Text variant="body2" color="text.secondary">-</Text>
 
-  return <Chip size="small" variant="outlined" color={scoreTone(score)} label={score} />
+  return <Tag color={TAG_COLORS[scoreTone(score)] ?? 'default'}>{score}</Tag>
 }

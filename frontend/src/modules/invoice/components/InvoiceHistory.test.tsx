@@ -31,7 +31,8 @@ it('narrows the history to the invoices of one project', async () => {
   renderWithProviders(<InvoiceHistory />)
 
   await userEvent.click(screen.getByRole('combobox', { name: '关联项目' }))
-  await userEvent.click(await screen.findByRole('option', { name: 'Epos VN' }))
+  // antd keeps a hidden copy of the option for the combobox's own listbox; the one that takes the click is the popup's.
+  await userEvent.click(await screen.findByText('Epos VN', { selector: '.ant-select-item-option-content' }))
 
   await waitFor(() => expect(invoiceApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ project_id: 5 })))
 })
@@ -53,7 +54,7 @@ it('files an issued invoice under a project from the row action', async () => {
 
   const dialog = await screen.findByRole('dialog', { name: /关联项目/ })
   await userEvent.click(screen.getByRole('combobox', { name: '项目' }))
-  await userEvent.click(await screen.findByRole('option', { name: 'Epos VN' }))
+  await userEvent.click(await screen.findByText('Epos VN', { selector: '.ant-select-item-option-content' }))
   await userEvent.click(within(dialog).getByRole('button', { name: '保存' }))
 
   await waitFor(() => expect(setProject).toHaveBeenCalledWith(3, 5))

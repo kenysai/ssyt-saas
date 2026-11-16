@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
-import { Alert, Box, Typography } from '@mui/material'
+import { Alert } from 'antd'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ConfirmDialog, useToast } from '@/components'
+import { Box, Loading, Text } from '@/ui'
 import type { CandidateDetail } from '../api'
 import { examApi, type ExamView, type GenerateExamRequest, type ReviewExamRequest } from '../examApi'
 import { interviewQuestionIndex, readGrade } from '../examUtils'
@@ -170,14 +171,14 @@ export function ExamTab({ candidate, canEdit }: { candidate: CandidateWithQuesti
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
       {canEdit && <ExamGenerateForm busy={genState.busy} disabled={gradeState.busy} onGenerate={(req) => void generate(req)} />}
-      {canEdit && shortResume && candidate.resume_text !== undefined && <Alert severity="warning">{t('recruit.exam.tab.shortResume')}</Alert>}
+      {canEdit && shortResume && candidate.resume_text !== undefined && <Alert type="warning" showIcon title={t('recruit.exam.tab.shortResume')} />}
       <ExamStreamProgress kind="generate" state={genState} />
       <ExamStreamProgress kind="grade" state={gradeState} />
 
-      <Typography variant="subtitle2" sx={{ mt: 0.5 }}>{t('recruit.exam.tab.title', { count: exams.length })}</Typography>
+      <Text variant="subtitle2" sx={{ mt: 0.5 }}>{t('recruit.exam.tab.title', { count: exams.length })}</Text>
       {loadFailed && <LoadErrorAlert onRetry={() => queryClient.invalidateQueries({ queryKey: ['exams', cid] })} />}
-      {isLoading && <Typography color="text.secondary">{t('common.message.loading')}</Typography>}
-      {!isLoading && !loadFailed && exams.length === 0 && <Typography variant="body2" color="text.secondary">{t('recruit.exam.tab.empty')}</Typography>}
+      {isLoading && <Loading size="small" />}
+      {!isLoading && !loadFailed && exams.length === 0 && <Text variant="body2" color="text.secondary">{t('recruit.exam.tab.empty')}</Text>}
       {exams.map((exam) => {
         const submitted = exam.display_state === 'submitted' || exam.display_state === 'graded'
         return (

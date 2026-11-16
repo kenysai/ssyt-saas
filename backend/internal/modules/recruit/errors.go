@@ -45,6 +45,12 @@ var (
 	ErrEmptyIDs             = errors.New("请选择至少一位候选人")
 	ErrInvalidScope         = errors.New("无效的候选人范围")
 	ErrInvalidSort          = errors.New("无效的排序方式")
+
+	// The Base城市 of a candidate or a vacancy is a dictionary code (districts) or a hand-typed text, never both; a
+	// code that names no live row of the dictionary (000236) is refused rather than stored for a display that would
+	// be empty. The same two answers serve both, so a screen words them once.
+	ErrRecruitCityConflict    = errors.New("城市与手填城市只能填一个")
+	ErrRecruitDistrictUnknown = errors.New("所选城市不存在")
 )
 
 // PhoneTakenError is returned when a phone number belongs to another live candidate. Conflict names that
@@ -143,4 +149,6 @@ var errorSpecs = map[error]errorSpec{
 	ErrEmptyIDs:             {http.StatusBadRequest, "RECRUIT_EMPTY_IDS"},
 	ErrInvalidScope:         {http.StatusBadRequest, "RECRUIT_INVALID_SCOPE"},
 	ErrInvalidSort:          {http.StatusBadRequest, "RECRUIT_INVALID_SORT"},
+	ErrRecruitCityConflict:    {http.StatusBadRequest, "RECRUIT_CITY_CONFLICT"},
+	ErrRecruitDistrictUnknown: {http.StatusBadRequest, "RECRUIT_DISTRICT_UNKNOWN"},
 }

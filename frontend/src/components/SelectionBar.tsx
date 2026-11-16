@@ -1,7 +1,9 @@
 import type { ReactNode } from 'react'
-import { Box, Button, Typography } from '@mui/material'
-import { Close as CloseIcon } from '@mui/icons-material'
+import { Button } from 'antd'
+import { CloseOutlined } from '@ant-design/icons'
 import { useTranslation } from 'react-i18next'
+import { Box, Text } from '@/ui'
+import palette from '@/theme/palette'
 
 interface SelectionBarProps {
   count: number
@@ -26,7 +28,7 @@ export function SelectionBar({ count, onClear, children }: SelectionBarProps) {
         px: 1.5,
         py: 0.75,
         minHeight: 40,
-        borderRadius: '10px',
+        borderRadius: '12px',
         background: 'linear-gradient(90deg, rgba(79, 70, 229, 0.08) 0%, rgba(124, 58, 237, 0.05) 100%)',
         border: '1px solid rgba(79, 70, 229, 0.22)',
         boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 1px 2px rgba(79, 70, 229, 0.06)',
@@ -42,7 +44,7 @@ export function SelectionBar({ count, onClear, children }: SelectionBarProps) {
         },
       }}
     >
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, minWidth: 0 }}>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, minWidth: 0 }}>
         <Box
           component="span"
           sx={{
@@ -63,20 +65,21 @@ export function SelectionBar({ count, onClear, children }: SelectionBarProps) {
         >
           {count}
         </Box>
-        <Typography variant="body2" sx={{ fontWeight: 600, color: 'primary.dark', fontVariantNumeric: 'tabular-nums' }}>
+        <Text variant="body2" sx={{ fontWeight: 600, color: 'primary.dark', fontVariantNumeric: 'tabular-nums' }}>
           {t('common.batch.selectedCount', { count })}
-        </Typography>
+        </Text>
         <Button
+          type="text"
           size="small"
-          color="inherit"
-          startIcon={<CloseIcon fontSize="small" />}
+          icon={<CloseOutlined aria-hidden />}
+          aria-label={t('common.batch.clearSelection')}
           onClick={onClear}
-          sx={{ color: 'text.secondary', minWidth: 'auto', px: 1, height: 28 }}
+          style={{ color: palette.text.secondary, minWidth: 'auto', paddingInline: 8, height: 28 }}
         >
           {t('common.batch.clearSelection')}
         </Button>
       </Box>
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexShrink: 0, '& .MuiButton-root': { height: 30 } }}>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexShrink: 0, '& .ant-btn': { height: 32 } }}>
         {children}
       </Box>
     </Box>

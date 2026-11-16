@@ -1,12 +1,17 @@
 import { useEffect, useState } from 'react'
-import { Alert, Box, Button, Chip, FormControl, IconButton, InputLabel, MenuItem, Select, Tooltip, Typography } from '@mui/material'
-import { Add as AddIcon, Delete as DeleteIcon, Edit as EditIcon, PersonSearch as FindIcon, Refresh as RefreshIcon } from '@mui/icons-material'
-import type { GridColDef } from '@mui/x-data-grid'
+import { Alert, Button, Tag, Tooltip } from 'antd'
+import {
+  DeleteOutlined as DeleteIcon, EditOutlined as EditIcon, PlusOutlined as AddIcon,
+  ReloadOutlined as RefreshIcon, SolutionOutlined as FindIcon,
+} from '@ant-design/icons'
+import type { ColumnDef } from '@/components/table/types'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router-dom'
 import { ConfirmDialog, DataTable, ListPageShell, useToast } from '@/components'
+import { FilterSelect } from '@/components/antd/FilterControls'
 import { useAuthStore } from '@/store/authStore'
+import { Box, Text } from '@/ui'
 import { JOB_STATUSES, jobApi, teamApi, type Job, type ProjectTeam } from '../api'
 import { FindFromPoolDialog } from '../components/FindFromPoolDialog'
 import { JobFormDialog } from '../components/JobFormDialog'
@@ -66,7 +71,16 @@ export function JobListPage() {
     setEditing('new')
   }
 
-  const columns: GridColDef<Job>[] = [
+  const teamOptions = [
+    { value: '', label: t('recruit.filter.allTeams') },
+    ...teams.map((tm) => ({ value: String(tm.id), label: tm.name })),
+  ]
+  const statusOptions = [
+    { value: '', label: t('recruit.filter.allStatuses') },
+    ...JOB_STATUSES.map((s) => ({ value: s, label: jobStatusLabel(t, s) })),
+  ]
+
+  const columns: ColumnDef<Job>[] = [
     {
       field: 'title',
       headerName: t('recruit.column.jobTitle'),
@@ -74,13 +88,19 @@ export function JobListPage() {
       minWidth: 200,
       renderCell: ({ row }) => (
         <Box sx={{ minWidth: 0, lineHeight: 1.4 }}>
-          <Typography variant="body2" noWrap sx={{ fontWeight: 600 }}>{row.title}</Typography>
-          <Typography variant="caption" color="text.secondary" noWrap component="div">{row.department}</Typography>
+          <Text variant="body2" noWrap sx={{ fontWeight: 600 }}>{row.title}</Text>
+          <Text variant="caption" color="text.secondary" noWrap component="div">{row.department}</Text>
         </Box>
       ),
     },
     { field: 'project_team_name', headerName: t('recruit.column.team'), width: 150 },
-    { field: 'base_location', headerName: t('recruit.column.base'), width: 96 },
+    {
+      field: 'base_location',
+      headerName: t('recruit.column.base'),
+      width: 110,
+      // A district is shown by the name the server composes (浙江 / 无锡); a city typed by hand by what was typed.
+      renderCell: ({ row }) => row.district_name || row.base_location,
+    },
     { field: 'headcount', headerName: t('recruit.column.headcount'), width: 76 },
     { field: 'candidate_count', headerName: t('recruit.column.candidateCount'), width: 84 },
     { field: 'onboarded_count', headerName: t('recruit.column.onboardedCount'), width: 84 },
@@ -95,7 +115,7 @@ export function JobListPage() {
       field: 'status',
       headerName: t('recruit.column.jobStatus'),
       width: 96,
-      renderCell: ({ row }) => <Chip size="small" color={row.status === '招聘中' ? 'success' : 'default'} label={jobStatusLabel(t, row.status)} />,
+      renderCell: ({ row }) => <Tag color={row.status === '招聘中' ? 'success' : 'default'}>{jobStatusLabel(t, row.status)}</Tag>,
     },
     {
       field: 'actions',
@@ -106,16 +126,16 @@ export function JobListPage() {
         <Box>
           {canEdit && row.status === '招聘中' && (
             <Tooltip title={t('recruit.pool.find.action')}>
-              <IconButton size="small" color="primary" aria-label={`${t('recruit.pool.find.action')} ${row.title}`} onClick={() => setFinding(row)}><FindIcon fontSize="small" /></IconButton>
+              <Button type="text" size="small" icon={<FindIcon aria-hidden />} aria-label={`${t('recruit.pool.find.action')} ${row.title}`} onClick={() => setFinding(row)} />
             </Tooltip>
           )}
           {canManage && (
             <>
               <Tooltip title={t('common.action.edit')}>
-                <IconButton size="small" aria-label={`${t('common.action.edit')} ${row.title}`} onClick={() => setEditing(row)}><EditIcon fontSize="small" /></IconButton>
+                <Button type="text" size="small" icon={<EditIcon aria-hidden />} aria-label={`${t('common.action.edit')} ${row.title}`} onClick={() => setEditing(row)} />
               </Tooltip>
               <Tooltip title={t('common.action.delete')}>
-                <IconButton size="small" color="error" aria-label={`${t('common.action.delete')} ${row.title}`} onClick={() => setDeleting(row)}><DeleteIcon fontSize="small" /></IconButton>
+                <Button type="text" size="small" danger icon={<DeleteIcon aria-hidden />} aria-label={`${t('common.action.delete')} ${row.title}`} onClick={() => setDeleting(row)} />
               </Tooltip>
             </>
           )}
@@ -129,36 +149,35 @@ export function JobListPage() {
       actions={
         <>
           <Tooltip title={t('common.action.refresh')}>
-            <IconButton size="small" onClick={() => queryClient.invalidateQueries({ queryKey: ['jobs'] })} aria-label={t('common.action.refresh')}>
-              <RefreshIcon fontSize="small" />
-            </IconButton>
+            <Button size="small" type="text" onClick={() => queryClient.invalidateQueries({ queryKey: ['jobs'] })} aria-label={t('common.action.refresh')} icon={<RefreshIcon aria-hidden />} />
           </Tooltip>
-          {canManage && <Button variant="contained" startIcon={<AddIcon />} onClick={startNew}>{t('recruit.action.createJob')}</Button>}
+          {canManage && <Button type="primary" icon={<AddIcon aria-hidden />} onClick={startNew}>{t('recruit.action.createJob')}</Button>}
         </>
       }
       filters={
         <>
-          <FormControl size="small" sx={{ width: 150 }}>
-            <InputLabel>{t('recruit.filter.team')}</InputLabel>
-            <Select value={filter.teamId} label={t('recruit.filter.team')} onChange={(e) => setFilter((f) => ({ ...f, teamId: e.target.value }))}>
-              <MenuItem value="">{t('recruit.filter.allTeams')}</MenuItem>
-              {teams.map((tm) => <MenuItem key={tm.id} value={String(tm.id)}>{tm.name}</MenuItem>)}
-            </Select>
-          </FormControl>
-          <FormControl size="small" sx={{ width: 120 }}>
-            <InputLabel>{t('recruit.filter.status')}</InputLabel>
-            <Select value={filter.status} label={t('recruit.filter.status')} onChange={(e) => setFilter((f) => ({ ...f, status: e.target.value }))}>
-              <MenuItem value="">{t('recruit.filter.allStatuses')}</MenuItem>
-              {JOB_STATUSES.map((s) => <MenuItem key={s} value={s}>{jobStatusLabel(t, s)}</MenuItem>)}
-            </Select>
-          </FormControl>
-          <Typography variant="body2" color="text.secondary">{t('recruit.label.jobTotal', { count: jobs.length })}</Typography>
+          {/* The filter row keeps one control height; the name is on the control, as on the month range. */}
+          <FilterSelect
+            label={t('recruit.filter.team')}
+            value={filter.teamId}
+            onChange={(teamId: string) => setFilter((f) => ({ ...f, teamId }))}
+            options={teamOptions}
+            style={{ width: 150 }}
+          />
+          <FilterSelect
+            label={t('recruit.filter.status')}
+            value={filter.status}
+            onChange={(status: string) => setFilter((f) => ({ ...f, status }))}
+            options={statusOptions}
+            style={{ width: 120 }}
+          />
+          <Text variant="body2" color="text.secondary">{t('recruit.label.jobTotal', { count: jobs.length })}</Text>
         </>
       }
     >
       <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column', gap: 1 }}>
         {loadFailed && <LoadErrorAlert onRetry={() => queryClient.invalidateQueries({ queryKey: ['jobs'] })} />}
-        {noTeams && <Alert severity="warning" sx={{ flexShrink: 0 }}>{t('recruit.message.noTeams')}</Alert>}
+        {noTeams && <Alert type="warning" showIcon title={t('recruit.message.noTeams')} style={{ flexShrink: 0 }} />}
         <Box sx={{ flex: 1, minHeight: 280 }}>
           <DataTable rows={jobs} columns={columns} loading={isLoading} localeText={{ noRowsLabel: t('recruit.message.noJobs') }} />
         </Box>

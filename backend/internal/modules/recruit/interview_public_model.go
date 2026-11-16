@@ -25,6 +25,9 @@ type FeedbackView struct {
 	AlreadySubmitted   bool                  `json:"already_submitted"`
 	SubmittedAt        *time.Time            `json:"submitted_at"`
 	Expired            bool                  `json:"expired"`
+	// The candidate's Base地 as the 省-市 dictionary words it ("浙江 / 杭州", or "香港" for a province); a city typed
+	// by hand lives in base_city, and only one of the two is ever set. The page shows `district_name || base_city`.
+	DistrictName string `json:"district_name"`
 }
 
 // FeedbackSubmittedView is all a link that was answered already shows: that it was, and when.
@@ -65,6 +68,8 @@ type feedbackTarget struct {
 	Expiry                          time.Time
 	SubmittedAt                     *time.Time
 	CandidateName, BaseCity         string
+	DistrictCode                    *string
+	DistrictName                    string // how the dictionary words DistrictCode; the code itself never leaves the server
 	Years                           *int
 	Education, Work, Projects       json.RawMessage
 	AIParsed, Questions             json.RawMessage

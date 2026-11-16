@@ -1,10 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { TextField } from '@mui/material'
 import { renderWithProviders } from '@/test/render'
+import { FilterBar } from './antd/FilterBar'
 import { ListPageShell } from './ListPageShell'
-import { PageToolbar } from './PageToolbar'
 import { SelectionBar } from './SelectionBar'
 
 describe('ListPageShell', () => {
@@ -32,36 +31,45 @@ describe('ListPageShell', () => {
         <p>表格</p>
       </ListPageShell>,
     )
-    for (const el of [screen.getByRole('textbox', { name: '搜索' }).closest('.MuiCardContent-root'), screen.getByText('表格').parentElement]) {
+    for (const el of [screen.getByTestId('list-page-header'), screen.getByText('表格').parentElement]) {
       const style = getComputedStyle(el as HTMLElement)
       expect([style.paddingLeft, style.paddingRight, style.paddingTop].map(parseFloat)).toEqual([0, 0, 0])
     }
   })
 
-  // An overflowX:auto filter strip becomes overflowY:auto as well, which clips anything above its padding box.
-  // Shrunk MUI outlined InputLabels sit ~9px above the input (transform: translate(14px, -9px) scale(0.75)), so
-  // both ListPageShell and PageToolbar must leave >= 9px top padding (cancelled by negative margin) to avoid clipping.
-  it('reserves top clearance on the scrollable filter strip so shrunk InputLabels are not clipped', () => {
+  // A filter names itself inside the control (see FilterControls.tsx), which makes the row wider than it used to be.
+  // It wraps instead of clipping: a control that no longer fits moves to the next line, so no filter is scrolled
+  // out of sight, and the children must never shrink either (a select would collapse, not fit). One component draws
+  // this row for every shell, so the shell and a bare FilterBar are checked against the same strip.
+  it('wraps a filter strip that no longer fits, and keeps every control at its own width', () => {
     const { unmount } = renderWithProviders(
-      <ListPageShell filters={<TextField size="small" label="月份范围" value="2026-10" />}>
+      <ListPageShell filters={<input aria-label="搜索" />}>
         <p>表格</p>
       </ListPageShell>,
     )
-    const shellStrip = screen.getByLabelText('月份范围').closest('.MuiFormControl-root')?.parentElement as HTMLElement
-    const shellStyle = getComputedStyle(shellStrip)
-    expect(parseFloat(shellStyle.paddingTop)).toBeGreaterThanOrEqual(9)
-    expect(parseFloat(shellStyle.marginTop)).toBe(-parseFloat(shellStyle.paddingTop))
-    expect(getComputedStyle(screen.getByLabelText('月份范围').closest('.MuiFormControl-root') as HTMLElement).flexShrink).toBe('0')
+    const shellStrip = getComputedStyle(screen.getByTestId('list-page-filters'))
+    expect(shellStrip.flexWrap).toBe('wrap')
+    expect(parseFloat(shellStrip.paddingTop)).toBe(0) // no clip, so no clearance trick
+    expect(getComputedStyle(screen.getByRole('textbox', { name: '搜索' })).flexShrink).toBe('0')
     unmount()
 
+    renderWithProviders(<FilterBar filters={<input aria-label="搜索" />} />)
+    const barStrip = getComputedStyle(screen.getByTestId('list-page-filters'))
+    expect(barStrip.flexWrap).toBe('wrap')
+    expect(parseFloat(barStrip.paddingTop)).toBe(0)
+    expect(getComputedStyle(screen.getByRole('textbox', { name: '搜索' })).flexShrink).toBe('0')
+  })
+
+  // The page used to repeat its own name at the top of the panel, one line under the AppBar breadcrumb that
+  // already names it. The panel opens on the filter row instead.
+  it('renders no page title of its own, in the route or with a label', () => {
     renderWithProviders(
-      <PageToolbar filters={<TextField size="small" label="月份范围" value="2026-10" />} />,
+      <ListPageShell filters={<input aria-label="搜索" />}>
+        <p>表格</p>
+      </ListPageShell>,
+      { route: '/employees' },
     )
-    const toolbarStrip = screen.getByLabelText('月份范围').closest('.MuiFormControl-root')?.parentElement as HTMLElement
-    const toolbarStyle = getComputedStyle(toolbarStrip)
-    expect(parseFloat(toolbarStyle.paddingTop)).toBeGreaterThanOrEqual(9)
-    expect(parseFloat(toolbarStyle.marginTop)).toBe(-parseFloat(toolbarStyle.paddingTop))
-    expect(getComputedStyle(screen.getByLabelText('月份范围').closest('.MuiFormControl-root') as HTMLElement).flexShrink).toBe('0')
+    expect(screen.queryByRole('heading')).not.toBeInTheDocument()
   })
 
   it('renders the selectionBar only when count > 0 and triggers onClear', async () => {

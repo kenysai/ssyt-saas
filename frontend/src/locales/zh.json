@@ -36,10 +36,13 @@
       "disable": "停用",
       "import": "导入",
       "export": "导出",
-      "copy": "复制"
+      "copy": "复制",
+      "clear": "清除"
     },
     "label": {
       "none": "无",
+      "listSeparator": "、",
+      "loading": "加载中",
       "status": "状态",
       "department": "部门",
       "name": "姓名",
@@ -52,7 +55,8 @@
     "option": {
       "all": "全部",
       "none": "无",
-      "noData": "无数据"
+      "noData": "无数据",
+      "other": "其他（手填）"
     },
     "message": {
       "loading": "加载中...",
@@ -71,7 +75,9 @@
     },
     "placeholder": {
       "fill": "请填写",
-      "select": "请选择"
+      "select": "请选择",
+      "city": "选择或输入城市",
+      "cityOther": "其他城市"
     },
     "toast": {
       "requiredFields": "请填写必填字段",
@@ -103,11 +109,18 @@
     },
     "error": {
       "noAccess": "无访问权限",
-      "noAccessDetail": "您没有权限访问此页面，请联系管理员"
+      "noAccessDetail": "您没有权限访问此页面，请联系管理员",
+      "notFound": "页面不存在",
+      "notFoundDetail": "这个地址不存在，或者它指向的页面已经被移动。",
+      "backHome": "回到首页"
     },
     "batch": {
       "selectedCount": "已选择 {{count}} 项",
       "clearSelection": "取消选择"
+    },
+    "pagination": {
+      "total": "共 {{total}} 条",
+      "rowsPerPage": "每页行数"
     },
     "filter": {
       "more": "更多筛选",
@@ -191,7 +204,10 @@
     "hrOnboarding": "待入职",
     "hrTalent": "人才库",
     "hrConfig": "招聘设置",
-    "hrOverview": "数据大屏"
+    "hrOverview": "数据大屏",
+    "collapseSidebar": "收起侧边栏",
+    "expandSidebar": "展开侧边栏",
+    "openMenu": "打开菜单"
   },
   "login": {
     "wecom": "企业微信登录",
@@ -299,7 +315,8 @@
       },
       "blocked": {
         "order": "关账要按月份顺序：已关账到 {{month}}，请先关它之后的那一个月",
-        "anomalies": "有 {{count}} 条异常，处理完才能关账", "anomaliesHidden": "本月有异常，处理完才能关账",
+        "anomalies": "有 {{count}} 条异常，处理完才能关账",
+        "anomaliesHidden": "本月有异常，处理完才能关账",
         "beforeLaunch": "这个月早于内部结算开始月份，不参与结算"
       },
       "message": {
@@ -360,7 +377,6 @@
       "roleList": "角色管理",
       "company": "公司",
       "workplace": "职场",
-      "baseCity": "Base地",
       "audit": "审计日志",
       "preferencesGroup": "偏好",
       "accountSecurityGroup": "账号安全",
@@ -594,6 +610,10 @@
     },
     "filter": {
       "searchName": "搜索姓名",
+      "nameOrNo": "姓名/工号",
+      "view": "视图",
+      "any": "全部",
+      "more": "筛选",
       "project": "项目",
       "company": "公司",
       "workplace": "职场",
@@ -772,6 +792,7 @@
         "noData": "未解析到有效数据，请检查表头",
         "parseFailed": "文件解析失败，请检查格式"
       },
+      "cellAria": "{{column}}（{{name}} 行）",
       "autoNoPlaceholder": "留空则自动生成"
     },
     "toast": {
@@ -826,7 +847,7 @@
       "workplaceHint": "可选任意在职职场，与员工所属公司无关",
       "workplaceNoOptions": "还没有可选的职场，可在“系统设置 → 职场”中添加",
       "workplaceInactive": "{{name}}（已停用）",
-      "baseCityHint": "可从清单选择，也可直接输入其他城市（最多 50 个字）",
+      "baseCityHint": "可从省市列表中选择，或选「其他（手填）」后直接输入城市（最多 50 个字）",
       "effectiveDateHint": "部门调整的生效日：不能晚于今天；早于第一条任职记录时按第一条记录算。",
       "effectiveDateClosedMonth": "{{month}} 已关账：这次变更照常记录，差额将计入下月结算调整。",
       "primaryDeptNoDept": "请先选择部门"
@@ -945,6 +966,7 @@
       "deleteConfirm": "确定要删除用户 {{name}} 吗？此操作不可恢复。",
       "detailTitle": "用户详情",
       "passwordlessHint": "创建后会生成一次性激活链接，把它发给本人；本人在自己的设备上创建 Passkey 后即可登录。",
+      "linkInput": "激活链接",
       "linkTitle": "{{name}} 的激活链接",
       "linkOnce": "这个链接只显示一次，关闭后无法再查看；丢失后可以重新生成，旧链接会立即失效。",
       "linkExpires": "有效期至 {{when}}，只能使用一次。"
@@ -1502,6 +1524,7 @@
       "suffix": "后缀",
       "bankAccount": "银行账号",
       "default": "默认",
+    "own": "本公司",
       "partyName": "名称",
       "partyAddress": "地址",
       "partyNote": "备注",
@@ -1631,6 +1654,15 @@
       "leave": "移出项目",
       "view": "查看项目人员",
       "total": "共 {{count}} 人，合计 {{fte}} 人",
+      "position": "岗位",
+      "noPosition": "未设岗位",
+      "positionCounts": "岗位人数",
+      "tl": "TL",
+      "markTL": "标记为 TL",
+      "unmarkTL": "取消 TL",
+      "tlMarked": "已标记为 TL",
+      "tlUnmarked": "已取消 TL",
+      "tlFailed": "标记失败",
       "groupActive": "在项目",
       "groupPlanned": "计划入场",
       "groupSuspended": "暂停",
@@ -3564,6 +3596,8 @@
       "fieldTooLong": "{{field}}不能超过 {{max}} 个字符",
       "phoneTaken": "手机号 {{phone}} 已被候选人「{{name}}」(ID={{id}}) 占用",
       "phoneTakenGeneric": "该手机号已被占用",
+      "cityConflict": "城市与手填城市只能填一个",
+      "districtUnknown": "所选城市不存在",
       "fileRequired": "请至少上传一个文件",
       "fileTypeUnsupported": "不支持的文件类型，请上传 {{allowed}}",
       "fileTooLarge": "文件太大，不能超过 {{max_mb}} MB",
@@ -3740,13 +3774,26 @@
     "dashboard": {
       "greeting": "你好，{{name}}",
       "nothingForYou": "仪表盘会显示你有权限的模块的内容，目前没有可显示的内容。",
-      "activeEmployeesLabel": "在职员工",
+      "allEmployees": "所有员工",
+      "ownCompanyEmployees": "{{company}}员工",
       "clients": "客户",
       "flat": "与上月持平",
       "vsLastMonth": "较上月 {{delta}}",
       "attention": {
         "title": "需要处理",
         "none": "目前没有需要处理的事项",
+        "chip": {
+          "over": "超配员工",
+          "assetsOverdue": "借出超期设备",
+          "onboardingOverdue": "超期未入职",
+          "idle": "空闲员工",
+          "onboardingSoon": "7天内入职",
+          "ending": "30天内到期项目",
+          "missingEnd": "未填结束日期项目",
+          "under": "分配不满员工",
+          "offers": "offer 待回复",
+          "interviews": "待约面试"
+        },
         "allocationOver": "超配的员工（总分配率高于 100%）",
         "allocationIdle": "空闲的员工（没有分配项目）",
         "allocationUnder": "分配不满的员工（低于 100%）",
@@ -3832,6 +3879,12 @@
         "employeeCount": "员工数",
         "totalAllocation": "总分配率"
       },
+      "filter": {
+        "client": "客户",
+        "allClients": "全部客户",
+        "owner": "负责人",
+        "allOwners": "全部负责人"
+      },
       "statusOption": {
         "all": "全部",
         "pending": "待定",
@@ -3862,6 +3915,9 @@
         "notes": "备注"
       },
       "monthFormat": "{{year}}年{{month}}月",
+      "chart": {
+        "title": "{{metric}}月度趋势"
+      },
       "filter": {
         "range": "月份范围",
         "metric": "指标",
@@ -3892,7 +3948,9 @@
       "levelStructure": "等级结构",
       "unitStructure": "事业部人力",
       "clientShare": "客户人力占比",
-      "clientShareTop": "前 {{n}} 名客户占 {{pct}}%（按全职当量折算）",
+      "clientShareTop": "前 {{n}} 名客户占 {{pct}}%",
+      "totalFte": "全职当量",
+      "totalPeople": "总人数",
       "busy": "在岗",
       "idle": "空闲",
       "other": "非项目人员",
@@ -4621,7 +4679,9 @@
       "width": "序号位数",
       "next": "下一个序号",
       "wecom": "同步企业微信",
-      "wecomHint": "开启后，企业微信同步的员工将归属该公司（同一时间仅一家，会自动取消其他公司）"
+      "wecomHint": "开启后，企业微信同步的员工将归属该公司（同一时间仅一家，会自动取消其他公司）",
+      "own": "本公司",
+      "ownHint": "标记公司自己：仪表盘按它统计「员工」这一项（同一时间仅一家，会自动取消其他公司）"
     },
     "action": {
       "setDefault": "设为默认",
@@ -4661,6 +4721,7 @@
       "active": "启用",
       "inactive": "已停用",
       "default": "默认",
+      "own": "本公司",
       "yes": "是",
       "no": "否"
     }
@@ -4671,6 +4732,7 @@
       "name": "职场名称",
       "type": "类型",
       "owner": "归属",
+      "city": "城市",
       "address": "职场地址",
       "status": "状态",
       "count": "在职人数"
@@ -4682,6 +4744,7 @@
       "client": "所属客户",
       "name": "职场名称",
       "type": "职场类型",
+      "city": "城市",
       "address": "职场地址",
       "active": "启用"
     },
@@ -4728,52 +4791,6 @@
       "offerGroupHint": "HR 创建 Offer 时选了这个职场，会带入下面的内容（留空则不带入）。",
       "empty": "暂无职场",
       "deleteHint": "仍有员工使用的职场不能删除，请改为停用。"
-    }
-  },
-  "baseCity": {
-    "title": "Base地清单",
-    "intro": "这里维护员工 Base地 的候选城市。员工的 Base地 是自由文本，不与这份清单绑定：改名、停用或删除清单里的城市，都不会改变员工已填写的值。",
-    "column": {
-      "name": "城市",
-      "order": "顺序",
-      "status": "状态",
-      "count": "在职人数"
-    },
-    "field": {
-      "name": "城市名称",
-      "active": "启用"
-    },
-    "action": {
-      "add": "添加城市",
-      "edit": "编辑",
-      "delete": "删除",
-      "moveUp": "上移",
-      "moveDown": "下移"
-    },
-    "dialog": {
-      "create": "添加城市",
-      "edit": "编辑城市",
-      "delete": "删除城市",
-      "confirmDelete": "确定从清单中删除“{{name}}”吗？已填写该城市的员工不受影响。",
-      "renameNote": "改名不会同步到已填写该城市的员工，他们的 Base地 保持原文。"
-    },
-    "toast": {
-      "createSuccess": "添加成功",
-      "updateSuccess": "更新成功",
-      "deleteSuccess": "删除成功",
-      "createError": "添加失败",
-      "updateError": "更新失败",
-      "deleteError": "删除失败",
-      "reorderError": "调整顺序失败，请刷新后重试",
-      "nameRequired": "请填写城市名称",
-      "duplicate": "清单里已有这个城市"
-    },
-    "status": {
-      "active": "启用",
-      "inactive": "停用"
-    },
-    "message": {
-      "empty": "暂无城市"
     }
   },
   "audit": {
@@ -5139,11 +5156,6 @@
     "AUTH_WECOM_UNAVAILABLE": "暂时无法连接企业微信，请稍后重试",
     "AUTH_WECOM_USER_NOT_IN_ORG": "该企业微信账号不在本企业通讯录中",
     "AUTH_WECOM_VERIFY_FAILED": "无法验证企业微信身份，请重试",
-    "BASE_CITY_NAME_REQUIRED": "城市名称不能为空",
-    "BASE_CITY_NAME_TAKEN": "该城市已在列表中",
-    "BASE_CITY_NAME_TOO_LONG": "城市名称不能超过 50 个字符",
-    "BASE_CITY_NOT_FOUND": "Base地不存在",
-    "BASE_CITY_ORDER_MISMATCH": "排序列表与当前城市不一致，请刷新后重试",
     "CLIENT_HAS_ACTIVE_PROJECTS": "客户下还有进行中的项目，不能删除",
     "CLIENT_NAME_REQUIRED": "客户名称不能为空",
     "CLIENT_NOT_FOUND": "客户不存在",
@@ -5172,6 +5184,7 @@
     "EMPLOYEE_ALREADY_RESIGNED": "该员工已离职",
     "EMPLOYEE_BASE_CITY_TOO_LONG": "Base地不能超过 50 个字符",
     "EMPLOYEE_BASE_LEVEL_INVALID": "职级不正确",
+    "EMPLOYEE_CITY_CONFLICT": "城市与手填城市只能填一个",
     "EMPLOYEE_COMPANY_NOT_FOUND": "所选公司不存在",
     "EMPLOYEE_COMPANY_REQUIRED": "请选择所属公司",
     "EMPLOYEE_DATE_INVALID": "{{field}}格式应为 YYYY-MM-DD",
@@ -5185,6 +5198,7 @@
     "EMPLOYEE_DISCIPLINE_DATE_INVALID": "发生日期格式应为 YYYY-MM-DD，且不能晚于今天",
     "EMPLOYEE_DISCIPLINE_KIND_INVALID": "类型只能是奖励或处罚",
     "EMPLOYEE_DISCIPLINE_NOT_FOUND": "奖惩记录不存在",
+    "EMPLOYEE_DISTRICT_UNKNOWN": "所选城市不存在",
     "EMPLOYEE_EFFECTIVE_DATE_INVALID": "生效日期格式应为 YYYY-MM-DD",
     "EMPLOYEE_GENDER_INVALID": "性别只能是男或女",
     "EMPLOYEE_IMPORT_WORKPLACE_DELETED": "职场「{{workplace}}」不存在或已删除",
@@ -5334,6 +5348,7 @@
     "WORKPLACE_CLIENT_REQUIRED": "驻场职场需要选择所属客户",
     "WORKPLACE_COMPANY_NOT_FOUND": "所选公司不存在",
     "WORKPLACE_COMPANY_REQUIRED": "请选择所属公司",
+    "WORKPLACE_DISTRICT_UNKNOWN": "所选城市不存在",
     "WORKPLACE_HAS_EMPLOYEES": "职场下还有员工档案（含离职），不能删除，可以改为停用",
     "WORKPLACE_NAME_REQUIRED": "职场名称不能为空",
     "WORKPLACE_NAME_TAKEN": "已有同名职场",
@@ -5408,6 +5423,7 @@
       "assignee_employee_no": "使用人工号",
       "description": "描述",
       "direction": "方向",
+      "district_code": "城市",
       "effective_date": "生效日期",
       "email": "邮箱",
       "emergency_contact": "紧急联系人",
@@ -5440,6 +5456,7 @@
       "identity_number": "身份证号",
       "ids": "编号列表",
       "is_project_resource": "纳入项目投入",
+      "is_tl": "是否 TL",
       "include_charts": "包含图表",
       "index": "排序位置",
       "industry": "行业",
@@ -5456,6 +5473,7 @@
       "is_default": "默认",
       "is_primary": "主部门",
       "is_wecom_synced": "企业微信同步",
+      "is_own": "本公司",
       "items": "排序列表",
       "job_description": "职位描述",
       "job_id": "关联职位",
@@ -5754,23 +5772,6 @@
       "goAsset": "去配发设备",
       "finish": "完成并留在本页"
     }
-  },
-  "workbench": {
-    "title": "业务协同工作台",
-    "subtitle": "跨模块待办与风险预警速览，点击卡片直达对应模块处理",
-    "pendingOnboard": "待建档入职候选人",
-    "pendingOnboardDesc": "已签或跟进中的待入职人员",
-    "idleEmployees": "待分配 / 低饱和员工",
-    "idleEmployeesDesc": "当前投入占比 < 100% 的在职员工",
-    "overloadedEmployees": "超负荷分配预警",
-    "overloadedEmployeesDesc": "当前投入占比 > 100% 的在职员工",
-    "expiringProjects": "30 天内到期项目",
-    "expiringProjectsDesc": "即将到达计划结束日期的进行中项目",
-    "inStockAssets": "在库可领用设备",
-    "inStockAssetsDesc": "随时可配发给员工的闲置资产",
-    "repairAssets": "维修中设备",
-    "repairAssetsDesc": "处于报修状态需跟进的资产",
-    "goHandle": "去处理"
   },
   "projectLink": {
     "invoiceSection": "开票与商务联动",

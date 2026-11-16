@@ -9,7 +9,10 @@
 #   Base URL:        http://localhost:38110  (TEST_BACKEND_PORT; slot N: 38110+N)
 #   Auth:            "Authorization: Bearer mock-dev-token" => admin (APP_ENV=development)
 #   Database:        TEST_DATABASE_URL (default: from scripts/test-db.sh url, i.e. dgt_saas_test on :5433)
-#   Redis:           redis://localhost:6379/14  (TEST_REDIS_URL; slot N: DB 14-N)
+#   Redis:           redis://localhost:6379/14  (TEST_REDIS_URL; slot N: DB 14-N). Its rate-limit counters
+#                    ("ratelimit:*") are cleared by `up`: they outlive a run, and a suite that spends the 20 wrong
+#                    guesses of the offer link would make a second run within the hour fail with 429 for no reason.
+#                    REDIS_CONTAINER (default dgt-redis) is the container those counters are cleared through.
 #   WeCom keys are overridden with dummies, so the test backend can never call external services. TypeSafe is the
 #   fake TypeSafe program (backend/cmd/faketypesafe) that `up` starts beside it on http://127.0.0.1:38170
 #   (TEST_FAKE_TS_PORT; slot N: 38170+N), with a made-up key: scriptable from E2E specs through e2e/fake-typesafe.ts.
@@ -71,6 +74,19 @@ start_fake_ts() {
 # stop ONLY the process whose pid this script wrote
 stop_pid() { if [ -f "$1" ]; then kill "$(cat "$1")" 2>/dev/null || true; rm -f "$1"; fi; }
 
+# The per-address counters of the public links live in Redis and outlive a run: the offer link allows 20 wrong
+# guesses per address per hour, the exam link its own, and every run of the suite from one address spends some. A
+# second run within the hour would then fail with 429 only because enough tests ran before it - the same reason the
+# API tests clear the counters between tests (testutil.New, see TestRateLimitCountersDoNotLeakBetweenTests).
+clear_rate_limits() {
+  local container="${REDIS_CONTAINER:-dgt-redis}" db key keys=()
+  db="$(sed -n 's#^redis[s]*://[^/]*/\([0-9][0-9]*\)$#\1#p' <<<"$TEST_REDIS_URL")"
+  while IFS= read -r key; do keys+=("$key"); done < <(docker exec "$container" redis-cli -n "${db:-14}" --scan --pattern 'ratelimit:*' 2>/dev/null || true)
+  if [ "${#keys[@]}" -eq 0 ] || [ -z "${keys[0]}" ]; then echo "rate-limit counters: none"; return; fi
+  docker exec "$container" redis-cli -n "${db:-14}" del "${keys[@]}" >/dev/null
+  echo "rate-limit counters cleared (${#keys[@]} keys)"
+}
+
 up() {
   # Always run the code as it is now: reusing a backend left over from before the last change makes
   # tests pass or fail against routes and rules that are not the ones in the source.
@@ -94,7 +110,7 @@ up() {
     nohup "$LOCAL/test-backend-bin" >"$LOG" 2>&1 &
   echo $! >"$PIDFILE"
   for _ in $(seq 1 60); do
-    if curl -fsS "http://localhost:$PORT/health" >/dev/null 2>&1; then echo "test backend up: http://localhost:$PORT (pid $(cat "$PIDFILE"))"; return; fi
+    if curl -fsS "http://localhost:$PORT/health" >/dev/null 2>&1; then echo "test backend up: http://localhost:$PORT (pid $(cat "$PIDFILE"))"; clear_rate_limits; return; fi
     kill -0 "$(cat "$PIDFILE")" 2>/dev/null || { echo "backend exited; see $LOG" >&2; tail -20 "$LOG" >&2; exit 1; }
     sleep 0.5
   done

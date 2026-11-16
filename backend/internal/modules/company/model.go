@@ -15,7 +15,9 @@ type Company struct {
 	EmployeeNoWidth  int       `json:"employee_no_width"`
 	EmployeeNoNext   int       `json:"employee_no_next"`
 	IsWeComSynced    bool      `json:"is_wecom_synced"`
-	EmployeeCount    int       `json:"employee_count"` // people employed today; the delete guard counts every record
+	// IsOwn marks our own company: the one whose people the dashboard counts as ours (at most one).
+	IsOwn         bool      `json:"is_own"`
+	EmployeeCount int       `json:"employee_count"` // people employed today; the delete guard counts every record
 	CreatedAt        time.Time `json:"created_at"`
 	UpdatedAt        time.Time `json:"updated_at"`
 	// The company as the issuer of recruitment offers. DisplayName is what the letter calls the company (the legal
@@ -47,6 +49,7 @@ type SaveCompanyRequest struct {
 	EmployeeNoWidth  int    `json:"employee_no_width"`
 	EmployeeNoNext   int    `json:"employee_no_next"`
 	IsWeComSynced    bool   `json:"is_wecom_synced"`
+	IsOwn            bool   `json:"is_own"`
 	// Optional: a field that is not sent keeps its stored value (a new company: display_name is the name, the rest
 	// empty). Version, when sent, must be the one the client read: 409 when the company changed since.
 	DisplayName           *string `json:"display_name"`

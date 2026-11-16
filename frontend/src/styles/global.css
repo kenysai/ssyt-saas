@@ -1,0 +1,58 @@
+/*
+ * The app has no global stylesheet of its own: MUI's CssBaseline was the only one, and it went with MUI.
+ * What is left here is exactly what it did for every page (and what antd's own components expect).
+ */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  line-height: 1.5;
+  /* keeps the layout still when a page grows past the fold and the scrollbar comes and goes */
+  scrollbar-gutter: stable;
+}
+
+body {
+  margin: 0;
+  font-family:
+    'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB',
+    'Microsoft YaHei', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  /* theme/palette.ts: background.default over text.primary */
+  background-color: #f7f7f9;
+  color: #18181b;
+}
+
+/* A chart is drawn once, at the size of the box it had at that moment. While the box is being resized — the window
+   dragged, the sidebar folded — the browser can stretch that drawing to the box, which is a composite and costs
+   nothing, rather than the chart library drawing again on every frame: its drawing is asynchronous, so some frames
+   come out twice and some not at all, and the chart is seen to flicker. It is drawn again once the box has settled
+   (see useRefitOnResize), and that is where it becomes sharp again.
+
+   Only the width is stretched: a chart is as tall as it was told to be, and that height is what holds its card open. */
+.chart-fits-its-box canvas,
+.chart-fits-its-box-square canvas {
+  width: 100% !important;
+}
+
+/* A ring is drawn into a square box, so its drawing has to stay square while it is stretched: left its own height,
+   the circle would come out an ellipse as the box narrowed. */
+.chart-fits-its-box-square canvas {
+  height: auto !important;
+  aspect-ratio: 1 / 1;
+}
+
+/* the browser's own headings carry margins that the pages never asked for (ui/Text already sets them) */
+h1,
+h2,
+h3,
+h4,
+h5,
+h6,
+p {
+  margin: 0;
+}

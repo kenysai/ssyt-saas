@@ -1,12 +1,11 @@
-import { Box, Button, Chip, Typography } from '@mui/material'
-import { UnfoldLess as UnfoldLessIcon, UnfoldMore as UnfoldMoreIcon } from '@mui/icons-material'
+import { Button, Table, Tag } from 'antd'
+import type { TableColumnType } from 'antd'
+import { NodeCollapseOutlined, NodeExpandOutlined } from '@ant-design/icons'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { MaterialReactTable, useMaterialReactTable, type MRT_ColumnDef } from 'material-react-table'
-import { MRT_Localization_EN } from 'material-react-table/locales/en'
-import { MRT_Localization_ZH_HANS } from 'material-react-table/locales/zh-Hans'
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type Key } from 'react'
 import { useTranslation } from 'react-i18next'
 import { PageStats, MonthRangePicker, type MonthRange } from '@/components'
+import { Box, Text } from '@/ui'
 import { ReportLayout } from '../components/ReportLayout'
 import { useExport } from '../components/useExport'
 import { reportApi } from '../api'
@@ -28,12 +27,14 @@ interface HeadcountStructureItem {
   expert_count: number
 }
 
+// antd builds the tree from `children` and draws a toggle only on a row that has them,
+// so a leaf keeps no `children` field at all (an empty array would still get an icon).
 interface HeadcountNode extends HeadcountStructureItem {
   subtree_active_headcount: number
-  subRows: HeadcountNode[]
+  children?: HeadcountNode[]
 }
 
-// Rows arrive in tree order with depth; nest them into subRows and roll active headcounts up to parents.
+// Rows arrive in tree order with depth; nest them into children and roll active headcounts up to parents.
 function buildTree(items: HeadcountStructureItem[]): HeadcountNode[] {
   const roots: HeadcountNode[] = []
   const stack: HeadcountNode[] = []
@@ -41,24 +42,39 @@ function buildTree(items: HeadcountStructureItem[]): HeadcountNode[] {
     const node: HeadcountNode = {
       ...item,
       subtree_active_headcount: item.active_headcount,
-      subRows: [],
     }
     while (stack.length > 0 && stack[stack.length - 1].depth >= node.depth) stack.pop()
     const parent = stack[stack.length - 1]
-    if (parent) parent.subRows.push(node)
-    else roots.push(node)
+    if (parent) {
+      if (!parent.children) parent.children = []
+      parent.children.push(node)
+    } else {
+      roots.push(node)
+    }
     stack.push(node)
   }
   const rollUp = (node: HeadcountNode): number => {
+    const children = node.children ?? []
     node.subtree_active_headcount =
-      node.active_headcount + node.subRows.reduce((sum, child) => sum + rollUp(child), 0)
+      node.active_headcount + children.reduce((sum, child) => sum + rollUp(child), 0)
     return node.subtree_active_headcount
   }
   roots.forEach(rollUp)
   return roots
 }
 
-const CENTER = { align: 'center' as const }
+const rowKey = (row: HeadcountNode) => String(row.department_id)
+
+// The keys of the rows antd gives an expand toggle: the departments that have children.
+function expandableKeysOf(nodes: readonly HeadcountNode[], keys: string[] = []): string[] {
+  for (const node of nodes) {
+    if (node.children?.length) {
+      keys.push(rowKey(node))
+      expandableKeysOf(node.children, keys)
+    }
+  }
+  return keys
+}
 
 function defaultMonthRange(): MonthRange {
   const now = new Date()
@@ -67,7 +83,7 @@ function defaultMonthRange(): MonthRange {
 }
 
 export function HeadcountStructureReport() {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const queryClient = useQueryClient()
   const [range, setRange] = useState<MonthRange>(defaultMonthRange)
   const [format, setFormat] = useState<'xlsx' | 'csv'>('xlsx')
@@ -85,157 +101,115 @@ export function HeadcountStructureReport() {
   })
 
   const tree = useMemo(() => buildTree(items), [items])
+  const allExpandedKeys = useMemo(() => expandableKeysOf(tree), [tree])
+  // `null` means "the whole tree is open", which is how the report arrives; the toolbar
+  // collapses or reopens it. The rows land after the first render, so the default cannot be
+  // read from the data at mount, and an explicit key list would go stale on every refetch.
+  const [expandedKeys, setExpandedKeys] = useState<readonly Key[] | null>(null)
 
-  const columns = useMemo<MRT_ColumnDef<HeadcountNode>[]>(() => [
+  const columns = useMemo<TableColumnType<HeadcountNode>[]>(() => [
     {
-      accessorKey: 'department_name',
-      header: t('report.headcount.col.deptName'),
-      size: 240,
+      dataIndex: 'department_name',
+      title: t('report.headcount.col.deptName'),
+      width: 240,
     },
     {
-      accessorKey: 'subtree_active_headcount',
-      header: t('report.headcount.col.subtreeActiveHeadcount'),
-      size: 120,
-      muiTableHeadCellProps: CENTER,
-      muiTableBodyCellProps: CENTER,
+      dataIndex: 'subtree_active_headcount',
+      title: t('report.headcount.col.subtreeActiveHeadcount'),
+      width: 120,
+      align: 'center',
     },
     {
-      accessorKey: 'active_headcount',
-      header: t('report.headcount.col.activeHeadcount'),
-      size: 95,
-      muiTableHeadCellProps: CENTER,
-      muiTableBodyCellProps: CENTER,
+      dataIndex: 'active_headcount',
+      title: t('report.headcount.col.activeHeadcount'),
+      width: 95,
+      align: 'center',
     },
     {
-      accessorKey: 'new_hires',
-      header: t('report.headcount.col.newHires'),
-      size: 90,
-      muiTableHeadCellProps: CENTER,
-      muiTableBodyCellProps: CENTER,
+      dataIndex: 'new_hires',
+      title: t('report.headcount.col.newHires'),
+      width: 90,
+      align: 'center',
     },
     {
-      accessorKey: 'resignations',
-      header: t('report.headcount.col.resignations'),
-      size: 90,
-      muiTableHeadCellProps: CENTER,
-      muiTableBodyCellProps: CENTER,
+      dataIndex: 'resignations',
+      title: t('report.headcount.col.resignations'),
+      width: 90,
+      align: 'center',
     },
     {
-      accessorKey: 'net_change',
-      header: t('report.headcount.col.netChange'),
-      size: 85,
-      muiTableHeadCellProps: CENTER,
-      muiTableBodyCellProps: CENTER,
-      Cell: ({ cell }) => {
-        const v = Number(cell.getValue<number>() || 0)
+      dataIndex: 'net_change',
+      title: t('report.headcount.col.netChange'),
+      width: 85,
+      align: 'center',
+      render: (value: number) => {
+        const v = Number(value || 0)
         return (
-          <Typography
+          <Text
             variant="body2"
+            component="span"
             color={v > 0 ? 'success.main' : v < 0 ? 'error.main' : 'text.secondary'}
             sx={{ fontWeight: v !== 0 ? 600 : 400 }}
           >
             {v > 0 ? `+${v}` : v}
-          </Typography>
+          </Text>
         )
       },
     },
     {
-      accessorKey: 'turnover_rate',
-      header: t('report.headcount.col.turnoverRate'),
-      size: 95,
-      muiTableHeadCellProps: CENTER,
-      muiTableBodyCellProps: CENTER,
-      Cell: ({ cell }) => {
-        const v = Number(cell.getValue<number>() || 0)
+      dataIndex: 'turnover_rate',
+      title: t('report.headcount.col.turnoverRate'),
+      width: 95,
+      align: 'center',
+      render: (value: number) => {
+        const v = Number(value || 0)
         return (
-          <Chip
-            label={`${v.toFixed(1)}%`}
-            size="small"
-            color={v >= 15 ? 'error' : v > 0 ? 'warning' : 'default'}
-            variant="outlined"
-          />
+          <Tag color={v >= 15 ? 'error' : v > 0 ? 'warning' : 'default'}>
+            {`${v.toFixed(1)}%`}
+          </Tag>
         )
       },
     },
     {
-      accessorKey: 'intern_count',
-      header: t('report.headcount.col.intern'),
-      size: 70,
-      muiTableHeadCellProps: CENTER,
-      muiTableBodyCellProps: CENTER,
+      dataIndex: 'intern_count',
+      title: t('report.headcount.col.intern'),
+      width: 70,
+      align: 'center',
     },
     {
-      accessorKey: 'junior_count',
-      header: t('report.headcount.col.junior'),
-      size: 70,
-      muiTableHeadCellProps: CENTER,
-      muiTableBodyCellProps: CENTER,
+      dataIndex: 'junior_count',
+      title: t('report.headcount.col.junior'),
+      width: 70,
+      align: 'center',
     },
     {
-      accessorKey: 'mid_count',
-      header: t('report.headcount.col.mid'),
-      size: 70,
-      muiTableHeadCellProps: CENTER,
-      muiTableBodyCellProps: CENTER,
+      dataIndex: 'mid_count',
+      title: t('report.headcount.col.mid'),
+      width: 70,
+      align: 'center',
     },
     {
-      accessorKey: 'senior_count',
-      header: t('report.headcount.col.senior'),
-      size: 70,
-      muiTableHeadCellProps: CENTER,
-      muiTableBodyCellProps: CENTER,
+      dataIndex: 'senior_count',
+      title: t('report.headcount.col.senior'),
+      width: 70,
+      align: 'center',
     },
     {
-      accessorKey: 'staff_count',
-      header: t('report.headcount.col.staff'),
-      size: 70,
-      muiTableHeadCellProps: CENTER,
-      muiTableBodyCellProps: CENTER,
+      dataIndex: 'staff_count',
+      title: t('report.headcount.col.staff'),
+      width: 70,
+      align: 'center',
     },
     {
-      accessorKey: 'expert_count',
-      header: t('report.headcount.col.expert'),
-      size: 70,
-      muiTableHeadCellProps: CENTER,
-      muiTableBodyCellProps: CENTER,
+      dataIndex: 'expert_count',
+      title: t('report.headcount.col.expert'),
+      width: 70,
+      align: 'center',
     },
   ], [t])
 
-  const table = useMaterialReactTable({
-    columns,
-    data: tree,
-    getRowId: (row) => String(row.department_id),
-    getSubRows: (row) => row.subRows,
-    enableExpanding: true,
-    enableExpandAll: false,
-    enableColumnResizing: true,
-    layoutMode: 'grid',
-    positionExpandColumn: 'first',
-    initialState: { expanded: true },
-    state: { isLoading: isFetching && items.length === 0, showProgressBars: isFetching },
-    enablePagination: false,
-    enableBottomToolbar: false,
-    enableStickyHeader: true,
-    enableGlobalFilter: false,
-    enableColumnFilters: false,
-    enableColumnActions: false,
-    enableDensityToggle: false,
-    enableFullScreenToggle: false,
-    enableHiding: false,
-    localization: i18n.language.startsWith('zh') ? MRT_Localization_ZH_HANS : MRT_Localization_EN,
-    renderTopToolbarCustomActions: ({ table: tbl }) => (
-      <Box sx={{ display: 'flex', gap: 1 }}>
-        <Button size="small" startIcon={<UnfoldMoreIcon />} onClick={() => tbl.toggleAllRowsExpanded(true)}>
-          {t('report.dept.action.expandAll')}
-        </Button>
-        <Button size="small" startIcon={<UnfoldLessIcon />} onClick={() => tbl.toggleAllRowsExpanded(false)}>
-          {t('report.dept.action.collapseAll')}
-        </Button>
-      </Box>
-    ),
-    muiTablePaperProps: { elevation: 0, variant: 'outlined', sx: { height: '100%', display: 'flex', flexDirection: 'column' } },
-    muiTableContainerProps: { sx: { flex: 1, minHeight: 0 } },
-  })
+  // Every column keeps its width, so a narrow window scrolls sideways instead of squeezing them.
+  const scrollX = columns.reduce((sum, column) => sum + (Number(column.width) || 0), 0)
 
   const totalActive = items.reduce((sum, d) => sum + d.active_headcount, 0)
   const totalNewHires = items.reduce((sum, d) => sum + d.new_hires, 0)
@@ -265,20 +239,54 @@ export function HeadcountStructureReport() {
         <PageStats
           items={[
             { label: t('report.headcount.stat.totalActive'), value: totalActive },
-            { label: t('report.headcount.stat.totalNewHires'), value: totalNewHires, color: 'green' },
-            { label: t('report.headcount.stat.totalResignations'), value: totalResignations, color: 'red' },
-            { label: t('report.headcount.stat.seniorRatio'), value: `${seniorRatio}%`, color: 'blue' },
+            { label: t('report.headcount.stat.totalNewHires'), value: totalNewHires, color: 'success' },
+            { label: t('report.headcount.stat.totalResignations'), value: totalResignations, color: 'error' },
+            { label: t('report.headcount.stat.seniorRatio'), value: `${seniorRatio}%`, color: 'info' },
           ]}
         />
       }
     >
       <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-        <Typography variant="caption" color="text.secondary" sx={{ px: 1, pb: 1 }}>
+        <Text variant="caption" color="text.secondary" sx={{ px: 1, pb: 1 }}>
           {t('report.headcount.note')}
-        </Typography>
-        <Box sx={{ flex: 1, minHeight: 0 }}>
-          <MaterialReactTable table={table} />
+        </Text>
+        <Box sx={{ display: 'flex', gap: 1, pb: 1, flexShrink: 0 }}>
+          <Button
+            size="small"
+            icon={<NodeExpandOutlined aria-hidden />}
+            aria-label={t('report.dept.action.expandAll')}
+            onClick={() => setExpandedKeys(null)}
+          >
+            {t('report.dept.action.expandAll')}
+          </Button>
+          <Button
+            size="small"
+            icon={<NodeCollapseOutlined aria-hidden />}
+            aria-label={t('report.dept.action.collapseAll')}
+            onClick={() => setExpandedKeys([])}
+          >
+            {t('report.dept.action.collapseAll')}
+          </Button>
         </Box>
+        <Table<HeadcountNode>
+          rowKey={rowKey}
+          columns={columns}
+          dataSource={tree}
+          loading={isFetching}
+          // The report shell scrolls, not the table body, so the header stays put with `sticky`.
+          // While the first rows are on their way the spinner speaks for itself, so the
+          // "no data" placeholder underneath it is held back.
+          locale={isFetching ? { emptyText: null } : undefined}
+          pagination={false}
+          size="middle"
+          tableLayout="fixed"
+          scroll={{ x: scrollX }}
+          sticky
+          expandable={{
+            expandedRowKeys: expandedKeys ?? allExpandedKeys,
+            onExpandedRowsChange: (keys) => setExpandedKeys(keys),
+          }}
+        />
       </Box>
     </ReportLayout>
   )

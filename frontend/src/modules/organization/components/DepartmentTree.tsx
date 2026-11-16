@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Box, Typography } from '@mui/material'
+import { Box, Text } from '@/ui'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import {
@@ -28,6 +28,9 @@ interface DepartmentTreeProps {
   onEdit: (dept: Department) => void
   onDelete: (dept: Department) => void
 }
+
+// The shadow MUI's `boxShadow: 3` drew under the name while it is dragged; `@/ui` takes a CSS value only.
+const DRAG_SHADOW = '0 3px 5px -1px rgba(0, 0, 0, 0.2), 0 6px 10px 0 rgba(0, 0, 0, 0.14), 0 1px 18px 0 rgba(0, 0, 0, 0.12)'
 
 // The organization as a tree. Choosing a department selects it; with the edit right a department can also be dragged:
 // the order among its siblings changes at once, a new parent is asked about first.
@@ -100,7 +103,7 @@ export function DepartmentTree({ departments, selectedId, canEdit, onSelect, onA
   const blocked = activeId === null ? null : new Set([activeId, ...descendantIds(departments, activeId)])
 
   if (departments.length === 0) {
-    return <Typography variant="body2" color="text.secondary" sx={{ p: 1 }}>{t('common.empty.noRecords')}</Typography>
+    return <Text variant="body2" color="text.secondary" sx={{ p: 1 }}>{t('common.empty.noRecords')}</Text>
   }
 
   return (
@@ -136,8 +139,8 @@ export function DepartmentTree({ departments, selectedId, canEdit, onSelect, onA
         {/* just the name, not a copy of the whole row; no flight back to the old place, as a drop may open a question */}
         <DragOverlay dropAnimation={null} style={{ width: 'max-content', height: 'auto' }}>
           {activeId !== null && (
-            <Box sx={{ px: 1.5, py: 0.75, bgcolor: 'background.paper', border: '1px solid', borderColor: 'primary.main', borderRadius: 1, boxShadow: 3 }}>
-              <Typography sx={{ fontSize: '0.85rem' }}>{findDepartment(departments, activeId)?.name}</Typography>
+            <Box sx={{ px: 1.5, py: 0.75, bgcolor: 'background.paper', border: '1px solid', borderColor: 'primary.main', borderRadius: 1, boxShadow: DRAG_SHADOW }}>
+              <Text sx={{ fontSize: '0.85rem' }}>{findDepartment(departments, activeId)?.name}</Text>
             </Box>
           )}
         </DragOverlay>

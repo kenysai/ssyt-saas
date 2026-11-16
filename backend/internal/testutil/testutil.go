@@ -287,29 +287,6 @@ func ReadMigration(t testing.TB, glob string) string {
 	return string(b)
 }
 
-var (
-	baseCitiesSeedOnce sync.Once
-	baseCitiesSeed     string
-)
-
-// baseCitiesSeedSQL returns the migration that seeds base_cities (reset.sql empties the table, this refills
-// it, so tests start from exactly what production gets and the list is written down once).
-func baseCitiesSeedSQL(t testing.TB) string {
-	t.Helper()
-	baseCitiesSeedOnce.Do(func() {
-		matches, _ := filepath.Glob(filepath.Join(migrationsDir(), "*_base_cities_seed.up.sql"))
-		if len(matches) == 1 {
-			if b, err := os.ReadFile(matches[0]); err == nil {
-				baseCitiesSeed = string(b)
-			}
-		}
-	})
-	if baseCitiesSeed == "" {
-		t.Fatal("base_cities seed migration (*_base_cities_seed.up.sql) not found")
-	}
-	return baseCitiesSeed
-}
-
 // Reset wipes business data and re-seeds the test roles/users.
 func (e *Env) Reset(t testing.TB) {
 	t.Helper()
@@ -325,7 +302,7 @@ func (e *Env) Reset(t testing.TB) {
 	if e.StorageDir != "" { // the files of the previous test: each test sees only what it stored itself
 		_ = os.RemoveAll(filepath.Join(e.StorageDir, "resumes"))
 	}
-	for _, q := range []string{resetSQL, baseCitiesSeedSQL(t), seedRBACSQL} {
+	for _, q := range []string{resetSQL, seedRBACSQL} {
 		if _, err := e.Pool.Exec(ctx, q); err != nil {
 			t.Fatalf("reset test data: %v", err)
 		}

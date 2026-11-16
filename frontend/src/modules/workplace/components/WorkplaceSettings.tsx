@@ -1,10 +1,12 @@
 import { useState } from 'react'
-import { Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Divider, FormControlLabel, IconButton, InputAdornment, MenuItem, Switch, TextField, Typography } from '@mui/material'
-import { Add as AddIcon, Edit as EditIcon, Delete as DeleteIcon, Search as SearchIcon } from '@mui/icons-material'
-import type { GridColDef } from '@mui/x-data-grid'
+import { Button, Divider, Form, Input, Modal, Select, Switch, Tag } from 'antd'
+import { DeleteOutlined as DeleteIcon, EditOutlined as EditIcon, PlusOutlined as AddIcon } from '@ant-design/icons'
+import type { ColumnDef } from '@/components/table/types'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { ConfirmDialog, DataTable, useToast, DEFAULT_PAGE_SIZE } from '@/components'
+import { ConfirmDialog, DataTable, CityField, useToast, DEFAULT_PAGE_SIZE, ClientName, clientLabel, CITY_NONE, EMPTY_CITY, type CityValue } from '@/components'
+import { FilterInput, FilterSelect } from '@/components/antd/FilterControls'
+import { Box, Text } from '@/ui'
 import { companyApi } from '@/modules/company/api'
 import { clientApi } from '@/modules/project/api'
 import { useAuthStore } from '@/store/authStore'
@@ -13,7 +15,17 @@ import { apiErrorMessage } from '@/utils/apiError'
 import { workplaceApi, type SaveWorkplaceRequest, type Workplace, type WorkplaceType } from '../api'
 
 const WORKPLACE_TYPES: WorkplaceType[] = ['own', 'isv', 'onsite']
-const EMPTY_FORM = { company_id: '', client_id: '', name: '', type: 'own' as WorkplaceType, address: '', salaryStructure: '', socialInsuranceNote: '', is_active: true }
+const EMPTY_FORM = { company_id: '', client_id: '', name: '', type: 'own' as WorkplaceType, city: { ...EMPTY_CITY } as CityValue, address: '', salaryStructure: '', socialInsuranceNote: '', is_active: true }
+
+// The city of a workplace is a place in the 省-市 dictionary or nothing: a workplace keeps no hand-typed city of its
+// own (its 详细地址 is the free-form column), so the picker's 其他（手填）side has nowhere to be stored and only the
+// code is sent. An edit says what the city is now, which is why one the reader took away is sent as '' - clearing a
+// column with an empty text is what the workplace API does with `address` too - while leaving it out keeps what is
+// there (a create with no city says nothing at all).
+function districtField(city: CityValue, current: string | null | undefined): { district_code?: string | null } {
+  if (city.code && city.code !== CITY_NONE) return { district_code: city.code }
+  return current ? { district_code: '' } : {}
+}
 
 export function WorkplaceSettings() {
   const toast = useToast()
@@ -25,7 +37,8 @@ export function WorkplaceSettings() {
   const [typeFilter, setTypeFilter] = useState<WorkplaceType | ''>('')
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editing, setEditing] = useState<Workplace | null>(null)
-  const [form, setForm] = useState(EMPTY_FORM)
+  // The dialog's values live in the form: it holds them, marks the empty ones, and hands over only a filled form.
+  const [form] = Form.useForm<typeof EMPTY_FORM>()
   const [deleteConfirm, setDeleteConfirm] = useState<Workplace | null>(null)
 
   const { data: companyData } = useQuery({ queryKey: ['companies'], queryFn: companyApi.list })
@@ -75,11 +88,11 @@ export function WorkplaceSettings() {
 
   const openDialog = (w: Workplace | null) => {
     setEditing(w)
-    setForm(w
+    form.setFieldsValue(w
       ? {
           company_id: w.company_id == null ? '' : String(w.company_id),
           client_id: w.client_id == null ? '' : String(w.client_id),
-          name: w.name, type: w.type, address: w.address,
+          name: w.name, type: w.type, city: w.district_code ? { code: w.district_code, text: '' } : { ...EMPTY_CITY }, address: w.address,
           salaryStructure: w.offer_salary_structure ?? '', socialInsuranceNote: w.offer_social_insurance_note ?? '', is_active: w.is_active,
         }
       : { ...EMPTY_FORM, company_id: companyFilter })
@@ -87,44 +100,45 @@ export function WorkplaceSettings() {
   }
 
   // The type decides the owner: an on-site workplace belongs to a client, the others to a company.
-  const onsite = form.type === 'onsite'
+  const onsite = Form.useWatch('type', form) === 'onsite'
+  // What the city picker holds: the form's own value, and the handler the picker requires.
+  const cityValue = Form.useWatch('city', form) ?? EMPTY_CITY
 
-  const handleSave = () => {
-    if (onsite ? !form.client_id : !form.company_id) {
-      toast.error(onsite ? t('workplace.toast.clientRequired') : t('workplace.toast.companyRequired'))
-      return
-    }
-    if (!form.name.trim()) { toast.error(t('workplace.toast.nameRequired')); return }
+  const handleSave = ({
+    company_id, client_id, name, type, city, address, salaryStructure, socialInsuranceNote, is_active,
+  }: typeof EMPTY_FORM) => {
     saveMutation.mutate({
-      company_id: onsite ? undefined : Number(form.company_id),
-      client_id: onsite ? Number(form.client_id) : undefined,
-      name: form.name.trim(),
-      type: form.type,
-      address: form.address.trim(),
-      offer_salary_structure: form.salaryStructure.trim(),
-      offer_social_insurance_note: form.socialInsuranceNote.trim(),
-      is_active: form.is_active,
+      company_id: type === 'onsite' ? undefined : Number(company_id),
+      client_id: type === 'onsite' ? Number(client_id) : undefined,
+      name: name.trim(),
+      type,
+      ...districtField(city, editing?.district_code),
+      address: address.trim(),
+      offer_salary_structure: salaryStructure.trim(),
+      offer_social_insurance_note: socialInsuranceNote.trim(),
+      is_active,
     })
   }
 
-  const columns: GridColDef<Workplace>[] = [
+  const columns: ColumnDef<Workplace>[] = [
     { field: 'name', headerName: t('workplace.column.name'), flex: 1, minWidth: 140 },
     {
       field: 'type',
       headerName: t('workplace.column.type'),
       width: 90,
       renderCell: (p) => (
-        <Chip size="small" variant="outlined" color={p.row.type === 'own' ? 'primary' : 'default'} label={t(`workplace.label.${p.row.type}`)} />
+        <Tag variant="outlined" color={p.row.type === 'own' ? 'blue' : 'default'}>{t(`workplace.label.${p.row.type}`)}</Tag>
       ),
     },
-    { field: 'company_name', headerName: t('workplace.column.owner'), width: 220, minWidth: 180, valueGetter: (_, row) => (row.type === 'onsite' ? row.client_name : row.company_name) },
+    { field: 'company_name', headerName: t('workplace.column.owner'), width: 220, minWidth: 180, valueGetter: (_, row) => (row.type === 'onsite' ? clientLabel(row.client_short_name, row.client_name) : row.company_name), renderCell: (p) => (p.row.type === 'onsite' ? <ClientName shortName={p.row.client_short_name} name={p.row.client_name} /> : p.row.company_name) },
+    { field: 'district_name', headerName: t('workplace.column.city'), width: 120, minWidth: 100, valueGetter: (_, row) => row.district_name || '-' },
     { field: 'address', headerName: t('workplace.column.address'), flex: 1.2, minWidth: 160, valueGetter: (_, row) => row.address || '-' },
     {
       field: 'is_active',
       headerName: t('workplace.column.status'),
       width: 90,
       renderCell: (p) => (
-        <Chip size="small" color={p.row.is_active ? 'success' : 'default'} label={p.row.is_active ? t('workplace.status.active') : t('workplace.status.inactive')} />
+        <Tag color={p.row.is_active ? 'success' : 'default'}>{p.row.is_active ? t('workplace.status.active') : t('workplace.status.inactive')}</Tag>
       ),
     },
     { field: 'employee_count', headerName: t('workplace.column.count'), width: 90 },
@@ -137,8 +151,8 @@ export function WorkplaceSettings() {
       sortable: false,
       renderCell: (p) => (
         <>
-          <IconButton size="small" aria-label={t('workplace.action.edit')} onClick={() => openDialog(p.row)}><EditIcon fontSize="small" /></IconButton>
-          <IconButton size="small" color="error" aria-label={t('workplace.action.delete')} onClick={() => setDeleteConfirm(p.row)}><DeleteIcon fontSize="small" /></IconButton>
+          <Button type="text" size="small" aria-label={t('workplace.action.edit')} icon={<EditIcon aria-hidden />} onClick={() => openDialog(p.row)} />
+          <Button type="text" size="small" danger aria-label={t('workplace.action.delete')} icon={<DeleteIcon aria-hidden />} onClick={() => setDeleteConfirm(p.row)} />
         </>
       ),
     })
@@ -147,39 +161,37 @@ export function WorkplaceSettings() {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, height: '100%' }}>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2, gap: 2, flexWrap: 'wrap', flexShrink: 0 }}>
-        <Typography variant="h6">{t('workplace.title')}</Typography>
+        <Text variant="h6">{t('workplace.title')}</Text>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-          <TextField
-            select
-            size="small"
+          {/* The filter row keeps one control height, so the name of a filter is on the control itself. */}
+          <FilterSelect
             label={t('workplace.filter.company')}
             value={companyFilter}
-            onChange={(e) => setCompanyFilter(e.target.value)}
-            sx={{ minWidth: 150 }}
-          >
-            <MenuItem value="">{t('common.option.all')}</MenuItem>
-            {companies.map((c) => <MenuItem key={c.id} value={String(c.id)}>{c.name}</MenuItem>)}
-          </TextField>
-          <TextField
-            select
-            size="small"
+            onChange={(value: string) => setCompanyFilter(value)}
+            options={[
+              { value: '', label: t('common.option.all') },
+              ...companies.map((c) => ({ value: String(c.id), label: c.name })),
+            ]}
+            style={{ minWidth: 150 }}
+          />
+          <FilterSelect
             label={t('workplace.filter.type')}
             value={typeFilter}
-            onChange={(e) => setTypeFilter(e.target.value as WorkplaceType | '')}
-            sx={{ minWidth: 110 }}
-          >
-            <MenuItem value="">{t('common.option.all')}</MenuItem>
-            {WORKPLACE_TYPES.map((type) => <MenuItem key={type} value={type}>{t(`workplace.label.${type}`)}</MenuItem>)}
-          </TextField>
-          <TextField
-            size="small"
-            placeholder={t('workplace.filter.search')}
+            onChange={(value: WorkplaceType | '') => setTypeFilter(value)}
+            options={[
+              { value: '', label: t('common.option.all') },
+              ...WORKPLACE_TYPES.map((type) => ({ value: type, label: t(`workplace.label.${type}`) })),
+            ]}
+            style={{ minWidth: 110 }}
+          />
+          <FilterInput
+            label={t('workplace.filter.search')}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon /></InputAdornment> } }}
+            style={{ width: 200 }}
           />
           {canEdit && (
-            <Button variant="contained" startIcon={<AddIcon />} onClick={() => openDialog(null)}>{t('workplace.action.add')}</Button>
+            <Button type="primary" icon={<AddIcon aria-hidden />} onClick={() => openDialog(null)}>{t('workplace.action.add')}</Button>
           )}
         </Box>
       </Box>
@@ -193,79 +205,77 @@ export function WorkplaceSettings() {
         />
       </Box>
 
-      <Dialog open={dialogOpen} onClose={() => setDialogOpen(false)} maxWidth="xs" fullWidth>
-        <DialogTitle>{editing ? t('workplace.dialog.edit') : t('workplace.dialog.create')}</DialogTitle>
-        <DialogContent>
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 1 }}>
-            <TextField
-              select
-              required
-              fullWidth
-              label={t('workplace.field.type')}
-              value={form.type}
-              onChange={(e) => setForm({ ...form, type: e.target.value as WorkplaceType })}
+      <Modal
+        open={dialogOpen}
+        title={editing ? t('workplace.dialog.edit') : t('workplace.dialog.create')}
+        width={360}
+        onCancel={() => setDialogOpen(false)}
+        footer={[
+          <Button key="cancel" onClick={() => setDialogOpen(false)}>{t('common.action.cancel')}</Button>,
+          <Button key="ok" type="primary" onClick={() => form.submit()} disabled={saveMutation.isPending}>{t('common.action.save')}</Button>,
+        ]}
+      >
+        <Form form={form} layout="vertical" onFinish={handleSave} style={{ paddingTop: 8 }}>
+          {/* The type is always one of the three, so the mark says what it is rather than guarding an empty box. */}
+          <Form.Item name="type" label={t('workplace.field.type')} required>
+            <Select options={WORKPLACE_TYPES.map((type) => ({ value: type, label: t(`workplace.label.${type}`) }))} />
+          </Form.Item>
+          {onsite ? (
+            <Form.Item
+              name="client_id"
+              label={t('workplace.field.client')}
+              rules={[{ required: true, message: t('workplace.toast.clientRequired') }]}
             >
-              {WORKPLACE_TYPES.map((type) => <MenuItem key={type} value={type}>{t(`workplace.label.${type}`)}</MenuItem>)}
-            </TextField>
-            {onsite ? (
-              <TextField
-                select
-                required
-                fullWidth
-                label={t('workplace.field.client')}
-                value={form.client_id}
-                onChange={(e) => setForm({ ...form, client_id: e.target.value })}
-              >
-                {clients.map((c) => <MenuItem key={c.id} value={String(c.id)}>{c.name}</MenuItem>)}
-              </TextField>
-            ) : (
-              <TextField
-                select
-                required
-                fullWidth
-                label={t('workplace.field.company')}
-                value={form.company_id}
-                onChange={(e) => setForm({ ...form, company_id: e.target.value })}
-              >
-                {companies.map((c) => <MenuItem key={c.id} value={String(c.id)}>{c.name}</MenuItem>)}
-              </TextField>
-            )}
-            <TextField required fullWidth label={t('workplace.field.name')} value={form.name} slotProps={{ htmlInput: { maxLength: 100 } }} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-            <TextField fullWidth label={t('workplace.field.address')} value={form.address} slotProps={{ htmlInput: { maxLength: 255 } }} onChange={(e) => setForm({ ...form, address: e.target.value })} />
-            <Divider />
-            <Box>
-              <Typography variant="subtitle2">{t('workplace.dialog.offerGroup')}</Typography>
-              <Typography variant="caption" color="text.secondary">{t('workplace.message.offerGroupHint')}</Typography>
-            </Box>
-            <TextField
-              fullWidth
-              multiline
-              minRows={2}
-              label={t('workplace.field.offerSalaryStructure')}
-              value={form.salaryStructure}
-              slotProps={{ htmlInput: { maxLength: 500 } }}
-              onChange={(e) => setForm({ ...form, salaryStructure: e.target.value })}
+              <Select options={clients.map((c) => ({ value: String(c.id), label: c.name }))} />
+            </Form.Item>
+          ) : (
+            <Form.Item
+              name="company_id"
+              label={t('workplace.field.company')}
+              rules={[{ required: true, message: t('workplace.toast.companyRequired') }]}
+            >
+              <Select options={companies.map((c) => ({ value: String(c.id), label: c.name }))} />
+            </Form.Item>
+          )}
+          <Form.Item
+            name="name"
+            label={t('workplace.field.name')}
+            rules={[{ required: true, whitespace: true, message: t('workplace.toast.nameRequired') }]}
+          >
+            <Input maxLength={100} />
+          </Form.Item>
+          {/* 省 → 市 from the dictionary, or nothing: the 详细地址 below takes whatever has no code. */}
+          <Form.Item name="city" label={t('workplace.field.city')}>
+            <CityField
+              label={t('workplace.field.city')}
+              value={cityValue}
+              onChange={(city) => form.setFieldValue('city', city)}
+              // A workplace keeps no typed city: its 详细地址 is where that goes, so the other box is not offered.
+              allowOther={false}
             />
-            <TextField
-              fullWidth
-              multiline
-              minRows={3}
-              label={t('workplace.field.offerSocialInsuranceNote')}
-              value={form.socialInsuranceNote}
-              slotProps={{ htmlInput: { maxLength: 1000 } }}
-              onChange={(e) => setForm({ ...form, socialInsuranceNote: e.target.value })}
-            />
-            <FormControlLabel
-              control={<Switch checked={form.is_active} onChange={(e) => setForm({ ...form, is_active: e.target.checked })} />}
-              label={t('workplace.field.active')}
-            />
+          </Form.Item>
+          <Form.Item name="address" label={t('workplace.field.address')}>
+            <Input maxLength={255} />
+          </Form.Item>
+          <Divider style={{ margin: 0 }} />
+          <Box>
+            <Text variant="subtitle2">{t('workplace.dialog.offerGroup')}</Text>
+            <Text variant="caption" color="text.secondary">{t('workplace.message.offerGroupHint')}</Text>
           </Box>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setDialogOpen(false)}>{t('common.action.cancel')}</Button>
-          <Button variant="contained" onClick={handleSave} disabled={saveMutation.isPending}>{t('common.action.save')}</Button>
-        </DialogActions>
-      </Dialog>
+          <Form.Item name="salaryStructure" label={t('workplace.field.offerSalaryStructure')}>
+            <Input.TextArea autoSize={{ minRows: 2 }} maxLength={500} />
+          </Form.Item>
+          <Form.Item name="socialInsuranceNote" label={t('workplace.field.offerSocialInsuranceNote')}>
+            <Input.TextArea autoSize={{ minRows: 3 }} maxLength={1000} />
+          </Form.Item>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            <Form.Item name="is_active" valuePropName="checked" noStyle>
+              <Switch aria-label={t('workplace.field.active')} />
+            </Form.Item>
+            <Text variant="body2">{t('workplace.field.active')}</Text>
+          </Box>
+        </Form>
+      </Modal>
 
       <ConfirmDialog
         open={!!deleteConfirm}

@@ -1,6 +1,8 @@
-import { useLayoutEffect, useRef, type ClipboardEvent, type KeyboardEvent } from 'react'
-import { Box, Checkbox, FormControlLabel, Paper, Radio, RadioGroup, TextField, Typography } from '@mui/material'
+import { useLayoutEffect, useRef, type ClipboardEvent, type CSSProperties, type KeyboardEvent } from 'react'
+import { Checkbox, Input, Radio } from 'antd'
+import type { TextAreaRef } from 'antd/es/input/TextArea'
 import { useTranslation } from 'react-i18next'
+import { Box, Text } from '@/ui'
 import type { ExamAnswer, ExamPublicQuestion } from '../examApi'
 import { dimensionLabel, optionLetter, questionTypeLabel, toggleLetter } from '../examUtils'
 import { ExamQuestionText } from './ExamQuestionText'
@@ -16,6 +18,14 @@ interface ExamQuestionInputProps {
 
 const TAB = '  '
 
+// The question card: an outlined panel with the question's own number, the answers under it.
+const CARD = { p: 2, border: 1, borderColor: 'divider', borderRadius: 1 }
+const ANSWER_INDENT = { pl: { sm: 3 } }
+const OPTION = { alignItems: 'flex-start' }
+// The code box and the strip above it are one control, so only the outer corners are rounded.
+const CODE_LANGUAGE = { bgcolor: 'grey.100', px: 1.5, py: 0.5, border: 1, borderBottom: 0, borderColor: 'divider', borderRadius: '4px 4px 0 0' }
+const CODE_BOX: CSSProperties = { fontFamily: 'monospace', fontSize: 13, whiteSpace: 'pre', overflowX: 'auto' }
+
 // One question of the paper as the candidate answers it: the text, what it examines, and the way to answer (a choice,
 // a text box, a monospace box for code). A code box is a plain text box on purpose: no completion, no bracket pairing
 // (the questions are about reading and finding, and a candidate with an IDE would answer a different test). Tab writes
@@ -23,14 +33,15 @@ const TAB = '  '
 export function ExamQuestionInput({ index, question: q, value, onChange, onPaste }: ExamQuestionInputProps) {
   const { t } = useTranslation()
   const escaped = useRef(false)
-  const box = useRef<HTMLTextAreaElement | null>(null)
+  const box = useRef<TextAreaRef | null>(null)
   // where the caret goes once the text with the two new spaces is in the box (set before the next key can be typed)
   const caret = useRef<number | null>(null)
   const labelId = `exam-q-${q.id}`
   const text = typeof value === 'string' ? value : ''
 
   useLayoutEffect(() => {
-    if (caret.current !== null && box.current) box.current.setSelectionRange(caret.current, caret.current)
+    const area = box.current?.resizableTextArea?.textArea
+    if (caret.current !== null && area) area.setSelectionRange(caret.current, caret.current)
     caret.current = null
   }, [text])
 
@@ -51,74 +62,79 @@ export function ExamQuestionInput({ index, question: q, value, onChange, onPaste
   }
 
   return (
-    <Paper variant="outlined" component="section" aria-labelledby={labelId} data-testid="exam-question" sx={{ p: 2 }}>
+    <Box component="section" aria-labelledby={labelId} data-testid="exam-question" sx={CARD}>
       <Box sx={{ display: 'flex', gap: 1, alignItems: 'flex-start', mb: 1.5 }}>
-        <Typography id={labelId} component="span" sx={{ fontWeight: 600, color: 'primary.main', flexShrink: 0 }}>{index + 1}.</Typography>
+        <Text id={labelId} component="span" sx={{ fontWeight: 600, color: 'primary.main', flexShrink: 0 }}>{index + 1}.</Text>
         <Box sx={{ flex: 1, minWidth: 0 }}>
           <ExamQuestionText text={q.question} />
-          <Typography variant="caption" color="text.secondary">
+          <Text variant="caption" color="text.secondary">
             {t('recruit.exam.public.questionMeta', { dimension: dimensionLabel(t, q.dimension), type: questionTypeLabel(t, q.type), score: q.score })}
-          </Typography>
+          </Text>
         </Box>
       </Box>
 
       {q.type === 'single_choice' && (
-        <RadioGroup aria-labelledby={labelId} value={typeof value === 'string' ? value : ''} onChange={(_, v) => onChange(v)} sx={{ pl: { sm: 3 } }}>
-          {(q.options ?? []).map((opt, i) => (
-            <FormControlLabel key={i} value={optionLetter(i)} control={<Radio />} label={opt} sx={{ alignItems: 'flex-start', '& .MuiRadio-root': { pt: 0.75 } }} />
-          ))}
-        </RadioGroup>
+        <Box sx={ANSWER_INDENT}>
+          <Radio.Group aria-labelledby={labelId} value={typeof value === 'string' ? value : ''} onChange={(e) => onChange(e.target.value)}>
+            {(q.options ?? []).map((opt, i) => (
+              <Radio key={i} value={optionLetter(i)} style={OPTION}>{opt}</Radio>
+            ))}
+          </Radio.Group>
+        </Box>
       )}
 
       {q.type === 'multiple_choice' && (
-        <Box role="group" aria-labelledby={labelId} sx={{ display: 'flex', flexDirection: 'column', pl: { sm: 3 } }}>
+        <Box role="group" aria-labelledby={labelId} sx={{ display: 'flex', flexDirection: 'column', ...ANSWER_INDENT }}>
           {(q.options ?? []).map((opt, i) => {
             const letter = optionLetter(i)
             return (
-              <FormControlLabel
+              <Checkbox
                 key={i}
-                control={<Checkbox checked={Array.isArray(value) && value.includes(letter)} onChange={() => onChange(toggleLetter(value, letter))} />}
-                label={opt}
-                sx={{ alignItems: 'flex-start', '& .MuiCheckbox-root': { pt: 0.75 } }}
-              />
+                style={OPTION}
+                checked={Array.isArray(value) && value.includes(letter)}
+                onChange={() => onChange(toggleLetter(value, letter))}
+              >
+                {opt}
+              </Checkbox>
             )
           })}
         </Box>
       )}
 
       {q.type === 'short_answer' && (
-        <TextField
-          fullWidth
-          multiline
-          minRows={5}
+        <Input.TextArea
+          autoSize={{ minRows: 5 }}
           value={text}
           placeholder={t('recruit.exam.public.answerPlaceholder')}
           onChange={(e) => onChange(e.target.value)}
           onPaste={paste}
-          slotProps={{ htmlInput: { 'aria-labelledby': labelId, maxLength: 4000 } }}
+          aria-labelledby={labelId}
+          maxLength={4000}
         />
       )}
 
       {q.type === 'code' && (
         <Box>
-          <Typography variant="caption" color="text.secondary" component="div" sx={{ bgcolor: 'grey.100', px: 1.5, py: 0.5, border: 1, borderBottom: 0, borderColor: 'divider', borderRadius: '4px 4px 0 0' }}>
+          <Text variant="caption" color="text.secondary" component="div" sx={CODE_LANGUAGE}>
             {q.language || t('recruit.exam.public.codeLanguageDefault')}
-          </Typography>
-          <TextField
-            fullWidth
-            multiline
-            minRows={8}
+          </Text>
+          <Input.TextArea
+            ref={box}
+            autoSize={{ minRows: 8 }}
             value={text}
             placeholder={t('recruit.exam.public.codePlaceholder')}
             onChange={(e) => onChange(e.target.value)}
             onPaste={paste}
-            slotProps={{
-              htmlInput: { 'aria-labelledby': labelId, maxLength: 8000, onKeyDown: codeKey, ref: box, spellCheck: false, autoCapitalize: 'off', autoCorrect: 'off', style: { fontFamily: 'monospace', fontSize: 13, whiteSpace: 'pre', overflowX: 'auto' } },
-              input: { sx: { borderRadius: '0 0 4px 4px' } },
-            }}
+            aria-labelledby={labelId}
+            maxLength={8000}
+            onKeyDown={codeKey}
+            spellCheck={false}
+            autoCapitalize="off"
+            autoCorrect="off"
+            style={{ ...CODE_BOX, borderRadius: '0 0 4px 4px' }}
           />
         </Box>
       )}
-    </Paper>
+    </Box>
   )
 }

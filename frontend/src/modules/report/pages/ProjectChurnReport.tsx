@@ -1,9 +1,10 @@
-import { Chip, MenuItem, Select, FormControl, InputLabel } from '@mui/material'
-import type { GridColDef } from '@mui/x-data-grid'
+import { Tag } from 'antd'
+import { FilterSelect } from '@/components/antd/FilterControls'
+import type { ColumnDef } from '@/components/table/types'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { DataTable, PageStats, MonthRangePicker, type MonthRange, DEFAULT_PAGE_SIZE } from '@/components'
+import { DataTable, PageStats, MonthRangePicker, type MonthRange, DEFAULT_PAGE_SIZE, ClientName, clientLabel } from '@/components'
 import { ReportLayout } from '../components/ReportLayout'
 import { useExport } from '../components/useExport'
 import { reportApi } from '../api'
@@ -11,6 +12,7 @@ import { reportApi } from '../api'
 interface ProjectChurnItem {
   client_id: number | null
   client_name: string | null
+  client_short_name: string | null
   project_id: number
   project_name: string
   project_code: string | null
@@ -26,12 +28,12 @@ interface ProjectChurnItem {
   period_end: string
 }
 
-const STATUS_COLOR: Record<string, 'default' | 'primary' | 'secondary' | 'error' | 'info' | 'success' | 'warning'> = {
+const STATUS_COLOR: Record<string, string | undefined> = {
   pending: 'warning',
   active: 'success',
-  completed: 'info',
+  completed: 'blue',
   cancelled: 'error',
-  on_hold: 'default',
+  on_hold: undefined,
 }
 
 function defaultMonthRange(): MonthRange {
@@ -63,12 +65,13 @@ export function ProjectChurnReport() {
     enabled: !!range.start && !!range.end,
   })
 
-  const columns: GridColDef<ProjectChurnItem>[] = useMemo(() => [
+  const columns: ColumnDef<ProjectChurnItem>[] = useMemo(() => [
     {
       field: 'client_name',
       headerName: t('report.projectChurn.col.clientName'),
       width: 150,
-      valueGetter: (value: string | null) => value || '-',
+      valueGetter: (_, row) => clientLabel(row.client_short_name, row.client_name),
+      renderCell: ({ row }) => <ClientName shortName={row.client_short_name} name={row.client_name} />,
     },
     {
       field: 'project_code',
@@ -82,11 +85,7 @@ export function ProjectChurnReport() {
       headerName: t('report.projectChurn.col.status'),
       width: 100,
       renderCell: (params) => (
-        <Chip
-          label={t(`report.project.statusOption.${params.value}`)}
-          color={STATUS_COLOR[String(params.value)] || 'default'}
-          size="small"
-        />
+        <Tag color={STATUS_COLOR[String(params.value)] || 'default'}>{t(`report.project.statusOption.${params.value}`)}</Tag>
       ),
     },
     { field: 'current_members', headerName: t('report.projectChurn.col.currentMembers'), width: 95 },
@@ -102,12 +101,9 @@ export function ProjectChurnReport() {
       renderCell: (params) => {
         const v = Number(params.value || 0)
         return (
-          <Chip
-            label={`${v.toFixed(1)}%`}
-            size="small"
-            color={v >= 30 ? 'error' : v >= 15 ? 'warning' : 'default'}
-            variant="outlined"
-          />
+          <Tag variant="outlined" color={v >= 30 ? 'error' : v >= 15 ? 'warning' : 'default'}>
+            {`${v.toFixed(1)}%`}
+          </Tag>
         )
       },
     },
@@ -126,16 +122,19 @@ export function ProjectChurnReport() {
             value={range}
             onChange={setRange}
           />
-          <FormControl size="small" sx={{ width: 120 }}>
-            <InputLabel>{t('report.projectChurn.filter.status')}</InputLabel>
-            <Select value={status} label={t('report.projectChurn.filter.status')} onChange={(e) => setStatus(e.target.value)}>
-              <MenuItem value="">{t('report.project.statusOption.all')}</MenuItem>
-              <MenuItem value="active">{t('report.project.statusOption.active')}</MenuItem>
-              <MenuItem value="pending">{t('report.project.statusOption.pending')}</MenuItem>
-              <MenuItem value="completed">{t('report.project.statusOption.completed')}</MenuItem>
-              <MenuItem value="on_hold">{t('report.project.statusOption.on_hold')}</MenuItem>
-            </Select>
-          </FormControl>
+          <FilterSelect
+            label={t('report.projectChurn.filter.status')}
+            value={status}
+            onChange={(v: string) => setStatus(v)}
+            options={[
+              { value: '', label: t('report.project.statusOption.all') },
+              { value: 'active', label: t('report.project.statusOption.active') },
+              { value: 'pending', label: t('report.project.statusOption.pending') },
+              { value: 'completed', label: t('report.project.statusOption.completed') },
+              { value: 'on_hold', label: t('report.project.statusOption.on_hold') },
+            ]}
+            style={{ width: 120 }}
+          />
         </>
       }
       onRefresh={() => queryClient.invalidateQueries({ queryKey: ['reports', 'project-churn'] })}
@@ -148,9 +147,9 @@ export function ProjectChurnReport() {
         <PageStats
           items={[
             { label: t('report.projectChurn.stat.totalProjects'), value: items.length },
-            { label: t('report.projectChurn.stat.totalJoined'), value: totalJoined, color: 'green' },
-            { label: t('report.projectChurn.stat.totalLeft'), value: totalLeft, color: 'orange' },
-            { label: t('report.projectChurn.stat.highChurnProjects'), value: highChurnProjects, color: 'red' },
+            { label: t('report.projectChurn.stat.totalJoined'), value: totalJoined, color: 'success' },
+            { label: t('report.projectChurn.stat.totalLeft'), value: totalLeft, color: 'warning' },
+            { label: t('report.projectChurn.stat.highChurnProjects'), value: highChurnProjects, color: 'error' },
           ]}
         />
       }

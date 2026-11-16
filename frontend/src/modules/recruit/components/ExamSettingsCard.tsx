@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
-import { Alert, Box, Button, Card, CardContent, Chip, Collapse, MenuItem, TextField, Typography } from '@mui/material'
+import { Alert, Button, Input, Select, Tag } from 'antd'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ConfirmDialog, InfoHint, useToast } from '@/components'
+import { Box, Field, Text } from '@/ui'
 import { recruitSettingsApi } from '../api'
 import { examSettingsApi, type ExamSettingKey, type ExamSettings } from '../examApi'
 import { errorMessage } from '../utils'
@@ -20,6 +21,11 @@ const PARAMS: NumberDef[] = [
   { key: 'exam_rec_caution_pct', type: 'number', step: 1, min: 0, max: 99 },
 ]
 const PROMPTS: ExamSettingKey[] = ['prompt_exam_generate', 'prompt_exam_grade']
+
+// What the outlined card and its content were: a hairline panel with the content's 16px padding.
+const CARD = { border: '1px solid', borderColor: 'divider', borderRadius: 2 } as const
+const CARD_BODY = { p: 2, display: 'flex', flexDirection: 'column', gap: 2 } as const
+const ROW = { display: 'flex', alignItems: 'center', gap: 1, mt: 0.5, minHeight: 24 } as const
 
 interface SettingsApi {
   save: (key: ExamSettingKey, value: string, onRefused?: () => void) => void
@@ -40,22 +46,26 @@ function ParamField({ def, data, api }: { def: NumberDef; data: ExamSettings; ap
 
   return (
     <Box data-testid={`exam-param-${def.key}`}>
-      <TextField
-        fullWidth
+      <Field
         label={label}
-        type={def.type}
-        value={value}
-        disabled={api.busy}
-        onChange={(e) => setValue(e.target.value)}
-        onBlur={() => value.trim() !== stored && api.save(def.key, value, () => setValue(stored))}
-        onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-        slotProps={{ htmlInput: { step: def.step, min: def.min, max: def.max } }}
         helperText={isModel && !value ? fallback : t(`recruit.exam.settings.help.${def.key}`, { defaultValue: '' })}
-      />
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 0.5, minHeight: 24 }}>
-        {overridden && <Chip size="small" color="primary" variant="outlined" label={t('recruit.intake.settings.customized')} />}
+      >
+        <Input
+          type={def.type}
+          value={value}
+          disabled={api.busy}
+          onChange={(e) => setValue(e.target.value)}
+          onBlur={() => value.trim() !== stored && api.save(def.key, value, () => setValue(stored))}
+          onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+          step={def.step}
+          min={def.min}
+          max={def.max}
+        />
+      </Field>
+      <Box sx={ROW}>
+        {overridden && <Tag color="processing">{t('recruit.intake.settings.customized')}</Tag>}
         {overridden && <Button size="small" onClick={() => api.reset(def.key)} disabled={api.busy}>{t('recruit.intake.settings.resetDefault')}</Button>}
-        {!overridden && data.defaults[def.key] !== '' && <Typography variant="caption" color="text.secondary">{t('recruit.intake.settings.default', { value: data.defaults[def.key] })}</Typography>}
+        {!overridden && data.defaults[def.key] !== '' && <Text variant="caption" color="text.secondary">{t('recruit.intake.settings.default', { value: data.defaults[def.key] })}</Text>}
       </Box>
     </Box>
   )
@@ -74,32 +84,32 @@ function PromptEditor({ settingKey, data, api }: { settingKey: ExamSettingKey; d
   const label = t(`recruit.exam.settings.label.${settingKey}`)
 
   return (
-    <Box sx={{ border: 1, borderColor: 'divider', borderRadius: 1 }} data-testid={`exam-prompt-${settingKey}`}>
+    <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1 }} data-testid={`exam-prompt-${settingKey}`}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, p: 1.5 }}>
-        <Typography variant="subtitle2" sx={{ flex: 1 }}>{label}</Typography>
-        {overridden && <Chip size="small" color="primary" variant="outlined" label={t('recruit.intake.settings.customized')} />}
-        <Typography variant="caption" color="text.secondary">{t('recruit.intake.settings.chars', { count: stored.length })}</Typography>
+        <Text variant="subtitle2" sx={{ flex: 1 }}>{label}</Text>
+        {overridden && <Tag color="processing">{t('recruit.intake.settings.customized')}</Tag>}
+        <Text variant="caption" color="text.secondary">{t('recruit.intake.settings.chars', { count: stored.length })}</Text>
         <Button size="small" aria-expanded={open} onClick={() => setOpen((v) => !v)}>{t(open ? 'recruit.intake.settings.collapse' : 'recruit.intake.settings.edit')}</Button>
       </Box>
-      <Collapse in={open} unmountOnExit>
+      {/* Collapsed until opened, and unmounted again when it is closed: the draft goes with it, as it did. */}
+      {open && (
         <Box sx={{ p: 1.5, pt: 0 }}>
-          <TextField
-            fullWidth
-            multiline
-            minRows={12}
-            maxRows={24}
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            slotProps={{ htmlInput: { 'aria-label': label, style: { fontFamily: 'monospace', fontSize: 12 } } }}
-            helperText={`${t('recruit.intake.settings.chars', { count: draft.length })} · ${t('recruit.intake.settings.promptHint')}`}
-          />
+          <Field helperText={`${t('recruit.intake.settings.chars', { count: draft.length })} · ${t('recruit.intake.settings.promptHint')}`}>
+            <Input.TextArea
+              autoSize={{ minRows: 12, maxRows: 24 }}
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              aria-label={label}
+              style={{ fontFamily: 'monospace', fontSize: 12 }}
+            />
+          </Field>
           <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1, mt: 1 }}>
             <Button size="small" disabled={!overridden || api.busy} onClick={() => setAsking(true)}>{t('recruit.intake.settings.resetDefault')}</Button>
             <Button size="small" disabled={!dirty || api.busy} onClick={() => setDraft(stored)}>{t('common.action.cancel')}</Button>
-            <Button size="small" variant="contained" disabled={!dirty || api.busy} onClick={() => api.save(settingKey, draft)}>{t('common.action.save')}</Button>
+            <Button size="small" type="primary" disabled={!dirty || api.busy} onClick={() => api.save(settingKey, draft)}>{t('common.action.save')}</Button>
           </Box>
         </Box>
-      </Collapse>
+      )}
       <ConfirmDialog
         open={asking}
         title={t('recruit.intake.settings.resetTitle')}
@@ -124,20 +134,19 @@ function GraderMode({ data, api }: { data: ExamSettings; api: SettingsApi }) {
   const overridden = data.overridden.includes('exam_grader_mode')
   return (
     <Box data-testid="exam-param-exam_grader_mode">
-      <TextField
-        select
-        fullWidth
-        label={t('recruit.exam.settings.label.exam_grader_mode')}
-        value={stored === '1' ? '1' : '0'}
-        disabled={api.busy}
-        onChange={(e) => (e.target.value === '1' ? setAsking(true) : api.save('exam_grader_mode', '0'))}
-        helperText={t('recruit.exam.settings.help.exam_grader_mode')}
-      >
-        <MenuItem value="0">{t('recruit.exam.settings.graderMode.off')}</MenuItem>
-        <MenuItem value="1">{t('recruit.exam.settings.graderMode.shadow')}</MenuItem>
-      </TextField>
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 0.5, minHeight: 24 }}>
-        {overridden && <Chip size="small" color="primary" variant="outlined" label={t('recruit.intake.settings.customized')} />}
+      <Field label={t('recruit.exam.settings.label.exam_grader_mode')} helperText={t('recruit.exam.settings.help.exam_grader_mode')}>
+        <Select
+          value={stored === '1' ? '1' : '0'}
+          disabled={api.busy}
+          onChange={(v) => (v === '1' ? setAsking(true) : api.save('exam_grader_mode', '0'))}
+          options={[
+            { value: '0', label: t('recruit.exam.settings.graderMode.off') },
+            { value: '1', label: t('recruit.exam.settings.graderMode.shadow') },
+          ]}
+        />
+      </Field>
+      <Box sx={ROW}>
+        {overridden && <Tag color="processing">{t('recruit.intake.settings.customized')}</Tag>}
         {overridden && <Button size="small" onClick={() => api.reset('exam_grader_mode')} disabled={api.busy}>{t('recruit.intake.settings.resetDefault')}</Button>}
       </Box>
       <ConfirmDialog
@@ -171,23 +180,23 @@ function ExamSettingsBody({ data }: { data: ExamSettings }) {
   const api: SettingsApi = { save: (key, value, onRefused) => save.mutate({ key, value }, { onError: onRefused }), reset: (key) => reset.mutate(key), busy: save.isPending || reset.isPending }
 
   return (
-    <Card variant="outlined" data-testid="exam-settings-card">
-      <CardContent sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-        <Typography variant="h6" sx={{ display: 'flex', alignItems: 'center' }}>
+    <Box sx={CARD} data-testid="exam-settings-card">
+      <Box sx={CARD_BODY}>
+        <Text variant="h6" sx={{ display: 'flex', alignItems: 'center' }}>
           {t('recruit.exam.settings.title')}
           <InfoHint title={t('recruit.exam.settings.thresholdNote')} />
-        </Typography>
-        <Typography variant="body2" color="text.secondary">{t('recruit.exam.settings.hint')}</Typography>
+        </Text>
+        <Text variant="body2" color="text.secondary">{t('recruit.exam.settings.hint')}</Text>
         <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: 2 }}>
           {PARAMS.map((p) => <ParamField key={p.key} def={p} data={data} api={api} />)}
         </Box>
         <Box sx={{ maxWidth: 480 }}>
           <GraderMode data={data} api={api} />
         </Box>
-        {data.values.exam_grader_mode === '1' && <Alert severity="warning">{t('recruit.exam.settings.shadowActive')}</Alert>}
+        {data.values.exam_grader_mode === '1' && <Alert type="warning" showIcon title={t('recruit.exam.settings.shadowActive')} />}
         {PROMPTS.map((k) => <PromptEditor key={k} settingKey={k} data={data} api={api} />)}
-      </CardContent>
-    </Card>
+      </Box>
+    </Box>
   )
 }
 

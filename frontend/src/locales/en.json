@@ -36,10 +36,13 @@
       "disable": "Disable",
       "import": "Import",
       "export": "Export",
-      "copy": "Copy"
+      "copy": "Copy",
+      "clear": "Clear"
     },
     "label": {
       "none": "None",
+      "listSeparator": ", ",
+      "loading": "Loading",
       "status": "Status",
       "department": "Department",
       "name": "Name",
@@ -52,7 +55,8 @@
     "option": {
       "all": "All",
       "none": "None",
-      "noData": "No data"
+      "noData": "No data",
+      "other": "Other (type it)"
     },
     "message": {
       "loading": "Loading...",
@@ -71,7 +75,9 @@
     },
     "placeholder": {
       "fill": "Please fill in",
-      "select": "Please select"
+      "select": "Please select",
+      "city": "Choose a city or type one",
+      "cityOther": "City (other)"
     },
     "toast": {
       "requiredFields": "Please fill in all required fields",
@@ -103,11 +109,18 @@
     },
     "error": {
       "noAccess": "Access Denied",
-      "noAccessDetail": "You do not have permission to access this page. Please contact your administrator."
+      "noAccessDetail": "You do not have permission to access this page. Please contact your administrator.",
+      "notFound": "Page not found",
+      "notFoundDetail": "This address does not exist, or the page it pointed at has moved.",
+      "backHome": "Go to the home page"
     },
     "batch": {
       "selectedCount": "{{count}} selected",
       "clearSelection": "Clear selection"
+    },
+    "pagination": {
+      "total": "{{total}} items",
+      "rowsPerPage": "Rows per page"
     },
     "filter": {
       "more": "More filters",
@@ -191,7 +204,10 @@
     "hrOnboarding": "Pending onboarding",
     "hrTalent": "Talent",
     "hrConfig": "Recruiting setup",
-    "hrOverview": "Dashboard & reports"
+    "hrOverview": "Dashboard & reports",
+    "collapseSidebar": "Collapse the sidebar",
+    "expandSidebar": "Expand the sidebar",
+    "openMenu": "Open the menu"
   },
   "login": {
     "wecom": "WeCom Login",
@@ -361,7 +377,6 @@
       "roleList": "Roles",
       "company": "Companies",
       "workplace": "Workplaces",
-      "baseCity": "Base cities",
       "audit": "Audit log",
       "preferencesGroup": "Preferences",
       "accountSecurityGroup": "Account security",
@@ -595,6 +610,10 @@
     },
     "filter": {
       "searchName": "Search by name",
+      "nameOrNo": "Name / no.",
+      "view": "View",
+      "any": "All",
+      "more": "Filters",
       "project": "Project",
       "company": "Company",
       "workplace": "Workplace",
@@ -773,6 +792,7 @@
         "noData": "No valid data parsed, please check headers",
         "parseFailed": "Failed to parse file, please check the format"
       },
+      "cellAria": "{{column}} (row {{name}})",
       "autoNoPlaceholder": "Auto-generated if empty"
     },
     "toast": {
@@ -827,7 +847,7 @@
       "workplaceHint": "Any active workplace can be chosen, whatever the employee's company",
       "workplaceNoOptions": "No workplace to choose yet. Add one under System settings > Workplaces",
       "workplaceInactive": "{{name}} (inactive)",
-      "baseCityHint": "Pick from the list or type another city (up to 50 characters)",
+      "baseCityHint": "Pick a province and a city, or type a city the list does not have (up to 50 characters)",
       "effectiveDateHint": "The day the department change applies from: not in the future, and a day before the first record counts as the first record.",
       "effectiveDateClosedMonth": "{{month}} is closed: the change is recorded as usual, and the difference is settled in next month's adjustment.",
       "primaryDeptNoDept": "Select a department first"
@@ -946,6 +966,7 @@
       "deleteConfirm": "Delete user {{name}}? This cannot be undone.",
       "detailTitle": "User Detail",
       "passwordlessHint": "After creating one you get a one-time activation link to send to its owner; they create a Passkey on their own device and sign in with it.",
+      "linkInput": "Activation link",
       "linkTitle": "Activation link for {{name}}",
       "linkOnce": "This link is shown only once and cannot be viewed again after you close this. If it is lost, create a new one; the old link stops working immediately.",
       "linkExpires": "Valid until {{when}}, single use."
@@ -1503,6 +1524,7 @@
       "suffix": "Suffix",
       "bankAccount": "Account",
       "default": "Default",
+    "own": "Ours",
       "partyName": "Name",
       "partyAddress": "Address",
       "partyNote": "Note",
@@ -1632,6 +1654,15 @@
       "leave": "Remove from project",
       "view": "View project members",
       "total": "{{count}} people, {{fte}} FTE in total",
+      "position": "Position",
+      "noPosition": "No position",
+      "positionCounts": "By position",
+      "tl": "TL",
+      "markTL": "Mark as TL",
+      "unmarkTL": "Unmark TL",
+      "tlMarked": "Marked as TL",
+      "tlUnmarked": "TL mark removed",
+      "tlFailed": "Could not change the TL mark",
       "groupActive": "On the project",
       "groupPlanned": "Planned",
       "groupSuspended": "Paused",
@@ -3598,6 +3629,8 @@
       "fieldTooLong": "{{field}} cannot exceed {{max}} characters",
       "phoneTaken": "Phone {{phone}} is already held by candidate \"{{name}}\" (ID={{id}})",
       "phoneTakenGeneric": "This phone number is already taken",
+      "cityConflict": "Set a city or a typed city, not both",
+      "districtUnknown": "The selected city does not exist",
       "fileRequired": "Select at least one file",
       "fileTypeUnsupported": "This file type is not supported. Upload {{allowed}}",
       "fileTooLarge": "The file is too large (at most {{max_mb}} MB)",
@@ -3774,13 +3807,26 @@
     "dashboard": {
       "greeting": "Hello, {{name}}",
       "nothingForYou": "The dashboard shows the modules you have access to; there is nothing to show yet.",
-      "activeEmployeesLabel": "Active employees",
+      "allEmployees": "All employees",
+      "ownCompanyEmployees": "{{company}} staff",
       "clients": "Clients",
       "flat": "Same as last month",
       "vsLastMonth": "{{delta}} vs last month",
       "attention": {
         "title": "Needs attention",
         "none": "Nothing needs your attention right now",
+        "chip": {
+          "over": "Over-allocated staff",
+          "assetsOverdue": "Assets overdue",
+          "onboardingOverdue": "Onboarding overdue",
+          "idle": "Unassigned staff",
+          "onboardingSoon": "Starting within 7d",
+          "ending": "Projects ending ≤30d",
+          "missingEnd": "Projects with no end date",
+          "under": "Under-allocated staff",
+          "offers": "Offers unanswered",
+          "interviews": "Interviews to book"
+        },
         "allocationOver": "Employees over 100% allocated",
         "allocationIdle": "Employees with no project",
         "allocationUnder": "Employees under 100% allocated",
@@ -3866,6 +3912,12 @@
         "employeeCount": "Employees",
         "totalAllocation": "Total Allocation"
       },
+      "filter": {
+        "client": "Client",
+        "allClients": "All clients",
+        "owner": "Owner",
+        "allOwners": "All owners"
+      },
       "statusOption": {
         "all": "All",
         "pending": "Pending",
@@ -3896,6 +3948,9 @@
         "notes": "Notes"
       },
       "monthFormat": "{{year}}-{{month}}",
+      "chart": {
+        "title": "{{metric}} by month"
+      },
       "filter": {
         "range": "Month range",
         "metric": "Metric",
@@ -3926,7 +3981,9 @@
       "levelStructure": "Staff by Level",
       "unitStructure": "Headcount by Business Unit",
       "clientShare": "Effort by Client",
-      "clientShareTop": "Top {{n}} clients take {{pct}}% (full-time equivalents)",
+      "clientShareTop": "Top {{n}} clients take {{pct}}%",
+      "totalFte": "FTE",
+      "totalPeople": "people",
       "busy": "On a project",
       "idle": "Idle",
       "other": "Not project staff",
@@ -4655,7 +4712,9 @@
       "width": "Number Width",
       "next": "Next Number",
       "wecom": "Sync with WeCom",
-      "wecomHint": "When on, employees synced from WeCom belong to this company (only one at a time; others are unset automatically)"
+      "wecomHint": "When on, employees synced from WeCom belong to this company (only one at a time; others are unset automatically)",
+      "own": "Our company",
+      "ownHint": "Marks the company we are: the dashboard counts its staff (only one at a time; others are unset automatically)"
     },
     "action": {
       "setDefault": "Make default",
@@ -4695,6 +4754,7 @@
       "active": "Active",
       "inactive": "Switched off",
       "default": "Default",
+      "own": "Ours",
       "yes": "Yes",
       "no": "No"
     }
@@ -4705,6 +4765,7 @@
       "name": "Workplace name",
       "type": "Type",
       "owner": "Belongs to",
+      "city": "City",
       "address": "Address",
       "status": "Status",
       "count": "Employed"
@@ -4716,6 +4777,7 @@
       "client": "Client",
       "name": "Workplace name",
       "type": "Workplace type",
+      "city": "City",
       "address": "Address",
       "active": "Active"
     },
@@ -4762,52 +4824,6 @@
       "offerGroupHint": "When HR picks this workplace for an offer, the following is filled in (nothing when empty).",
       "empty": "No workplaces yet",
       "deleteHint": "A workplace that employees still use cannot be deleted; deactivate it instead."
-    }
-  },
-  "baseCity": {
-    "title": "Base city list",
-    "intro": "The cities offered as suggestions for an employee's Base city. An employee's Base city is free text and is not tied to this list: renaming, deactivating or deleting a city here never changes what employees have filled in.",
-    "column": {
-      "name": "City",
-      "order": "Order",
-      "status": "Status",
-      "count": "Employed"
-    },
-    "field": {
-      "name": "City name",
-      "active": "Active"
-    },
-    "action": {
-      "add": "Add city",
-      "edit": "Edit",
-      "delete": "Delete",
-      "moveUp": "Move up",
-      "moveDown": "Move down"
-    },
-    "dialog": {
-      "create": "Add city",
-      "edit": "Edit city",
-      "delete": "Delete city",
-      "confirmDelete": "Remove \"{{name}}\" from the list? Employees who already have this city are not affected.",
-      "renameNote": "Renaming does not change employees who already have this city; their Base city keeps the old text."
-    },
-    "toast": {
-      "createSuccess": "Added",
-      "updateSuccess": "Updated",
-      "deleteSuccess": "Deleted",
-      "createError": "Failed to add",
-      "updateError": "Failed to update",
-      "deleteError": "Failed to delete",
-      "reorderError": "Could not change the order; reload and try again",
-      "nameRequired": "Enter the city name",
-      "duplicate": "This city is already in the list"
-    },
-    "status": {
-      "active": "Active",
-      "inactive": "Inactive"
-    },
-    "message": {
-      "empty": "No cities yet"
     }
   },
   "audit": {
@@ -5173,11 +5189,6 @@
     "AUTH_WECOM_UNAVAILABLE": "WeCom cannot be reached right now. Try again later.",
     "AUTH_WECOM_USER_NOT_IN_ORG": "This WeCom account is not in the organization's address book.",
     "AUTH_WECOM_VERIFY_FAILED": "Could not verify the WeCom identity. Please try again.",
-    "BASE_CITY_NAME_REQUIRED": "The city name is required.",
-    "BASE_CITY_NAME_TAKEN": "This city is already in the list.",
-    "BASE_CITY_NAME_TOO_LONG": "The city name cannot exceed 50 characters.",
-    "BASE_CITY_NOT_FOUND": "The base city does not exist.",
-    "BASE_CITY_ORDER_MISMATCH": "The order does not match the current cities. Reload and try again.",
     "CLIENT_HAS_ACTIVE_PROJECTS": "The client has active projects and cannot be deleted.",
     "CLIENT_NAME_REQUIRED": "The client name is required.",
     "CLIENT_NOT_FOUND": "The client does not exist.",
@@ -5206,6 +5217,7 @@
     "EMPLOYEE_ALREADY_RESIGNED": "The employee has already resigned.",
     "EMPLOYEE_BASE_CITY_TOO_LONG": "The base city cannot exceed 50 characters.",
     "EMPLOYEE_BASE_LEVEL_INVALID": "The base level is not valid",
+    "EMPLOYEE_CITY_CONFLICT": "Set a city or a typed city, not both",
     "EMPLOYEE_COMPANY_NOT_FOUND": "The selected company does not exist.",
     "EMPLOYEE_COMPANY_REQUIRED": "Choose a company.",
     "EMPLOYEE_DATE_INVALID": "{{field}} must be a date like YYYY-MM-DD",
@@ -5219,6 +5231,7 @@
     "EMPLOYEE_DISCIPLINE_DATE_INVALID": "The date must be YYYY-MM-DD and not after today.",
     "EMPLOYEE_DISCIPLINE_KIND_INVALID": "The kind must be reward or penalty.",
     "EMPLOYEE_DISCIPLINE_NOT_FOUND": "The record does not exist.",
+    "EMPLOYEE_DISTRICT_UNKNOWN": "The selected city does not exist",
     "EMPLOYEE_EFFECTIVE_DATE_INVALID": "The effective date must be YYYY-MM-DD.",
     "EMPLOYEE_GENDER_INVALID": "Gender must be male or female",
     "EMPLOYEE_IMPORT_WORKPLACE_DELETED": "Workplace \"{{workplace}}\" does not exist or has been deleted.",
@@ -5368,6 +5381,7 @@
     "WORKPLACE_CLIENT_REQUIRED": "Choose a client for an on-site workplace.",
     "WORKPLACE_COMPANY_NOT_FOUND": "The selected company does not exist.",
     "WORKPLACE_COMPANY_REQUIRED": "Choose a company.",
+    "WORKPLACE_DISTRICT_UNKNOWN": "The selected city does not exist",
     "WORKPLACE_HAS_EMPLOYEES": "The workplace still holds employee records, former staff included, and cannot be deleted. Deactivate it instead.",
     "WORKPLACE_NAME_REQUIRED": "The workplace name is required.",
     "WORKPLACE_NAME_TAKEN": "A workplace with this name already exists.",
@@ -5442,6 +5456,7 @@
       "assignee_employee_no": "Assignee No",
       "description": "Description",
       "direction": "Direction",
+      "district_code": "City",
       "effective_date": "Effective date",
       "email": "Email",
       "emergency_contact": "Emergency contact",
@@ -5474,6 +5489,7 @@
       "identity_number": "ID number",
       "ids": "IDs",
       "is_project_resource": "Include in project input",
+      "is_tl": "TL",
       "include_charts": "Include charts",
       "index": "Position in the list",
       "industry": "Industry",
@@ -5490,6 +5506,7 @@
       "is_default": "Default",
       "is_primary": "Primary department",
       "is_wecom_synced": "WeCom sync",
+      "is_own": "Our company",
       "items": "Items",
       "job_description": "Job description",
       "job_id": "Job",
@@ -5788,23 +5805,6 @@
       "goAsset": "Go to Assets",
       "finish": "Done, stay on this page"
     }
-  },
-  "workbench": {
-    "title": "Action Workbench",
-    "subtitle": "Cross-module action items and risk alerts. Click any card to handle.",
-    "pendingOnboard": "Pending Onboarding",
-    "pendingOnboardDesc": "Candidates awaiting onboarding",
-    "idleEmployees": "Available / Under-allocated",
-    "idleEmployeesDesc": "Active employees allocated < 100%",
-    "overloadedEmployees": "Over-allocated Alert",
-    "overloadedEmployeesDesc": "Active employees allocated > 100%",
-    "expiringProjects": "Projects Expiring in 30d",
-    "expiringProjectsDesc": "Active projects nearing end date",
-    "inStockAssets": "Assets In Stock",
-    "inStockAssetsDesc": "Idle devices ready for assignment",
-    "repairAssets": "Assets Under Repair",
-    "repairAssetsDesc": "Devices currently under maintenance",
-    "goHandle": "View"
   },
   "projectLink": {
     "invoiceSection": "Invoicing & Commercial Linkage",

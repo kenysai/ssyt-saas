@@ -148,6 +148,8 @@ func (h *Handler) List(c *gin.Context) {
 		}
 	}
 	filter.BaseCity = c.Query("base_city")
+	// The dictionary code: a province also answers for its cities (the repository applies that).
+	filter.DistrictCode = c.Query("district_code")
 	if v := c.Query("no_base_city"); v != "" {
 		noBaseCity, err := strconv.ParseBool(v)
 		if err != nil {
@@ -188,22 +190,6 @@ func (h *Handler) List(c *gin.Context) {
 	}
 
 	response.OK(c, result)
-}
-
-// BaseCities handles GET /employees/base-cities: the options of the Base地 field (the maintained active
-// cities, then other texts employees use), counted within the caller's data scope.
-func (h *Handler) BaseCities(c *gin.Context) {
-	scoped := auth.GetDataScope(c) == "department"
-	var deptIDs []int
-	if scoped {
-		deptIDs = auth.GetScopeDeptIDs(c)
-	}
-	items, err := h.service.BaseCitySuggestions(c.Request.Context(), scoped, deptIDs)
-	if err != nil {
-		response.Error(c, err)
-		return
-	}
-	response.OK(c, items)
 }
 
 // maxEmployeeOptions bounds one picker response; a company has hundreds of people, not tens of thousands.

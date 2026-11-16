@@ -1,5 +1,6 @@
-import { Chip, MenuItem, Select, FormControl, InputLabel } from '@mui/material'
-import type { GridColDef } from '@mui/x-data-grid'
+import { Tag } from 'antd'
+import { FilterSelect } from '@/components/antd/FilterControls'
+import type { ColumnDef } from '@/components/table/types'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -7,6 +8,7 @@ import { DataTable, PageStats, MonthRangePicker, type MonthRange, DEFAULT_PAGE_S
 import { ReportLayout } from '../components/ReportLayout'
 import { useExport } from '../components/useExport'
 import { reportApi } from '../api'
+import { listJoin } from '@/utils/list'
 
 interface ProjectRef {
   project_id: number
@@ -71,7 +73,7 @@ export function BenchOverloadReport() {
     enabled: !!range.start && !!range.end,
   })
 
-  const columns: GridColDef<BenchOverloadItem>[] = useMemo(() => [
+  const columns: ColumnDef<BenchOverloadItem>[] = useMemo(() => [
     { field: 'employee_no', headerName: t('report.benchOverload.col.employeeNo'), width: 110 },
     { field: 'employee_name', headerName: t('report.benchOverload.col.employeeName'), width: 120 },
     {
@@ -91,11 +93,9 @@ export function BenchOverloadReport() {
       headerName: t('report.benchOverload.col.category'),
       width: 140,
       renderCell: (params) => (
-        <Chip
-          label={t(`report.benchOverload.category.${params.value}`)}
-          color={CATEGORY_COLOR[String(params.value)] || 'default'}
-          size="small"
-        />
+        <Tag color={CATEGORY_COLOR[String(params.value)] || 'default'}>
+          {t(`report.benchOverload.category.${params.value}`)}
+        </Tag>
       ),
     },
     {
@@ -103,12 +103,12 @@ export function BenchOverloadReport() {
       headerName: t('report.benchOverload.col.allocation'),
       width: 110,
       renderCell: (params) => (
-        <Chip
-          label={`${params.value}%`}
+        <Tag
           color={params.row.category === 'under' ? 'warning' : 'error'}
-          size="small"
           variant="outlined"
-        />
+        >
+          {`${params.value}%`}
+        </Tag>
       ),
     },
     { field: 'project_count', headerName: t('report.benchOverload.col.projectCount'), width: 100 },
@@ -119,7 +119,7 @@ export function BenchOverloadReport() {
       minWidth: 200,
       valueGetter: (value: ProjectRef[] | undefined) =>
         value && value.length > 0
-          ? value.map((p) => `${p.project_name} (${p.allocation}%)`).join(', ')
+          ? listJoin(value.map((p) => `${p.project_name} (${p.allocation}%)`))
           : '-',
     },
     ...(isRange
@@ -130,9 +130,9 @@ export function BenchOverloadReport() {
             width: 220,
             valueGetter: (value: AbnormalMonth[] | undefined) =>
               value && value.length > 0
-                ? value.map((m) => `${m.month} (${m.total_allocation}%)`).join(', ')
+                ? listJoin(value.map((m) => `${m.month} (${m.total_allocation}%)`))
                 : '-',
-          } satisfies GridColDef<BenchOverloadItem>,
+          } satisfies ColumnDef<BenchOverloadItem>,
         ]
       : []),
   ], [t, isRange])
@@ -150,19 +150,19 @@ export function BenchOverloadReport() {
             value={range}
             onChange={setRange}
           />
-          <FormControl size="small" sx={{ width: 130 }}>
-            <InputLabel>{t('report.benchOverload.filter.category')}</InputLabel>
-            <Select
-              value={category}
-              label={t('report.benchOverload.filter.category')}
-              onChange={(e) => setCategory(e.target.value)}
-            >
-              <MenuItem value="">{t('report.benchOverload.category.all')}</MenuItem>
-              <MenuItem value="idle">{t('report.benchOverload.category.idle')}</MenuItem>
-              <MenuItem value="under">{t('report.benchOverload.category.under')}</MenuItem>
-              <MenuItem value="over">{t('report.benchOverload.category.over')}</MenuItem>
-            </Select>
-          </FormControl>
+          {/* The filter row keeps one control height, as the month range beside it does: the name is on the control. */}
+          <FilterSelect
+            label={t('report.benchOverload.filter.category')}
+            value={category}
+            onChange={setCategory}
+            options={[
+              { value: '', label: t('report.benchOverload.category.all') },
+              { value: 'idle', label: t('report.benchOverload.category.idle') },
+              { value: 'under', label: t('report.benchOverload.category.under') },
+              { value: 'over', label: t('report.benchOverload.category.over') },
+            ]}
+            style={{ width: 130 }}
+          />
         </>
       }
       onRefresh={() => queryClient.invalidateQueries({ queryKey: ['reports', 'bench-overload'] })}
@@ -175,9 +175,9 @@ export function BenchOverloadReport() {
         <PageStats
           items={[
             { label: t('report.benchOverload.stat.totalAbnormal'), value: items.length },
-            { label: t('report.benchOverload.stat.idleCount'), value: idleCount, color: 'red' },
-            { label: t('report.benchOverload.stat.underCount'), value: underCount, color: 'orange' },
-            { label: t('report.benchOverload.stat.overCount'), value: overCount, color: 'red' },
+            { label: t('report.benchOverload.stat.idleCount'), value: idleCount, color: 'error' },
+            { label: t('report.benchOverload.stat.underCount'), value: underCount, color: 'warning' },
+            { label: t('report.benchOverload.stat.overCount'), value: overCount, color: 'error' },
           ]}
         />
       }

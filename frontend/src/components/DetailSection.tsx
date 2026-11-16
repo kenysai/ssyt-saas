@@ -1,11 +1,11 @@
 import type { ReactNode } from 'react'
-import { Box, Typography } from '@mui/material'
+import { Box, Text } from '@/ui'
 
 // A titled group inside a DetailDrawer.
 export function DetailSection({ title, children }: { title: string; children: ReactNode }) {
   return (
     <Box component="section" sx={{ mb: 3, '&:last-child': { mb: 0 } }}>
-      <Typography
+      <Text
         variant="caption"
         component="h3"
         sx={{
@@ -29,7 +29,7 @@ export function DetailSection({ title, children }: { title: string; children: Re
         }}
       >
         {title}
-      </Typography>
+      </Text>
       {children}
     </Box>
   )

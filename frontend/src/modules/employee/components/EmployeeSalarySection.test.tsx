@@ -48,7 +48,7 @@ describe('EmployeeSalarySection', () => {
     const dialog = await screen.findByRole('dialog')
     const save = within(dialog).getByRole('button', { name: '保存' })
     expect(save).toBeDisabled() // no amount yet
-    await userEvent.type(within(dialog).getByLabelText(/^薪资/), '18000')
+    await userEvent.type(within(dialog).getByLabelText('薪资'), '18000')
     await userEvent.type(within(dialog).getByLabelText('原因 / 备注'), '入职')
     await userEvent.click(save)
     expect(create).toHaveBeenCalledWith(7, expect.objectContaining({ salary: 18000, salary_frequency: 'monthly', reason: '入职' }))

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/dgt-saas/backend/internal/modules/allocation"
+	"github.com/dgt-saas/backend/internal/modules/district"
 	"github.com/dgt-saas/backend/internal/modules/employment"
 	"github.com/dgt-saas/backend/internal/pkg/sorting"
 	"github.com/dgt-saas/backend/internal/pkg/textkey"
@@ -42,8 +43,8 @@ func (r *Repository) createWith(ctx context.Context, q rowQuerier, emp *Employee
 			name, employee_no, wecom_userid, email, phone, telephone, avatar, thumb_avatar, qrcode,
 			gender, english_name, alias, position, external_position, main_department_id, hide_mobile,
 			base_level, tech_stack, status, hire_date, birth_date, identity_number, address,
-			emergency_contact, emergency_phone, company_id, workplace_id, base_city, is_project_resource, created_at, updated_at
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $30)
+			emergency_contact, emergency_phone, company_id, workplace_id, base_city, district_code, is_project_resource, created_at, updated_at
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $31)
 		RETURNING id, created_at, updated_at
 	`
 
@@ -77,6 +78,7 @@ func (r *Repository) createWith(ctx context.Context, q rowQuerier, emp *Employee
 		emp.CompanyID,
 		emp.WorkplaceID,
 		emp.BaseCity,
+		emp.DistrictCode,
 		emp.IsProjectResource,
 		now,
 	).Scan(&emp.ID, &emp.CreatedAt, &emp.UpdatedAt)
@@ -104,7 +106,7 @@ func (r *Repository) GetByID(ctx context.Context, id int) (*Employee, error) {
 			e.email, e.phone, e.telephone, e.avatar, e.thumb_avatar, e.qrcode,
 			e.gender, e.english_name, e.alias, e.position, e.external_position, e.main_department_id, e.hide_mobile,
 			e.base_level, e.tech_stack, e.status, e.hire_date, e.resign_date, e.birth_date, e.identity_number, e.address,
-			e.emergency_contact, e.emergency_phone, e.wecom_status, e.company_id, e.workplace_id, e.base_city, e.is_project_resource,
+			e.emergency_contact, e.emergency_phone, e.wecom_status, e.company_id, e.workplace_id, e.base_city, e.district_code, e.is_project_resource,
 			e.created_at, e.updated_at, e.deleted_at
 		FROM employees e
 		WHERE e.id = $1 AND e.deleted_at IS NULL
@@ -117,7 +119,7 @@ func (r *Repository) GetByID(ctx context.Context, id int) (*Employee, error) {
 		&emp.Position, &emp.ExternalPosition, &emp.MainDepartmentID, &emp.HideMobile,
 		&emp.BaseLevel, &emp.TechStack, &emp.Status, &emp.HireDate, &emp.ResignDate, &emp.BirthDate, &emp.IdentityNumber,
 		&emp.Address, &emp.EmergencyContact, &emp.EmergencyPhone, &emp.WeComStatus, &emp.CompanyID,
-		&emp.WorkplaceID, &emp.BaseCity, &emp.IsProjectResource, &emp.CreatedAt, &emp.UpdatedAt, &emp.DeletedAt,
+		&emp.WorkplaceID, &emp.BaseCity, &emp.DistrictCode, &emp.IsProjectResource, &emp.CreatedAt, &emp.UpdatedAt, &emp.DeletedAt,
 	)
 
 	if err != nil {
@@ -136,7 +138,7 @@ func (r *Repository) GetByEmployeeNo(ctx context.Context, employeeNo string) (*E
 		SELECT id, name, employee_no, wecom_userid, email, phone, telephone, avatar, thumb_avatar, qrcode,
 			gender, english_name, alias, position, external_position, main_department_id, hide_mobile,
 			base_level, tech_stack, status, hire_date, resign_date, birth_date, identity_number, address,
-			emergency_contact, emergency_phone, wecom_status, company_id, workplace_id, base_city, is_project_resource,
+			emergency_contact, emergency_phone, wecom_status, company_id, workplace_id, base_city, district_code, is_project_resource,
 			created_at, updated_at, deleted_at
 		FROM employees
 		WHERE employee_no = $1 AND deleted_at IS NULL
@@ -149,7 +151,7 @@ func (r *Repository) GetByEmployeeNo(ctx context.Context, employeeNo string) (*E
 		&emp.Position, &emp.ExternalPosition, &emp.MainDepartmentID, &emp.HideMobile,
 		&emp.BaseLevel, &emp.TechStack, &emp.Status, &emp.HireDate, &emp.ResignDate, &emp.BirthDate, &emp.IdentityNumber,
 		&emp.Address, &emp.EmergencyContact, &emp.EmergencyPhone, &emp.WeComStatus, &emp.CompanyID,
-		&emp.WorkplaceID, &emp.BaseCity, &emp.IsProjectResource, &emp.CreatedAt, &emp.UpdatedAt, &emp.DeletedAt,
+		&emp.WorkplaceID, &emp.BaseCity, &emp.DistrictCode, &emp.IsProjectResource, &emp.CreatedAt, &emp.UpdatedAt, &emp.DeletedAt,
 	)
 
 	if err != nil {
@@ -168,7 +170,7 @@ func (r *Repository) GetByWeComUserID(ctx context.Context, wecomUserID string) (
 		SELECT id, name, employee_no, wecom_userid, email, phone, telephone, avatar, thumb_avatar, qrcode,
 			gender, english_name, alias, position, external_position, main_department_id, hide_mobile,
 			base_level, tech_stack, status, hire_date, resign_date, birth_date, identity_number, address,
-			emergency_contact, emergency_phone, wecom_status, company_id, workplace_id, base_city, is_project_resource,
+			emergency_contact, emergency_phone, wecom_status, company_id, workplace_id, base_city, district_code, is_project_resource,
 			created_at, updated_at, deleted_at
 		FROM employees
 		WHERE wecom_userid = $1 AND deleted_at IS NULL
@@ -181,7 +183,7 @@ func (r *Repository) GetByWeComUserID(ctx context.Context, wecomUserID string) (
 		&emp.Position, &emp.ExternalPosition, &emp.MainDepartmentID, &emp.HideMobile,
 		&emp.BaseLevel, &emp.TechStack, &emp.Status, &emp.HireDate, &emp.ResignDate, &emp.BirthDate, &emp.IdentityNumber,
 		&emp.Address, &emp.EmergencyContact, &emp.EmergencyPhone, &emp.WeComStatus, &emp.CompanyID,
-		&emp.WorkplaceID, &emp.BaseCity, &emp.IsProjectResource, &emp.CreatedAt, &emp.UpdatedAt, &emp.DeletedAt,
+		&emp.WorkplaceID, &emp.BaseCity, &emp.DistrictCode, &emp.IsProjectResource, &emp.CreatedAt, &emp.UpdatedAt, &emp.DeletedAt,
 	)
 
 	if err != nil {
@@ -333,12 +335,24 @@ func (r *Repository) List(ctx context.Context, filter *EmployeeFilter) ([]*Emplo
 		}
 	}
 
+	// The Base地: nothing at all (the flag, which wins over either channel), or a city. The two channels are
+	// exclusive, so asking for a code and a text at once can only match nobody.
 	if filter.NoBaseCity {
-		conditions = append(conditions, "e.base_city IS NULL")
-	} else if city := textkey.Clean(filter.BaseCity); city != "" {
-		conditions = append(conditions, fmt.Sprintf("%s = %s", textkey.SQL("e.base_city"), textkey.SQL(fmt.Sprintf("$%d::text", argIndex))))
-		args = append(args, city)
-		argIndex++
+		conditions = append(conditions, "e.base_city IS NULL AND e.district_code IS NULL")
+	} else {
+		if city := textkey.Clean(filter.BaseCity); city != "" {
+			conditions = append(conditions, fmt.Sprintf("%s = %s", textkey.SQL("e.base_city"), textkey.SQL(fmt.Sprintf("$%d::text", argIndex))))
+			args = append(args, city)
+			argIndex++
+		}
+		// A code answers for itself and, when it is a province, for every city under it: that is what storing the
+		// code buys over the text (a text can only be matched, never grouped).
+		if code := strings.TrimSpace(filter.DistrictCode); code != "" {
+			conditions = append(conditions, fmt.Sprintf(`(e.district_code = $%d OR e.district_code IN
+				(SELECT d.code FROM districts d WHERE d.parent_code = $%d))`, argIndex, argIndex))
+			args = append(args, code)
+			argIndex++
+		}
 	}
 
 	if filter.Gender != "" {
@@ -399,7 +413,7 @@ func (r *Repository) List(ctx context.Context, filter *EmployeeFilter) ([]*Emplo
 			e.avatar, e.thumb_avatar, e.qrcode, e.gender, e.english_name, e.alias,
 			e.position, e.external_position, e.main_department_id, e.hide_mobile, e.base_level,
 			e.tech_stack, e.status, e.hire_date, e.resign_date, e.birth_date, e.identity_number, e.address,
-			e.emergency_contact, e.emergency_phone, e.wecom_status, e.company_id, e.workplace_id, e.base_city, e.is_project_resource,
+			e.emergency_contact, e.emergency_phone, e.wecom_status, e.company_id, e.workplace_id, e.base_city, e.district_code, e.is_project_resource,
 				e.created_at, e.updated_at, e.deleted_at
 		FROM employees e
 		WHERE %s
@@ -422,7 +436,7 @@ func (r *Repository) List(ctx context.Context, filter *EmployeeFilter) ([]*Emplo
 			&emp.Position, &emp.ExternalPosition, &emp.MainDepartmentID, &emp.HideMobile, &emp.BaseLevel,
 			&emp.TechStack, &emp.Status, &emp.HireDate, &emp.ResignDate, &emp.BirthDate, &emp.IdentityNumber,
 			&emp.Address, &emp.EmergencyContact, &emp.EmergencyPhone, &emp.WeComStatus, &emp.CompanyID,
-			&emp.WorkplaceID, &emp.BaseCity, &emp.IsProjectResource, &emp.CreatedAt, &emp.UpdatedAt, &emp.DeletedAt,
+			&emp.WorkplaceID, &emp.BaseCity, &emp.DistrictCode, &emp.IsProjectResource, &emp.CreatedAt, &emp.UpdatedAt, &emp.DeletedAt,
 		)
 		if err != nil {
 			return nil, 0, fmt.Errorf("failed to scan employee: %w", err)
@@ -445,7 +459,7 @@ func (r *Repository) Update(ctx context.Context, emp *Employee) error {
 			external_position = $13, main_department_id = $14, hide_mobile = $15, base_level = $16,
 			tech_stack = $17, hire_date = $18, birth_date = $19, identity_number = $20, address = $21,
 			emergency_contact = $22, emergency_phone = $23, status = $24, resign_date = $25,
-			company_id = $27, workplace_id = $28, base_city = $29, is_project_resource = $30, updated_at = $26
+			company_id = $27, workplace_id = $28, base_city = $29, district_code = $31, is_project_resource = $30, updated_at = $26
 		WHERE id = $1 AND deleted_at IS NULL
 	`
 
@@ -455,7 +469,7 @@ func (r *Repository) Update(ctx context.Context, emp *Employee) error {
 		emp.QRCode, emp.Gender, emp.EnglishName, emp.Alias, emp.Position, emp.ExternalPosition,
 		emp.MainDepartmentID, emp.HideMobile, emp.BaseLevel, emp.TechStack, emp.HireDate, emp.BirthDate, emp.IdentityNumber,
 		emp.Address, emp.EmergencyContact, emp.EmergencyPhone, emp.Status, emp.ResignDate, now, emp.CompanyID,
-		emp.WorkplaceID, emp.BaseCity, emp.IsProjectResource,
+		emp.WorkplaceID, emp.BaseCity, emp.IsProjectResource, emp.DistrictCode,
 	)
 
 	if err != nil {
@@ -723,8 +737,9 @@ func (r *Repository) GetDepartmentsByEmployee(ctx context.Context, employeeIDs [
 
 // constraintError is the client error for a write the database refused on one of the employees constraints, nil for
 // anything else: the workplace does not (or no longer) belong to the employee's company (e.g. under a concurrent
-// change), the company is gone, or the employee number or WeCom account is taken (the unique indexes also cover
-// soft-deleted employees, which the checks before the write do not see).
+// change), the company is gone, the district code names no dictionary row, the Base地 carries a code and a text at
+// once, or the employee number or WeCom account is taken (the unique indexes also cover soft-deleted employees,
+// which the checks before the write do not see).
 func constraintError(err error) error {
 	var pgErr *pgconn.PgError
 	if !errors.As(err, &pgErr) {
@@ -735,6 +750,10 @@ func constraintError(err error) error {
 		return ErrWorkplaceNotFound
 	case pgErr.Code == "23503" && pgErr.ConstraintName == "employees_company_id_fkey":
 		return ErrCompanyNotFound
+	case pgErr.Code == "23503" && pgErr.ConstraintName == "employees_district_code_fkey":
+		return ErrEmployeeDistrictUnknown
+	case pgErr.Code == "23514" && pgErr.ConstraintName == "chk_employees_district_exclusive":
+		return ErrEmployeeCityConflict
 	case pgErr.Code == "23505" && pgErr.ConstraintName == "employees_employee_no_key":
 		return ErrDuplicateEmployeeNo
 	case pgErr.Code == "23505" && pgErr.ConstraintName == "employees_wecom_userid_key":
@@ -918,50 +937,49 @@ func (r *Repository) loadProjects(ctx context.Context, emps ...*Employee) error 
 	return rows.Err()
 }
 
-// baseCityUsage returns the distinct base_city texts of non-deleted employees with how many use each,
-// within the department scope when scoped.
-func (r *Repository) baseCityUsage(ctx context.Context, scoped bool, deptIDs []int) ([]BaseCitySuggestion, error) {
-	q := `SELECT e.base_city, COUNT(*) FROM employees e WHERE e.deleted_at IS NULL AND e.base_city IS NOT NULL`
-	var args []any
-	if scoped {
-		if deptIDs == nil {
-			deptIDs = []int{} // scoped to no departments: nobody
-		}
-		q += ` AND EXISTS (SELECT 1 FROM employee_departments ed WHERE ed.employee_id = e.id AND ed.department_id = ANY($1))`
-		args = append(args, deptIDs)
+// districtExists reports whether code names a live row of the dictionary. A row switched off (is_active) is not a
+// reason to refuse a code somebody already has, so only deletion counts here.
+func (r *Repository) districtExists(ctx context.Context, code string) (bool, error) {
+	var one int
+	err := r.pool.QueryRow(ctx, `SELECT 1 FROM districts WHERE code = $1 AND deleted_at IS NULL`, code).Scan(&one)
+	if err == pgx.ErrNoRows {
+		return false, nil
 	}
-	rows, err := r.pool.Query(ctx, q+` GROUP BY e.base_city`, args...)
-	if err != nil {
-		return nil, fmt.Errorf("failed to count base cities: %w", err)
-	}
-	defer rows.Close()
-	var out []BaseCitySuggestion
-	for rows.Next() {
-		var s BaseCitySuggestion
-		if err := rows.Scan(&s.Value, &s.Count); err != nil {
-			return nil, err
-		}
-		out = append(out, s)
-	}
-	return out, rows.Err()
+	return err == nil, err
 }
 
-// listedBaseCities returns the maintained active cities in list order.
-func (r *Repository) listedBaseCities(ctx context.Context) ([]string, error) {
-	rows, err := r.pool.Query(ctx, `SELECT name FROM base_cities WHERE deleted_at IS NULL AND is_active ORDER BY sort_order, id`)
-	if err != nil {
-		return nil, fmt.Errorf("failed to list base cities: %w", err)
-	}
-	defer rows.Close()
-	var out []string
-	for rows.Next() {
-		var n string
-		if err := rows.Scan(&n); err != nil {
-			return nil, err
+// districtDisplayNames reads how a reader writes each dictionary code: "省 / 市" for a city, the name alone for a
+// province (北京, 香港). The one function lives in the district package, so the employee, candidate, vacancy and
+// workplace screens all show a stored code the same way.
+func (r *Repository) districtDisplayNames(ctx context.Context, codes []string) (map[string]string, error) {
+	return district.DisplayNames(ctx, r.pool, codes)
+}
+
+// loadDistricts fills emp.DistrictName for the given employees with one query.
+func (r *Repository) loadDistricts(ctx context.Context, emps ...*Employee) error {
+	codes := make([]string, 0, len(emps))
+	for _, e := range emps {
+		if e.DistrictCode != nil {
+			codes = append(codes, *e.DistrictCode)
 		}
-		out = append(out, n)
 	}
-	return out, rows.Err()
+	if len(codes) == 0 {
+		return nil
+	}
+	names, err := r.districtDisplayNames(ctx, codes)
+	if err != nil {
+		return err
+	}
+	for _, e := range emps {
+		if e.DistrictCode == nil {
+			continue
+		}
+		if name, ok := names[*e.DistrictCode]; ok {
+			n := name
+			e.DistrictName = &n
+		}
+	}
+	return nil
 }
 
 // importWorkplaces maps the key of a workplace name to its id: names are unique across all workplaces, so a row

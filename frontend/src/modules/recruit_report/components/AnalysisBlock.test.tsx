@@ -21,7 +21,7 @@ describe('AnalysisBlock', () => {
   it('shows that it is loading in place of the content', () => {
     renderWithProviders(<AnalysisBlock {...props} loading><p>内容</p></AnalysisBlock>)
     expect(screen.queryByText('内容')).not.toBeInTheDocument()
-    expect(screen.getByText('加载中...')).toBeInTheDocument()
+    expect(screen.getByRole('progressbar', { name: '加载中...' })).toBeInTheDocument()
   })
 
   it('shows a failure with a retry, instead of the content or of nothing', async () => {

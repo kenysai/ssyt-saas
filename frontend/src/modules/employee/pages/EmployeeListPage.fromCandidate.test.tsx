@@ -10,6 +10,7 @@ import { projectApi } from '@/modules/project/api'
 import { techStackConfigApi } from '@/modules/tech_stack_config/api'
 import { workplaceApi } from '@/modules/workplace/api'
 import { candidateEmployeeApi, type DuplicateMatch, type EmployeeDraft } from '@/modules/recruit/api'
+import { districtApi } from '@/modules/district/api'
 import { employeeApi, type Employee } from '../api'
 import { EmployeeListPage } from './EmployeeListPage'
 
@@ -32,7 +33,7 @@ beforeEach(() => {
   vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(1600)
   useAuthStore.setState({ permissions: ['employee:view', 'employee:create', 'employee:view-sensitive', 'employee:view-salary'], user: null })
   vi.spyOn(employeeApi, 'list').mockResolvedValue(ok({ items: [wang], total: 1, page: 1, pageSize: 20 }))
-  vi.spyOn(employeeApi, 'baseCities').mockResolvedValue(ok([]))
+  vi.spyOn(districtApi, 'list').mockResolvedValue(ok([]))
   vi.spyOn(employeeApi, 'get').mockResolvedValue(ok(wang))
   vi.spyOn(companyApi, 'list').mockResolvedValue(ok(companies))
   vi.spyOn(workplaceApi, 'list').mockResolvedValue(ok([]))

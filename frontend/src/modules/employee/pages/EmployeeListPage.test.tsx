@@ -13,8 +13,17 @@ import { workplaceApi, type Workplace } from '@/modules/workplace/api'
 import { allocationApi } from '@/modules/allocation/api'
 import { assetApi } from '@/modules/asset/api'
 import { settlementApi } from '@/modules/settlement/api'
+import { districtApi, type District } from '@/modules/district/api'
+import { exportToExcel } from '@/utils/importFile'
 import { employeeApi, type Employee } from '../api'
 import { EmployeeListPage } from './EmployeeListPage'
+
+// The export writes a real workbook: only the file writer is replaced, so that a test can read back the cells it
+// was handed (everything else of the module stays as it is).
+vi.mock('@/utils/importFile', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/utils/importFile')>()),
+  exportToExcel: vi.fn(),
+}))
 
 const ok = <T,>(data: T) => ({ success: true as const, data })
 
@@ -29,24 +38,31 @@ const workplaces = [
   wp(10, 1, '陆家嘴'),
   wp(11, 1, '北京办公室', { is_active: false }),
   wp(12, 2, '杭州办公室'),
-  wp(13, 1, '广州办公室'),
+  // it sits in 绍兴: picking it answers the Base地 of somebody who has not answered it yet
+  wp(13, 1, '广州办公室', { district_code: '330600' }),
 ]
 
 const emp = (id: number, name: string, extra: Partial<Employee> = {}) =>
   ({ id, name, employee_no: `E${id}`, base_level: 'senior', status: 'active', is_project_resource: true, company_id: 1, company: { id: 1, name: '江苏盛世云图数字科技有限公司', display_name: '盛世云图' }, departments: [], ...extra }) as Employee
 const zhang = emp(1, '张三', {
-  base_city: '上海', workplace_id: 10, workplace: { id: 10, name: '陆家嘴' }, hire_date: '2024-03-15T00:00:00Z',
+  district_code: '330100', district_name: '浙江 / 杭州', workplace_id: 10, workplace: { id: 10, name: '陆家嘴' }, hire_date: '2024-03-15T00:00:00Z',
 })
 const li = emp(2, '李四')
+// a city nobody put in the dictionary: it stays a text
 const wang = emp(3, '王五', {
-  base_city: '北京', workplace_id: 11, workplace: { id: 11, name: '北京办公室' },
+  base_city: '北京', district_code: null, workplace_id: 11, workplace: { id: 11, name: '北京办公室' },
 })
 
-const suggestions = [
-  { value: '北京', count: 1, listed: true },
-  { value: '上海', count: 1, listed: true },
-  { value: '绍兴', count: 2, listed: false },
+// The 省-市 dictionary as the API answers it: provinces and the cities under them, a municipality being a leaf.
+const districts: District[] = [
+  { code: '110000', name: '北京', level: 1, parent_code: null },
+  { code: '310000', name: '上海', level: 1, parent_code: null },
+  { code: '330000', name: '浙江', level: 1, parent_code: null },
+  { code: '330100', name: '杭州', level: 2, parent_code: '330000' },
+  { code: '330600', name: '绍兴', level: 2, parent_code: '330000' },
 ]
+
+const mockDistrict = () => vi.spyOn(districtApi, 'list').mockResolvedValue(ok(districts))
 
 // jsdom has no layout; give the grid a size so it renders its rows.
 beforeEach(() => {
@@ -61,9 +77,9 @@ afterEach(() => {
   useAuthStore.setState({ permissions: [], user: null })
 })
 
-const show = (workplaceList: Workplace[] = workplaces, departments: unknown[] = [], positions: string[] = [], rows: Employee[] = [zhang, li, wang]) => {
+const show = (workplaceList: Workplace[] = workplaces, departments: unknown[] = [], positions: string[] = [], rows: Employee[] = [zhang, li, wang], route = '/') => {
   const list = vi.spyOn(employeeApi, 'list').mockResolvedValue(ok({ items: rows, total: rows.length, page: 1, pageSize: 20 }))
-  vi.spyOn(employeeApi, 'baseCities').mockResolvedValue(ok(suggestions))
+  mockDistrict()
   vi.spyOn(employeeApi, 'get').mockImplementation(async (id: number) => ok(rows.find((e) => e.id === id)!))
   vi.spyOn(companyApi, 'list').mockResolvedValue(ok(companies))
   vi.spyOn(workplaceApi, 'list').mockResolvedValue(ok(workplaceList))
@@ -71,27 +87,75 @@ const show = (workplaceList: Workplace[] = workplaces, departments: unknown[] = 
   vi.spyOn(positionConfigApi, 'getActive').mockResolvedValue(ok(positions.map((name, i) => ({ id: i + 1, name, category: 'tech', sort_order: i, is_active: true, created_at: '', updated_at: '' }))) as never)
   vi.spyOn(techStackConfigApi, 'listActive').mockResolvedValue(ok([]) as never)
   vi.spyOn(projectApi, 'options').mockResolvedValue(ok([]) as never)
-  renderWithProviders(<EmployeeListPage />)
+  renderWithProviders(<EmployeeListPage />, { route })
   return list
 }
 
-const rowOf = async (name: string) => (await screen.findByText(name)).closest('[role="row"]') as HTMLElement
-// MUI's InputLabel is not tied to its Select by id, so find the Select through the FormControl around the label.
-const selectOf = (scope: HTMLElement | typeof screen, label: string) => {
-  const lab = ('getByText' in scope ? scope : within(scope)).getByText(label, { selector: 'label' })
-  return within(lab.closest('.MuiFormControl-root') as HTMLElement).getByRole('combobox')
+const rowOf = async (name: string) => (await screen.findByText(name)).closest('tr') as HTMLElement
+// A field's <label for> points at its control, so a labelled select is found by its name.
+const selectOf = (scope: HTMLElement | typeof screen, label: string) =>
+  ('getByText' in scope ? scope : within(scope)).getByRole('combobox', { name: label })
+// antd keeps the choice in the box around the combobox input, whose own value is always empty.
+const selectBox = (select: HTMLElement) => select.closest('.ant-select') as HTMLElement
+// Opens the select around `input` and returns its dropdown. A closed dropdown stays mounted, so the
+// open one is followed through the input's own aria-controls.
+const openSelect = async (input: HTMLElement) => {
+  // The clickable part is the select around the combobox input; a second click on an open one closes it.
+  if (input.getAttribute('aria-controls') === null) {
+    await userEvent.click(input.closest('.ant-select') as HTMLElement)
+  }
+  return waitFor(() => {
+    const listId = input.getAttribute('aria-controls')
+    const dropdown = listId ? document.getElementById(listId)?.closest('.ant-select-dropdown') : null
+    if (!dropdown) throw new Error('the select did not open')
+    return dropdown as HTMLElement
+  })
 }
+// The clickable options live in the visual list (the a11y listbox only carries the options around the
+// active one), and each one is titled with its plain label.
 const choose = async (select: HTMLElement, option: string) => {
-  await userEvent.click(select)
-  await userEvent.click(await screen.findByRole('option', { name: option }))
+  const dropdown = await openSelect(select)
+  await userEvent.click(within(dropdown).getByTitle(option))
 }
 const optionNames = async (select: HTMLElement) => {
-  await userEvent.click(select)
-  const names = (await screen.findAllByRole('option')).map((o) => o.textContent)
-  await userEvent.keyboard('{Escape}')
-  await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument())
-  return names
+  const dropdown = await openSelect(select)
+  // Leave the list open: Escape would close a dialog holding it, and the next interaction closes it anyway.
+  return Array.from(dropdown.querySelectorAll('.ant-select-item-option-content')).map((node) => node.textContent)
 }
+// antd exposes a select's label through aria-label on its search input, and the clickable
+// options live in the visual list (the a11y listbox only carries the names).
+const filterSelect = (label: string) => screen.getByRole('combobox', { name: label })
+const openFilterSelect = (label: string) => openSelect(filterSelect(label))
+const chooseFilter = async (label: string, option: string) => {
+  const dropdown = await openFilterSelect(label)
+  await userEvent.click(within(dropdown).getByTitle(option))
+}
+const filterOptions = async (label: string) => {
+  const dropdown = await openFilterSelect(label)
+  // Leave the list open: Escape would close the 更多筛选 panel along with it, and the next
+  // interaction closes it anyway.
+  return Array.from(dropdown.querySelectorAll('.ant-select-item-option-content')).map((node) => node.textContent)
+}
+const viewSwitch = (name: string) => within(screen.getByRole('radiogroup')).getByText(name)
+
+// The Base地 control, wherever it is drawn: the 省-市 picker, and the box 其他（手填）appears in. The two are named
+// apart on purpose (Base地 / 其他城市), so neither is ever mistaken for the other.
+const cityOf = (scope: HTMLElement | typeof screen, label: string) =>
+  ('getByText' in scope ? scope : within(scope)).getByRole('combobox', { name: label })
+// The box 其他（手填）opens, named apart from the picker it belongs to.
+const cityText = (dialog: HTMLElement) => within(dialog).getByRole('textbox', { name: '其他城市' })
+// What the picker shows: the chosen name lives in the box around its input.
+const cityBox = (picker: HTMLElement) => picker.closest('.ant-cascader') as HTMLElement
+// The open panel of the 省-市 picker: a portal, so it is found on the document.
+const cityPanel = () => document.querySelector('.ant-cascader-dropdown:not(.ant-select-dropdown-hidden)') as HTMLElement
+// Picking a district by name: 浙江 is a province (its cities open beside it), 绍兴 a city.
+const pickCity = async (picker: HTMLElement, ...names: string[]) => {
+  if (picker.getAttribute('aria-expanded') !== 'true') await userEvent.click(picker)
+  for (const name of names) await userEvent.click(await within(cityPanel()).findByTitle(name))
+}
+// Emptying the picker: the clear button of the box around its input.
+const clearCity = (picker: HTMLElement) => userEvent.click(picker.closest('.ant-select')!.querySelector('.ant-select-clear') as HTMLElement)
+
 const openAdd = async () => {
   await screen.findByText('张三')
   await userEvent.click(screen.getByRole('button', { name: '添加员工' }))
@@ -104,34 +168,54 @@ const openEdit = async (name: string) => {
   await waitFor(() => expect(within(dialog).getByLabelText(/^姓名/)).toHaveValue(name))
   return dialog
 }
-const baseCityInput = (dialog: HTMLElement) => within(dialog).getByRole('combobox', { name: /Base地/ })
 const save = (dialog: HTMLElement) => userEvent.click(within(dialog).getByRole('button', { name: /^(创建|更新)$/ }))
 
 describe('EmployeeListPage: workplace and Base地 in the list', () => {
-  it('shows the Base地 and the workplace, "-" when empty', async () => {
+  it('shows the Base地 (a district as 省 / 市, a typed city as it was typed) and the workplace, "-" when empty', async () => {
     show()
     const row = await rowOf('张三')
-    expect(within(row).getByText('上海')).toBeInTheDocument()
+    expect(within(row).getByText('浙江 / 杭州')).toBeInTheDocument()
     expect(within(row).getByText('陆家嘴')).toBeInTheDocument()
+    const typed = await rowOf('王五')
+    expect(within(typed).getByText('北京')).toBeInTheDocument()
     const none = await rowOf('李四')
     expect(within(none).getAllByText('-').length).toBeGreaterThanOrEqual(2)
   })
 
-  it('filters by workplace and by Base地 on the server', async () => {
+  it('filters by workplace and by district on the server, a province taking in the cities under it', async () => {
     const list = show()
     await screen.findByText('张三')
     await userEvent.click(screen.getByRole('button', { name: '更多筛选' }))
-    await choose(selectOf(screen, '职场'), '陆家嘴（我司）')
+    await chooseFilter('职场', '陆家嘴（我司）')
     await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ workplace_id: 10 })))
-    await choose(selectOf(screen, 'Base地'), '绍兴')
-    await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ workplace_id: 10, base_city: '绍兴' })))
+    // 浙江 is a province: the code is what the server gets, and it answers with 杭州 and 绍兴 alike
+    await pickCity(filterSelect('Base地'), '浙江')
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ workplace_id: 10, district_code: '330000' })))
+    expect(list.mock.calls.at(-1)![0]).not.toHaveProperty('no_base_city')
+    // a city is the exact code
+    await pickCity(filterSelect('Base地'), '浙江', '绍兴')
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ district_code: '330600' })))
   })
 
-  it('offers the maintained cities in their order, then the other texts in use', async () => {
+  it('filters by a city typed as 其他（手填）, which is a text and not a code', async () => {
+    const list = show()
+    await screen.findByText('张三')
+    await userEvent.click(screen.getByRole('button', { name: '更多筛选' }))
+    const panel = document.querySelector('.ant-popover:not(.ant-popover-hidden)') as HTMLElement
+    await userEvent.type(within(panel).getByRole('textbox', { name: '其他城市' }), '绍兴')
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ base_city: '绍兴' })))
+    expect(list.mock.calls.at(-1)![0]).not.toHaveProperty('district_code')
+  })
+
+  it('offers the district dictionary behind 其他（手填）, and 无数据 in a filter', async () => {
     show()
     await screen.findByText('张三')
     await userEvent.click(screen.getByRole('button', { name: '更多筛选' }))
-    expect(await optionNames(selectOf(screen, 'Base地'))).toEqual(['全部', '北京', '上海', '绍兴', '无数据'])
+    await userEvent.click(filterSelect('Base地'))
+    const panel = cityPanel()
+    expect(await within(panel).findByTitle('浙江')).toBeInTheDocument()
+    expect(Array.from(panel.querySelectorAll('.ant-cascader-menu-item-content')).map((node) => node.textContent))
+      .toEqual(['其他（手填）', '无数据', '北京', '上海', '浙江'])
   })
 
   it('filters by employees without a workplace and without a Base地, and by project', async () => {
@@ -139,19 +223,20 @@ describe('EmployeeListPage: workplace and Base地 in the list', () => {
     await screen.findByText('张三')
     await userEvent.click(screen.getByRole('button', { name: '更多筛选' }))
 
-    expect(await optionNames(selectOf(screen, '职场'))).toEqual(['全部', '陆家嘴（我司）', '北京办公室（我司）', '杭州办公室（子公司）', '广州办公室（我司）', '无数据'])
-    await choose(selectOf(screen, '职场'), '无数据')
+    expect(await filterOptions('职场')).toEqual(['全部', '陆家嘴（我司）', '北京办公室（我司）', '杭州办公室（子公司）', '广州办公室（我司）', '无数据'])
+    await chooseFilter('职场', '无数据')
     await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ workplace_id: -1 })))
 
-    // 无数据 on Base地 is a flag, not a city text: a city could be called anything.
-    await choose(selectOf(screen, 'Base地'), '无数据')
-    await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({
-      workplace_id: -1, base_city: undefined, no_base_city: true,
-    })))
+    // 无数据 on Base地 is a flag, not a city: a city could be called anything.
+    await pickCity(filterSelect('Base地'), '无数据')
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ workplace_id: -1, no_base_city: true })))
+    const none = list.mock.calls.at(-1)![0] ?? {}
+    expect(none.base_city).toBeUndefined()
+    expect(none.district_code).toBeUndefined()
 
     // Back to a real city: the flag goes away.
-    await choose(selectOf(screen, 'Base地'), '绍兴')
-    await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ base_city: '绍兴' })))
+    await pickCity(filterSelect('Base地'), '浙江', '绍兴')
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ district_code: '330600' })))
     expect(list.mock.calls.at(-1)![0]).not.toHaveProperty('no_base_city')
   })
 
@@ -159,18 +244,50 @@ describe('EmployeeListPage: workplace and Base地 in the list', () => {
     const list = show()
     await screen.findByText('张三')
     await userEvent.click(screen.getByRole('button', { name: '更多筛选' }))
-    expect(await optionNames(selectOf(screen, '职场'))).toEqual(['全部', '陆家嘴（我司）', '北京办公室（我司）', '杭州办公室（子公司）', '广州办公室（我司）', '无数据'])
-    await choose(selectOf(screen, '职场'), '陆家嘴（我司）')
-    await userEvent.keyboard('{Escape}')
-    await choose(selectOf(screen, '公司'), '子公司')
+    expect(await filterOptions('职场')).toEqual(['全部', '陆家嘴（我司）', '北京办公室（我司）', '杭州办公室（子公司）', '广州办公室（我司）', '无数据'])
+    await chooseFilter('职场', '陆家嘴（我司）')
+    await chooseFilter('公司', '子公司')
     await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ company_id: 2, workplace_id: 10 })))
+    // The company sits in the same panel now, so choosing one leaves the panel open.
+    expect(screen.getByRole('button', { name: '更多筛选' })).toHaveAttribute('aria-expanded', 'true')
+    expect(await filterOptions('职场')).toEqual(['全部', '陆家嘴（我司）', '北京办公室（我司）', '杭州办公室（子公司）', '广州办公室（我司）', '无数据'])
+  })
+
+  it('keeps the company and the project in 更多筛选, so the row itself stays short', async () => {
+    show()
+    await screen.findByText('张三')
+    // the panel mounts only once opened: away from it, neither is reachable at all
+    expect(screen.queryByRole('combobox', { name: '公司' })).toBeNull()
+    expect(screen.queryByRole('combobox', { name: '项目' })).toBeNull()
+    // a filter that stays in the row was not dragged in with them
+    expect(filterSelect('部门')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: '更多筛选' }))
-    expect(await optionNames(selectOf(screen, '职场'))).toEqual(['全部', '陆家嘴（我司）', '北京办公室（我司）', '杭州办公室（子公司）', '广州办公室（我司）', '无数据'])
+    expect(await screen.findByRole('combobox', { name: '公司' })).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: '项目' })).toBeInTheDocument()
+  })
+
+  it('counts a chosen company or project in the badge, so a filter behind the panel still shows', async () => {
+    const list = show()
+    await screen.findByText('张三')
+    await userEvent.click(screen.getByRole('button', { name: '更多筛选' }))
+    await chooseFilter('公司', '子公司')
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ company_id: 2 })))
+    expect(document.querySelector('.ant-badge-count')).toHaveTextContent('1')
+  })
+
+  it('starts on the company the address names, for the dashboard card it was opened from', async () => {
+    const list = show(workplaces, [], [], [zhang, li, wang], '/employees?company_id=2')
+    await screen.findByText('张三')
+    expect(list).toHaveBeenCalledWith(expect.objectContaining({ company_id: 2 }))
+    // the reader owns the filters from then on: the panel opens on the company and it shows in the badge
+    expect(document.querySelector('.ant-badge-count')).toHaveTextContent('1')
+    await userEvent.click(screen.getByRole('button', { name: '更多筛选' }))
+    expect(selectBox(await screen.findByRole('combobox', { name: '公司' }))).toHaveTextContent('子公司')
   })
 
   it('filters by project and supports "无数据" (-1) on both project and department filters', async () => {
     const list = vi.spyOn(employeeApi, 'list').mockResolvedValue(ok({ items: [zhang, li, wang], total: 3, page: 1, pageSize: 20 }))
-    vi.spyOn(employeeApi, 'baseCities').mockResolvedValue(ok(suggestions))
+    mockDistrict()
     vi.spyOn(employeeApi, 'get').mockImplementation(async (id: number) => ok([zhang, li, wang].find((e) => e.id === id)!))
     vi.spyOn(companyApi, 'list').mockResolvedValue(ok(companies))
     vi.spyOn(workplaceApi, 'list').mockResolvedValue(ok(workplaces))
@@ -181,15 +298,19 @@ describe('EmployeeListPage: workplace and Base地 in the list', () => {
     renderWithProviders(<EmployeeListPage />)
     await screen.findByText('张三')
 
-    expect(await optionNames(selectOf(screen, '项目'))).toEqual(['全部', '项目A', '无数据'])
-    await choose(selectOf(screen, '项目'), '项目A')
+    await userEvent.click(screen.getByRole('button', { name: '更多筛选' }))
+    expect(await filterOptions('项目')).toEqual(['全部', '项目A', '无数据'])
+    await chooseFilter('项目', '项目A')
     await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ project_id: 50 })))
 
-    await choose(selectOf(screen, '项目'), '无数据')
+    await chooseFilter('项目', '无数据')
     await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ project_id: -1 })))
 
+    // 部门 stays in the row itself, so close the panel before reaching for it.
+    await userEvent.click(screen.getByRole('button', { name: '更多筛选' }))
+
     // Department filter "无数据"
-    await userEvent.click(document.querySelector('input[aria-haspopup="true"]')!)
+    await userEvent.click(filterSelect('部门'))
     await userEvent.click(await screen.findByText('无数据', { selector: 'span' }))
     await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ department_id: -1 })))
   })
@@ -199,24 +320,23 @@ describe('EmployeeListPage: workplace and Base地 in the list', () => {
     await screen.findByText('张三')
     await userEvent.click(screen.getByRole('button', { name: '更多筛选' }))
 
-    const level = selectOf(screen, '岗位层级')
-    expect(level).toHaveAttribute('aria-disabled', 'true')
+    expect(filterSelect('岗位层级')).toBeDisabled()
 
-    await choose(selectOf(screen, '岗位'), '研发工程师')
+    await chooseFilter('岗位', '研发工程师')
     await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ position: '研发工程师' })))
-    expect(level).not.toHaveAttribute('aria-disabled', 'true')
-    expect(await optionNames(level)).toEqual(['全部', '实习', '初级', '中级', '高级', '资深', '专家'])
+    expect(filterSelect('岗位层级')).not.toBeDisabled()
+    expect(await filterOptions('岗位层级')).toEqual(['全部', '实习', '初级', '中级', '高级', '资深', '专家'])
 
-    await choose(level, '中级')
+    await chooseFilter('岗位层级', '中级')
     await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ position: '研发工程师', base_level: 'mid' })))
 
-    await choose(level, '全部')
+    await chooseFilter('岗位层级', '全部')
     await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ position: '研发工程师', base_level: '' })))
 
     // A new position starts from 全部 again.
-    await choose(level, '高级')
+    await chooseFilter('岗位层级', '高级')
     await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ base_level: 'senior' })))
-    await choose(selectOf(screen, '岗位'), '产品经理')
+    await chooseFilter('岗位', '产品经理')
     await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ position: '产品经理', base_level: '' })))
   })
 })
@@ -225,14 +345,14 @@ describe('EmployeeListPage: workplace and Base地 in the form', () => {
   it('offers every active workplace whatever the company, and keeps the choice when the company changes', async () => {
     show()
     const dialog = await openAdd()
-    expect(selectOf(dialog, '公司')).toHaveTextContent('我司')
+    expect(selectBox(selectOf(dialog, '公司'))).toHaveTextContent('我司')
     const workplace = selectOf(dialog, '职场')
     expect(await optionNames(workplace)).toEqual(['不设置', '陆家嘴我司', '杭州办公室我司', '广州办公室我司']) // name and type tag
-    await choose(workplace, '广州办公室 我司')
-    expect(workplace).toHaveTextContent('广州办公室')
+    await choose(workplace, '广州办公室')
+    expect(selectBox(workplace)).toHaveTextContent('广州办公室')
 
     await choose(selectOf(dialog, '公司'), '子公司')
-    expect(selectOf(dialog, '职场')).toHaveTextContent('广州办公室')
+    expect(selectBox(selectOf(dialog, '职场'))).toHaveTextContent('广州办公室')
     expect(await optionNames(selectOf(dialog, '职场'))).toEqual(['不设置', '陆家嘴我司', '杭州办公室我司', '广州办公室我司'])
   })
 
@@ -240,12 +360,12 @@ describe('EmployeeListPage: workplace and Base地 in the form', () => {
     show([wp(10, 1, '陆家嘴'), wp(13, 1, '广州办公室'), wp(14, 1, '阿里驻场', { type: 'isv' })])
     const dialog = await openAdd()
     const workplace = selectOf(dialog, '职场')
-    await userEvent.click(workplace)
-    const options = await screen.findAllByRole('option')
+    const dropdown = await openSelect(workplace)
+    const options = Array.from(dropdown.querySelectorAll('.ant-select-item-option'))
     expect(options.map((o) => o.textContent)).toEqual(['不设置', '陆家嘴我司', '广州办公室我司', '阿里驻场ISV'])
-    expect(within(options[3]).getByText('ISV')).toHaveClass('MuiChip-label')
-    await userEvent.click(options[3])
-    expect(workplace).toHaveTextContent(/^阿里驻场$/)
+    expect(within(options[3] as HTMLElement).getByText('ISV')).toHaveClass('ant-tag')
+    await userEvent.click(within(dropdown).getByTitle('阿里驻场'))
+    expect(selectBox(workplace)).toHaveTextContent(/^阿里驻场$/)
   })
 
   it('says so when there is no active workplace', async () => {
@@ -254,38 +374,95 @@ describe('EmployeeListPage: workplace and Base地 in the form', () => {
     expect(await within(dialog).findByText(/还没有可选的职场/)).toBeInTheDocument()
   })
 
-  it('suggests the Base地 list and also takes any other text', async () => {
+  it('offers the province-and-city dictionary, and stops at the province for a municipality', async () => {
     show()
     const dialog = await openAdd()
-    const input = baseCityInput(dialog)
-    expect(input).toHaveAttribute('maxlength', '50')
-    await userEvent.click(input)
-    expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual(['北京', '上海', '绍兴'])
-    await userEvent.click(screen.getByRole('option', { name: '上海' }))
-    expect(input).toHaveValue('上海')
-    await userEvent.clear(input)
-    await userEvent.type(input, '成都')
-    expect(input).toHaveValue('成都')
+    // nothing picked: the box below the picker is where a city outside the dictionary goes
+    const picker = cityOf(dialog, 'Base地')
+    expect(cityText(dialog)).toHaveAttribute('maxlength', '50')
+    await userEvent.click(picker)
+    const panel = cityPanel()
+    expect(await within(panel).findByTitle('浙江')).toBeInTheDocument()
+    expect(Array.from(panel.querySelectorAll('.ant-cascader-menu-item-content')).map((node) => node.textContent))
+      .toEqual(['其他（手填）', '北京', '上海', '浙江'])
+    // 浙江 is a province with cities under it; 上海 has none, so the province itself is the answer
+    await userEvent.click(within(panel).getByTitle('上海'))
+    expect(cityBox(picker)).toHaveTextContent('上海')
+    expect(within(dialog).queryByRole('textbox', { name: '其他城市' })).not.toBeInTheDocument()
   })
 
-  it('offers the whole Base地 list when the employee already has a city (not only the matches of that text)', async () => {
+  it('takes a city that is not in the dictionary as 其他（手填）', async () => {
+    show()
+    const dialog = await openAdd()
+    await pickCity(cityOf(dialog, 'Base地'), '其他（手填）')
+    // 其他（手填） is the no-code side: the picker holds no district of its own, the box below is where the answer
+    // goes (and it is already there before anything is picked, which is where a typed city belongs)
+    const text = cityText(dialog)
+    await userEvent.type(text, '成都')
+    expect(text).toHaveValue('成都')
+    expect(cityBox(cityOf(dialog, 'Base地'))).not.toHaveTextContent('浙江')
+  })
+
+  it('starts an edit from the district the employee already has', async () => {
     show()
     const dialog = await openEdit('张三')
-    await userEvent.click(baseCityInput(dialog))
-    expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual(['北京', '上海', '绍兴'])
-    await userEvent.click(screen.getByRole('option', { name: '绍兴' }))
-    expect(baseCityInput(dialog)).toHaveValue('绍兴')
+    const picker = cityOf(dialog, 'Base地')
+    expect(cityBox(picker)).toHaveTextContent('浙江 / 杭州')
+    await pickCity(picker, '浙江', '绍兴')
+    await waitFor(() => expect(cityBox(picker)).toHaveTextContent('浙江 / 绍兴'))
   })
 
-  it('creates with the workplace and the trimmed Base地', async () => {
+  it('creates with the district picked from 省 → 市, sending its code and no text', async () => {
     show()
     const create = vi.spyOn(employeeApi, 'create').mockResolvedValue(ok(li))
     const dialog = await openAdd()
     await userEvent.type(within(dialog).getByLabelText(/^姓名/), '赵六')
-    await choose(selectOf(dialog, '职场'), '广州办公室 我司')
-    await userEvent.type(baseCityInput(dialog), '  成都 ')
+    await pickCity(cityOf(dialog, 'Base地'), '浙江', '杭州')
+    await save(dialog)
+    await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ name: '赵六', district_code: '330100' })))
+    expect(create.mock.calls[0][0]).not.toHaveProperty('base_city')
+  })
+
+  it('creates with the workplace and the trimmed city typed as 其他（手填）', async () => {
+    show()
+    const create = vi.spyOn(employeeApi, 'create').mockResolvedValue(ok(li))
+    const dialog = await openAdd()
+    await userEvent.type(within(dialog).getByLabelText(/^姓名/), '赵六')
+    await choose(selectOf(dialog, '职场'), '广州办公室')
+    // the workplace filled the Base地 with its own city; 其他（手填）is where the reader puts theirs instead
+    await pickCity(cityOf(dialog, 'Base地'), '其他（手填）')
+    await userEvent.type(cityText(dialog), '  成都 ')
     await save(dialog)
     await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ name: '赵六', company_id: 1, workplace_id: 13, base_city: '成都' })))
+    expect(create.mock.calls[0][0]).not.toHaveProperty('district_code')
+  })
+
+  it('fills an empty Base地 from the workplace that is picked, and leaves one the reader chose alone', async () => {
+    show()
+    const create = vi.spyOn(employeeApi, 'create').mockResolvedValue(ok(li))
+    const dialog = await openAdd()
+    await userEvent.type(within(dialog).getByLabelText(/^姓名/), '赵六')
+    // 广州办公室 sits in 绍兴: picking it answers the Base地 nobody has answered yet
+    await choose(selectOf(dialog, '职场'), '广州办公室')
+    expect(cityBox(cityOf(dialog, 'Base地'))).toHaveTextContent('浙江 / 绍兴')
+    // what the reader picks comes first, also when another workplace is chosen afterwards
+    await pickCity(cityOf(dialog, 'Base地'), '浙江', '杭州')
+    await choose(selectOf(dialog, '职场'), '不设置')
+    await choose(selectOf(dialog, '职场'), '广州办公室')
+    expect(cityBox(cityOf(dialog, 'Base地'))).toHaveTextContent('浙江 / 杭州')
+    await save(dialog)
+    await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ workplace_id: 13, district_code: '330100' })))
+  })
+
+  it('fills an empty Base地 when the workplace is changed on an edit', async () => {
+    show()
+    const update = vi.spyOn(employeeApi, 'update').mockResolvedValue(ok(li))
+    // 李四 has neither a Base地 nor a workplace
+    const dialog = await openEdit('李四')
+    await choose(selectOf(dialog, '职场'), '广州办公室')
+    expect(cityBox(cityOf(dialog, 'Base地'))).toHaveTextContent('浙江 / 绍兴')
+    await save(dialog)
+    await waitFor(() => expect(update).toHaveBeenCalledWith(2, expect.objectContaining({ workplace_id: 13, district_code: '330600' })))
   })
 
   it('creates without either when none is given (nothing sent)', async () => {
@@ -298,6 +475,7 @@ describe('EmployeeListPage: workplace and Base地 in the form', () => {
     const body = create.mock.calls[0][0]
     expect(body.workplace_id).toBeUndefined()
     expect(body.base_city).toBeUndefined()
+    expect(body.district_code).toBeUndefined()
   })
 
   it('marks a new employee as internal when the box is unchecked', async () => {
@@ -332,17 +510,19 @@ describe('EmployeeListPage: workplace and Base地 in the form', () => {
     show()
     const update = vi.spyOn(employeeApi, 'update').mockResolvedValue(ok(zhang))
     const dialog = await openEdit('张三')
-    expect(selectOf(dialog, '职场')).toHaveTextContent('陆家嘴')
-    expect(baseCityInput(dialog)).toHaveValue('上海')
+    expect(selectBox(selectOf(dialog, '职场'))).toHaveTextContent('陆家嘴')
+    expect(cityBox(cityOf(dialog, 'Base地'))).toHaveTextContent('浙江 / 杭州')
     await save(dialog)
-    await waitFor(() => expect(update).toHaveBeenCalledWith(1, expect.objectContaining({ company_id: 1, workplace_id: 10, base_city: '上海' })))
+    await waitFor(() => expect(update).toHaveBeenCalledWith(1, expect.objectContaining({ company_id: 1, workplace_id: 10, district_code: '330100' })))
+    // one answer: a code is sent, the text side is left to the server to clear
+    expect(update.mock.calls[0][1]).not.toHaveProperty('base_city')
   })
 
   it('keeps an inactive workplace the employee already has, marked as inactive', async () => {
     show()
     const update = vi.spyOn(employeeApi, 'update').mockResolvedValue(ok(wang))
     const dialog = await openEdit('王五')
-    expect(selectOf(dialog, '职场')).toHaveTextContent('北京办公室（已停用）')
+    expect(selectBox(selectOf(dialog, '职场'))).toHaveTextContent('北京办公室（已停用）')
     await save(dialog)
     await waitFor(() => expect(update).toHaveBeenCalledWith(3, expect.objectContaining({ workplace_id: 11 })))
   })
@@ -355,29 +535,31 @@ describe('EmployeeListPage: workplace and Base地 in the form', () => {
     vi.spyOn(employeeApi, 'list').mockResolvedValue(ok({ items: [gone], total: 1, page: 1, pageSize: 20 }))
     await userEvent.click(screen.getByRole('button', { name: '刷新' }))
     const dialog = await openEdit('孙七')
-    expect(selectOf(dialog, '职场')).toHaveTextContent('已撤销职场（已停用）')
+    expect(selectBox(selectOf(dialog, '职场'))).toHaveTextContent('已撤销职场（已停用）')
     await save(dialog)
     await waitFor(() => expect(update).toHaveBeenCalledWith(4, expect.objectContaining({ workplace_id: 99 })))
   })
 
-  it('trims the Base地 on an edit', async () => {
+  it('trims a city typed as 其他（手填） on an edit, and sends no code', async () => {
     show()
     const update = vi.spyOn(employeeApi, 'update').mockResolvedValue(ok(zhang))
     const dialog = await openEdit('张三')
-    await userEvent.clear(baseCityInput(dialog))
-    await userEvent.type(baseCityInput(dialog), '  深圳 ')
+    // the employee is in a district; typing a city moves them to 其他（手填）
+    await pickCity(cityOf(dialog, 'Base地'), '其他（手填）')
+    await userEvent.type(cityText(dialog), '  深圳 ')
     await save(dialog)
     await waitFor(() => expect(update).toHaveBeenCalledWith(1, expect.objectContaining({ base_city: '深圳' })))
+    expect(update.mock.calls[0][1]).not.toHaveProperty('district_code')
   })
 
-  it('clears the workplace with 0 and the Base地 with an empty string (always sent on an edit)', async () => {
+  it('clears the workplace with 0 and the Base地 with the empty pair (always sent on an edit)', async () => {
     show()
     const update = vi.spyOn(employeeApi, 'update').mockResolvedValue(ok(zhang))
     const dialog = await openEdit('张三')
     await choose(selectOf(dialog, '职场'), '不设置')
-    await userEvent.clear(baseCityInput(dialog))
+    await clearCity(cityOf(dialog, 'Base地'))
     await save(dialog)
-    await waitFor(() => expect(update).toHaveBeenCalledWith(1, expect.objectContaining({ workplace_id: 0, base_city: '' })))
+    await waitFor(() => expect(update).toHaveBeenCalledWith(1, expect.objectContaining({ workplace_id: 0, district_code: null, base_city: '' })))
   })
 
   it('keeps the workplace when the company is changed in an edit', async () => {
@@ -385,9 +567,24 @@ describe('EmployeeListPage: workplace and Base地 in the form', () => {
     const update = vi.spyOn(employeeApi, 'update').mockResolvedValue(ok(zhang))
     const dialog = await openEdit('张三')
     await choose(selectOf(dialog, '公司'), '子公司')
-    expect(selectOf(dialog, '职场')).toHaveTextContent('陆家嘴')
+    expect(selectBox(selectOf(dialog, '职场'))).toHaveTextContent('陆家嘴')
     await save(dialog)
-    await waitFor(() => expect(update).toHaveBeenCalledWith(1, expect.objectContaining({ company_id: 2, workplace_id: 10, base_city: '上海' })))
+    await waitFor(() => expect(update).toHaveBeenCalledWith(1, expect.objectContaining({ company_id: 2, workplace_id: 10, district_code: '330100' })))
+  })
+
+  it('a batch writes the Base地 the way an edit does: the code, or the typed city', async () => {
+    show()
+    const update = vi.spyOn(employeeApi, 'update').mockResolvedValue(ok(zhang))
+    await userEvent.click(within(await rowOf('张三')).getByRole('checkbox'))
+    await userEvent.click(screen.getByRole('button', { name: '批量调整属性' }))
+    const dialog = await screen.findByRole('dialog', { name: '批量调整员工属性' })
+    // 部门 is ticked to begin with and wants a department; the Base地 is what this batch is about
+    await userEvent.click(within(dialog).getByRole('checkbox', { name: '调整所属部门' }))
+    await userEvent.click(within(dialog).getByRole('checkbox', { name: '调整 Base 地' }))
+    await pickCity(cityOf(dialog, 'Base地'), '浙江', '绍兴')
+    await userEvent.click(within(dialog).getByRole('button', { name: '保存' }))
+    await waitFor(() => expect(update).toHaveBeenCalledWith(1, expect.objectContaining({ district_code: '330600' })))
+    expect(update.mock.calls[0][1]).not.toHaveProperty('base_city')
   })
 
   it('keeps the workplace when the same company is chosen again', async () => {
@@ -395,7 +592,7 @@ describe('EmployeeListPage: workplace and Base地 in the form', () => {
     const update = vi.spyOn(employeeApi, 'update').mockResolvedValue(ok(zhang))
     const dialog = await openEdit('张三')
     await choose(selectOf(dialog, '公司'), '我司')
-    expect(selectOf(dialog, '职场')).toHaveTextContent('陆家嘴')
+    expect(selectBox(selectOf(dialog, '职场'))).toHaveTextContent('陆家嘴')
     await save(dialog)
     await waitFor(() => expect(update).toHaveBeenCalledWith(1, expect.objectContaining({ workplace_id: 10 })))
   })
@@ -410,6 +607,8 @@ describe('EmployeeListPage: the narrow name column', () => {
     await userEvent.click(refreshBtn)
     refreshBtn.blur()
     await userEvent.unhover(refreshBtn)
+    // antd hides a tooltip after a short leave delay, so the refresh one is still up for a moment.
+    await waitFor(() => expect(screen.queryByRole('tooltip')).not.toBeInTheDocument())
     const row = await rowOf('欧阳娜娜')
     expect(within(row).getByText('(Nana Ouyang)', { exact: false })).toBeInTheDocument()
     await userEvent.hover(within(row).getByText('欧阳娜娜', { exact: false }))
@@ -429,7 +628,7 @@ describe('EmployeeListPage: details drawer', () => {
     await userEvent.click(within(row).getByText('张三'))
     const drawer = await screen.findByRole('dialog', { name: '员工详情' })
     expect(within(drawer).getByText('公司').parentElement).toHaveTextContent('公司盛世云图')
-    expect(within(drawer).getByText('Base地').parentElement).toHaveTextContent('Base地上海')
+    expect(within(drawer).getByText('Base地').parentElement).toHaveTextContent('Base地浙江 / 杭州')
     expect(within(drawer).getByText('职场').parentElement).toHaveTextContent('职场陆家嘴')
     expect(within(drawer).getByText('入职日期').parentElement).toHaveTextContent('入职日期2024-03-15')
   })
@@ -458,6 +657,18 @@ describe('EmployeeListPage: import', () => {
     expect(within(row).getByText('天府软件园')).toBeInTheDocument()
     const empty = within(dialog).getByText('李小红').closest('tr') as HTMLElement
     expect(within(empty).getAllByText('-').length).toBeGreaterThanOrEqual(2)
+  })
+
+  it('names each editable preview cell after its column and the row it edits', async () => {
+    show()
+    await upload('姓名,工号,等级,入职日期\n王小明,E100,高级,2024-01-15\n')
+    const dialog = await screen.findByRole('dialog')
+    const row = (await within(dialog).findByText('王小明')).closest('tr') as HTMLElement
+
+    expect(within(row).getByLabelText('工号（王小明 行）')).toHaveValue('E100')
+    expect(within(row).getByLabelText('入职日期（王小明 行）')).toHaveValue('2024-01-15')
+    expect(within(row).getByRole('combobox', { name: '员工等级（王小明 行）' })).toBeInTheDocument()
+    expect(within(row).getByRole('combobox', { name: '部门（留空不修改）（王小明 行）' })).toBeInTheDocument()
   })
 
   it('keeps the department optional: a blank cell reads 留空 and is sent without departments', async () => {
@@ -502,8 +713,9 @@ describe('EmployeeListPage: import', () => {
     const dialog = await screen.findByRole('dialog')
     expect(await within(dialog).findByText(/找不到唯一对应的部门/)).toBeInTheDocument()
     const row = within(dialog).getByText('王小明').closest('tr') as HTMLElement
-    await userEvent.click(within(row).getAllByRole('combobox').at(-1)!)
-    await userEvent.click(await screen.findByRole('option', { name: '子公司' }))
+    const department = within(row).getAllByRole('combobox').at(-1)!
+    const dropdown = await openSelect(department)
+    await userEvent.click(within(dropdown).getByTitle('子公司'))
     await waitFor(() => expect(within(dialog).queryByText(/找不到唯一对应的部门/)).not.toBeInTheDocument())
   })
 })
@@ -548,7 +760,7 @@ describe('EmployeeListPage: the personal fields and the pay', () => {
 
   const openDetails = async (goToHr = true) => {
     vi.spyOn(employeeApi, 'list').mockResolvedValue(ok({ items: [withPersonal, li, wang], total: 3, page: 1, pageSize: 20 }))
-    vi.spyOn(employeeApi, 'baseCities').mockResolvedValue(ok(suggestions))
+    mockDistrict()
     vi.spyOn(employeeApi, 'get').mockResolvedValue(ok(withPersonal))
     vi.spyOn(employeeApi, 'getAuditLogs').mockResolvedValue(ok({ items: [], total: 0 }))
     const hrProfile = vi.spyOn(employeeApi, 'listSalaryRecords').mockResolvedValue(ok([{ id: 1, employee_id: 1, kind: 'onboarding', salary: 25000, salary_frequency: 'monthly', effective_date: '2025-01-01', reason: '', created_by: 'admin', created_at: '2025-01-01T00:00:00Z', status: 'current' }]))
@@ -620,7 +832,7 @@ describe('EmployeeListPage: projects in the list', () => {
 
   const showProjects = () => {
     vi.spyOn(employeeApi, 'list').mockResolvedValue(ok({ items: [busy, idle], total: 2, page: 1, pageSize: 20 }))
-    vi.spyOn(employeeApi, 'baseCities').mockResolvedValue(ok([]))
+    mockDistrict()
     vi.spyOn(companyApi, 'list').mockResolvedValue(ok(companies))
     vi.spyOn(workplaceApi, 'list').mockResolvedValue(ok([]))
     vi.spyOn(departmentApi, 'tree').mockResolvedValue(ok({ departments: [] }) as never)
@@ -836,7 +1048,7 @@ describe('EmployeeListPage: the employment views', () => {
   it('reads former staff newest resignation first, with the date, the tenure and their last department', async () => {
     const list = show(workplaces, [], [], [staying, left, leaving])
     await screen.findByText('张三')
-    await userEvent.click(screen.getByRole('button', { name: '已离职' }))
+    await userEvent.click(viewSwitch('已离职'))
 
     await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({
       employment: 'left', sort: 'resign_date', order: 'desc',
@@ -863,7 +1075,7 @@ describe('EmployeeListPage: the employment views', () => {
     await userEvent.click(screen.getByLabelText('仅看待离职'))
     await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ employment: 'upcoming' })))
 
-    await userEvent.click(screen.getByRole('button', { name: '全部' }))
+    await userEvent.click(viewSwitch('全部'))
     await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ employment: 'all' })))
     expect(list.mock.calls.at(-1)![0]).not.toHaveProperty('upcomingOnly')
     expect(screen.queryByLabelText('仅看待离职')).not.toBeInTheDocument()
@@ -872,11 +1084,112 @@ describe('EmployeeListPage: the employment views', () => {
   it('exports what the open view shows, under its own name', async () => {
     const list = show(workplaces, [], [], [staying, left])
     await screen.findByText('张三')
-    await userEvent.click(screen.getByRole('button', { name: '已离职' }))
+    await userEvent.click(viewSwitch('已离职'))
     await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ employment: 'left' })))
     list.mockClear()
     await userEvent.click(screen.getByRole('button', { name: '导出' }))
     // the export re-reads with the same view, without the page it shows now
     await waitFor(() => expect(list).toHaveBeenCalledWith(expect.objectContaining({ employment: 'left', page: 1, page_size: 1000 })))
+  })
+
+  it('writes the dictionary name of the Base地 into the file, and the city that was typed when there is none', async () => {
+    show(workplaces, [], [], [zhang, li, wang])
+    await screen.findByText('张三')
+    await userEvent.click(screen.getByRole('button', { name: '导出' }))
+    const written = vi.mocked(exportToExcel)
+    await waitFor(() => expect(written).toHaveBeenCalled())
+    const [, columns, rows] = written.mock.calls.at(-1) as [string, { header: string; value: (r: Employee) => unknown }[], Employee[]]
+    const baseCity = columns.find((c) => c.header === 'Base地')
+    expect(baseCity).toBeDefined()
+    // 张三 picked 浙江 / 杭州 from the dictionary, 王五 typed 北京, 李四 has nothing
+    expect(rows.map((r) => baseCity!.value(r))).toEqual(['浙江 / 杭州', '', '北京'])
+  })
+})
+
+// The strip wraps on a narrow window, and a control that arrives on a line of its own still has to say what it is:
+// a placeholder or a bare funnel icon no longer carries that, so each field wears its name.
+describe('EmployeeListPage: the filters name themselves', () => {
+  it('writes the name of every control in the row, not only in its aria-label', async () => {
+    show()
+    await screen.findByText('张三')
+    for (const name of ['姓名/工号', '状态', '部门']) {
+      // 状态 and 部门 are also column headers, so the name being anywhere on screen is what counts
+      expect(screen.getAllByText(name).length).toBeGreaterThan(0)
+    }
+    // the panel button says what it opens rather than showing a funnel on its own
+    expect(screen.getByRole('button', { name: '更多筛选' })).toHaveTextContent('筛选')
+  })
+
+  it('names each dropdown in the 更多筛选 panel', async () => {
+    show()
+    await screen.findByText('张三')
+    await userEvent.click(screen.getByRole('button', { name: '更多筛选' }))
+    for (const name of ['公司', '项目', '岗位', '岗位层级', '职场', '性别', 'Base地']) {
+      expect(await screen.findByRole('combobox', { name })).toBeInTheDocument()
+      // the name is on screen too, not just the accessible name
+      expect(screen.getAllByText(name).length).toBeGreaterThan(0)
+    }
+  })
+})
+
+// Every check the page used to make at submit now lives in the form, so its message is written under the field it
+// belongs to and nothing is sent while it stands.
+describe('EmployeeListPage: what the forms refuse', () => {
+  it('writes under the name what a new employee is missing, and sends nothing', async () => {
+    show()
+    const create = vi.spyOn(employeeApi, 'create')
+    const dialog = await openAdd()
+    await save(dialog)
+    expect(await within(dialog).findByText('请填写必填字段')).toBeInTheDocument()
+    expect(create).not.toHaveBeenCalled()
+
+    await userEvent.type(within(dialog).getByLabelText(/^姓名/), '赵六')
+    await save(dialog)
+    await waitFor(() => expect(create).toHaveBeenCalled())
+  })
+
+  it('writes under the day what a resignation is missing, and sends nothing', async () => {
+    show()
+    vi.spyOn(allocationApi, 'listAssignments').mockResolvedValue(ok({ items: [], total: 0, page: 1, page_size: 100 }) as never)
+    vi.spyOn(assetApi, 'list').mockResolvedValue(ok({ items: [], total: 0, page: 1, page_size: 200 }) as never)
+    const resign = vi.spyOn(employeeApi, 'resign')
+    await userEvent.click(within(await rowOf('张三')).getByRole('button', { name: '办理离职' }))
+    const dialog = await screen.findByRole('dialog', { name: /张三/ })
+    fireEvent.change(within(dialog).getByLabelText(/^离职日期/), { target: { value: '' } })
+    await userEvent.click(within(dialog).getByRole('button', { name: '确认办理离职' }))
+    expect(await within(dialog).findByText('请选择离职日期')).toBeInTheDocument()
+    expect(resign).not.toHaveBeenCalled()
+  })
+
+  it('writes what a batch is missing under the box that asks for it, and sends nothing', async () => {
+    show()
+    const update = vi.spyOn(employeeApi, 'update')
+    await userEvent.click(within(await rowOf('张三')).getByRole('checkbox'))
+    await userEvent.click(screen.getByRole('button', { name: '批量调整属性' }))
+    const dialog = await screen.findByRole('dialog', { name: '批量调整员工属性' })
+
+    // nothing ticked: the first box carries the message for the whole question
+    await userEvent.click(within(dialog).getByRole('checkbox', { name: '调整所属部门' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: '保存' }))
+    expect(await within(dialog).findByText('请至少勾选一项要调整的属性')).toBeInTheDocument()
+
+    // a department batch with no department: the picker carries its own
+    await userEvent.click(within(dialog).getByRole('checkbox', { name: '调整所属部门' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: '保存' }))
+    expect(await within(dialog).findByText('请选择至少一个所属部门')).toBeInTheDocument()
+    expect(update).not.toHaveBeenCalled()
+  })
+
+  it('hands over the return box even for someone with no asset to hand back', async () => {
+    show()
+    vi.spyOn(allocationApi, 'listAssignments').mockResolvedValue(ok({ items: [], total: 0, page: 1, page_size: 100 }) as never)
+    vi.spyOn(assetApi, 'list').mockResolvedValue(ok({ items: [], total: 0, page: 1, page_size: 200 }) as never)
+    const resign = vi.spyOn(employeeApi, 'resign').mockResolvedValue(ok({ ...zhang, status: 'resigned', ended_assignments: 0, returned_assets: 0 }) as never)
+    await userEvent.click(within(await rowOf('张三')).getByRole('button', { name: '办理离职' }))
+    const dialog = await screen.findByRole('dialog', { name: /张三/ })
+    // the box is not drawn for an empty list: the day and the default answer still reach the server
+    expect(within(dialog).queryByRole('checkbox', { name: /归还/ })).not.toBeInTheDocument()
+    await userEvent.click(within(dialog).getByRole('button', { name: '确认办理离职' }))
+    await waitFor(() => expect(resign).toHaveBeenCalledWith(1, expect.objectContaining({ return_assets: true })))
   })
 })

@@ -1,7 +1,8 @@
-import { Box, IconButton, Typography } from '@mui/material'
-import { Star as StarIcon, StarBorder as StarBorderIcon } from '@mui/icons-material'
+import { Button } from 'antd'
+import { StarFilled, StarOutlined } from '@ant-design/icons'
 import { useTranslation } from 'react-i18next'
 import { toggleRating } from '../interviewUtils'
+import { Box, Text } from '@/ui'
 
 interface StarRatingInputProps {
   label: string
@@ -15,23 +16,23 @@ export function StarRatingInput({ label, value, onChange, disabled }: StarRating
   const { t } = useTranslation()
   return (
     <Box role="group" aria-label={label} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-      <Typography variant="body2" color="text.secondary" sx={{ width: 72, flexShrink: 0 }}>{label}</Typography>
+      <Text variant="body2" color="text.secondary" sx={{ width: 72, flexShrink: 0 }}>{label}</Text>
       <Box sx={{ display: 'flex' }}>
         {[1, 2, 3, 4, 5].map((n) => (
-          <IconButton
+          <Button
             key={n}
+            type="text"
             size="small"
             disabled={disabled}
             aria-label={t('recruit.label.stars', { count: n })}
             aria-pressed={value === n}
             onClick={() => onChange(toggleRating(value, n))}
-            sx={{ p: 0.25, color: n <= (value ?? 0) ? 'warning.main' : 'action.disabled' }}
-          >
-            {n <= (value ?? 0) ? <StarIcon /> : <StarBorderIcon />}
-          </IconButton>
+            style={{ padding: 2, color: n <= (value ?? 0) ? '#F59E0B' : '#A1A1AA' }}
+            icon={n <= (value ?? 0) ? <StarFilled aria-hidden /> : <StarOutlined aria-hidden />}
+          />
         ))}
       </Box>
-      {value != null && <Typography variant="caption" color="text.secondary">{t('recruit.label.ratingOutOf', { count: value })}</Typography>}
+      {value != null && <Text variant="caption" color="text.secondary">{t('recruit.label.ratingOutOf', { count: value })}</Text>}
     </Box>
   )
 }

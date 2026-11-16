@@ -1,49 +1,31 @@
 import { useState, useMemo, useCallback } from 'react'
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
+import { Alert, Button, Dropdown, Form, Input, Modal, Select, Tag, Tooltip, type MenuProps } from 'antd'
 import {
-  Card,
-  Box,
-  Button,
-  TextField,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
-  Chip,
-  FormControl,
-  InputLabel,
-  Select,
-  MenuItem,
-  Menu,
-  ListItemIcon,
-  ListItemText,
-  IconButton,
-  Tooltip,
-  Alert,
-  Typography,
-  Autocomplete,
-} from '@mui/material'
-import {
-  Add as AddIcon,
-  Refresh as RefreshIcon,
-  Edit as EditIcon,
-  Delete as DeleteIcon,
-  AdminPanelSettings as RoleIcon,
-  MoreVert as MoreVertIcon,
-  Block as BlockIcon,
-  CheckCircle as EnableIcon,
-  Link as LinkIcon,
-  ContentCopy as CopyIcon,
-} from '@mui/icons-material'
-import { GridColDef, type GridSortModel } from '@mui/x-data-grid'
+  PlusOutlined as AddIcon,
+  ReloadOutlined as RefreshIcon,
+  EditOutlined as EditIcon,
+  DeleteOutlined as DeleteIcon,
+  SafetyCertificateOutlined as RoleIcon,
+  MoreOutlined as MoreVertIcon,
+  StopOutlined as BlockIcon,
+  CheckCircleOutlined as EnableIcon,
+  LinkOutlined as LinkIcon,
+  CopyOutlined as CopyIcon,
+} from '@ant-design/icons'
+import type { ColumnDef, SortModel } from '@/components/table/types'
 import { userApi, type User, type Role } from '../api'
 import { employeeApi, type EmployeeOption } from '@/modules/employee/api'
-import { useToast, PageToolbar, DataTable, ListPageShell, InfoHint, DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS } from '@/components'
+import { useToast, DataTable, ListPageShell, InfoHint, DEFAULT_PAGE_SIZE } from '@/components'
+import { FilterBar } from '@/components/antd/FilterBar'
+import { FilterInput, FilterSelect } from '@/components/antd/FilterControls'
 import { apiErrorMessage } from '@/utils/apiError'
 import { useAuthStore } from '@/store/authStore'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { sortParams } from '@/utils/tableSort'
+import { Box, Field, Loading, Text } from '@/ui'
+import palette from '@/theme/palette'
 
 // The server answers with a full link when it knows the public address and with the
 // path otherwise; either way the admin gets something that opens in a browser.
@@ -51,12 +33,37 @@ function absoluteLink(link: { url: string; path: string }): string {
   return /^https?:\/\//.test(link.url) ? link.url : `${window.location.origin}${link.path}`
 }
 
+// What the employee picker calls an employee: name, employee number and department.
+function employeeLabel(opt: EmployeeOption): string {
+  return `${opt.name}${opt.employee_no ? ` (${opt.employee_no})` : ''}${opt.department_name ? ` · ${opt.department_name}` : ''}`
+}
+
+const DIALOG_FIELDS = { pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }
+// The fields are spaced by the dialog's own gap, so a form item brings no margin of its own.
+const NO_ITEM_MARGIN = { marginBottom: 0 }
+
+// The new account: who they are, and the person record they are, if any.
+interface CreateUserValues {
+  username: string
+  name: string
+  employee_id?: number
+}
+
+// The account being edited: the name and the person record it belongs to are what can change.
+interface EditUserValues {
+  name: string
+  employee_id: number | null
+}
+
+const EMPTY_CREATE_USER: CreateUserValues = { username: '', name: '' }
+const EMPTY_EDIT_USER: EditUserValues = { name: '', employee_id: null }
+
 export function UserListPage({ embedded = false }: { embedded?: boolean }) {
   const [search, setSearch] = useState('')
   const debouncedSearch = useDebouncedValue(search)
   const [statusFilter, setStatusFilter] = useState('')
   const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: DEFAULT_PAGE_SIZE })
-  const [sortModel, setSortModel] = useState<GridSortModel>([])
+  const [sortModel, setSortModel] = useState<SortModel>([])
 
   // Role assignment dialog
   const [roleDialogOpen, setRoleDialogOpen] = useState(false)
@@ -65,16 +72,18 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
 
   // Create user dialog. A new account has no password: its owner activates it with a
   // one-time link and signs in with a Passkey, so the form only asks who they are.
+  // The fields live in the form: it holds the values and marks what is empty, and hands over only a filled account.
+  const [createForm] = Form.useForm<CreateUserValues>()
   const [createDialogOpen, setCreateDialogOpen] = useState(false)
-  const [newUserForm, setNewUserForm] = useState<{ username: string; name: string; employee_id?: number }>({ username: '', name: '' })
 
   // The activation link just issued. It is shown once (the server keeps only a hash),
   // so the dialog stays until the admin has copied it.
   const [issuedLink, setIssuedLink] = useState<{ name: string; url: string; expires_at: string } | null>(null)
 
-  // Edit user dialog
+  // Edit user dialog: the name and the person record live in the form, the id is what the account already is.
+  const [editForm] = Form.useForm<EditUserValues>()
   const [editDialogOpen, setEditDialogOpen] = useState(false)
-  const [editUserForm, setEditUserForm] = useState<{ id: string; name: string; employee_id: number | null }>({ id: '', name: '', employee_id: null })
+  const [editUserId, setEditUserId] = useState('')
 
   // Delete user dialog
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
@@ -84,7 +93,7 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
   const [detailDialogOpen, setDetailDialogOpen] = useState(false)
   const [userDetailId, setUserDetailId] = useState<string | null>(null)
 
-  const [rowMenuAnchor, setRowMenuAnchor] = useState<null | HTMLElement>(null)
+  const [rowMenuOpen, setRowMenuOpen] = useState(false)
   const [rowMenuUser, setRowMenuUser] = useState<User | null>(null)
 
   const toast = useToast()
@@ -176,7 +185,7 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
     onSuccess: (created) => {
       toast.success(t('user.toast.createSuccess'))
       setCreateDialogOpen(false)
-      setNewUserForm({ username: '', name: '' })
+      createForm.resetFields()
       invalidateUsers()
       // The account is unusable until activated, so go straight to its link.
       invitationMutation.mutate({ user: created })
@@ -184,21 +193,21 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
     onError: (e: unknown) => toast.error(apiErrorMessage(e, t('user.toast.createError'))),
   })
 
-  const handleCreateUser = () => {
-    if (!newUserForm.username || !newUserForm.name) {
-      toast.error(t('common.toast.fillRequired')); return
-    }
-    createMutation.mutate(newUserForm)
+  const handleCreateUser = (values: CreateUserValues) => {
+    createMutation.mutate({ username: values.username, name: values.name, employee_id: values.employee_id })
   }
 
   const handleOpenEditDialog = useCallback((user: User) => {
-    setEditUserForm({
-      id: user.id,
+    setEditUserId(user.id)
+    // The dialog always starts at the account it edits: what was typed for another one, and what it said was missing,
+    // both go.
+    editForm.resetFields()
+    editForm.setFieldsValue({
       name: user.name,
       employee_id: user.employee?.id ?? user.employee_id ?? null,
     })
     setEditDialogOpen(true)
-  }, [])
+  }, [editForm])
 
   const updateMutation = useMutation({
     mutationFn: ({ id, ...data }: { id: string } & Partial<Record<string, unknown>>) =>
@@ -211,12 +220,11 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
     onError: (e: unknown) => toast.error(apiErrorMessage(e, t('user.toast.updateError'))),
   })
 
-  const handleEditUser = () => {
-    if (!editUserForm.name) { toast.error(t('user.toast.nameRequired')); return }
+  const handleEditUser = (values: EditUserValues) => {
     updateMutation.mutate({
-      id: editUserForm.id,
-      name: editUserForm.name,
-      employee_id: editUserForm.employee_id ?? 0,
+      id: editUserId,
+      name: values.name,
+      employee_id: values.employee_id ?? 0,
     })
   }
 
@@ -245,14 +253,42 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
 
   const detail = userDetailData?.data ?? null
 
-  const columns: GridColDef[] = useMemo(() => [
+  // The employee picker of both user forms: one employee, picked from the list, shown by its label.
+  const employeeSelectOptions = employeeOptions.map((opt) => ({ value: opt.id, label: employeeLabel(opt) }))
+
+  // The ⋮ menu of a row: what can be done to that person.
+  const rowMenuItems: NonNullable<MenuProps['items']> = [
+    { key: 'roles', icon: <RoleIcon aria-hidden />, label: t('user.action.setRole') },
+    ...(rowMenuUser?.status === 'active'
+      ? [{ key: 'link', icon: <LinkIcon aria-hidden />, label: t('user.action.activationLink') }]
+      : []),
+    rowMenuUser?.status === 'active'
+      ? { key: 'disable', icon: <BlockIcon aria-hidden style={{ color: palette.warning.main }} />, label: t('user.action.disable') }
+      : { key: 'enable', icon: <EnableIcon aria-hidden style={{ color: palette.success.main }} />, label: t('user.action.enable') },
+    { key: 'delete', danger: true, icon: <DeleteIcon aria-hidden style={{ color: palette.error.main }} />, label: t('common.action.delete') },
+  ]
+
+  const handleRowMenuClick = ({ key }: { key: string }) => {
+    const user = rowMenuUser
+    setRowMenuOpen(false)
+    if (!user) return
+    if (key === 'roles') handleOpenRoleDialog(user)
+    else if (key === 'link') invitationMutation.mutate({ user })
+    else if (key === 'disable') statusMutation.mutate({ userId: user.id, status: 'inactive' })
+    else if (key === 'enable') statusMutation.mutate({ userId: user.id, status: 'active' })
+    else if (key === 'delete') handleOpenDeleteDialog(user)
+  }
+
+  const columns: ColumnDef[] = useMemo(() => [
     { field: 'username', headerName: t('user.field.username'), width: 140 },
     { field: 'name', headerName: t('common.label.name'), width: 120 },
     {
       field: 'auth_type', headerName: t('user.field.authType'), width: 100,
       renderCell: (params) => (
         <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
-          <Chip label={params.value === 'local' ? t('user.authType.local') : t('user.authType.wecom')} size="small" color={params.value === 'local' ? 'primary' : 'secondary'} />
+          <Tag color={params.value === 'local' ? 'blue' : 'purple'}>
+            {params.value === 'local' ? t('user.authType.local') : t('user.authType.wecom')}
+          </Tag>
         </Box>
       ),
     },
@@ -265,7 +301,7 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
         return (
           <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
             <Tooltip title={t(n === 0 ? 'user.passkeys.none' : n === 1 ? 'user.passkeys.one' : 'user.passkeys.many')}>
-              <Chip label={n} size="small" variant={n === 0 ? 'outlined' : 'filled'} color={n === 0 ? 'default' : n === 1 ? 'warning' : 'success'} />
+              <Tag variant={n === 0 ? 'outlined' : 'filled'} color={n === 0 ? 'default' : n === 1 ? 'warning' : 'success'}>{n}</Tag>
             </Tooltip>
           </Box>
         )
@@ -275,8 +311,8 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
       field: 'roles', headerName: t('user.field.roles'), flex: 1.5, minWidth: 160, sortable: false,
       renderCell: (params) => (
         <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', height: '100%', gap: 0.5, py: 0.5 }}>
-          {params.value?.map((r: Role) => <Chip key={r.id} label={r.name} size="small" color="primary" variant="outlined" />)}
-          {(!params.value || params.value.length === 0) && <Chip label={t('user.role.unassigned')} size="small" color="default" />}
+          {params.value?.map((r: Role) => <Tag key={r.id} color="blue" variant="outlined">{r.name}</Tag>)}
+          {(!params.value || params.value.length === 0) && <Tag color="default">{t('user.role.unassigned')}</Tag>}
         </Box>
       ),
     },
@@ -284,10 +320,9 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
       field: 'status', headerName: t('common.label.status'), width: 90,
       renderCell: (params) => (
         <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
-          <Chip
-            label={params.value === 'active' ? t('user.status.active') : params.value === 'inactive' ? t('user.status.inactive') : t('user.status.suspended')}
-            color={params.value === 'active' ? 'success' : 'error'} size="small"
-          />
+          <Tag color={params.value === 'active' ? 'success' : 'error'}>
+            {params.value === 'active' ? t('user.status.active') : params.value === 'inactive' ? t('user.status.inactive') : t('user.status.suspended')}
+          </Tag>
         </Box>
       ),
     },
@@ -312,48 +347,86 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
       renderCell: (params) => (
         <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
           <Tooltip title={t('common.action.edit')}>
-            <IconButton size="small" onClick={() => handleOpenEditDialog(params.row)}><EditIcon fontSize="small" /></IconButton>
+            <Button
+              type="text"
+              size="small"
+              aria-label={t('common.action.edit')}
+              icon={<EditIcon aria-hidden />}
+              onClick={() => handleOpenEditDialog(params.row)}
+            />
           </Tooltip>
-          <IconButton size="small" onClick={(e) => { setRowMenuAnchor(e.currentTarget); setRowMenuUser(params.row) }}>
-            <MoreVertIcon fontSize="small" />
-          </IconButton>
+          <Dropdown
+            trigger={['click']}
+            open={rowMenuOpen}
+            onOpenChange={(open) => { setRowMenuOpen(open); if (!open) setRowMenuUser(null) }}
+            menu={{ items: rowMenuItems, onClick: handleRowMenuClick }}
+          >
+            <Button
+              type="text"
+              size="small"
+              icon={<MoreVertIcon aria-hidden />}
+              aria-label={t('common.label.actions')}
+              aria-haspopup="menu"
+              aria-expanded={rowMenuOpen || undefined}
+              onClick={() => setRowMenuUser(params.row)}
+            />
+          </Dropdown>
         </Box>
       ),
-    } satisfies GridColDef] : []),
-  ], [t, isAdmin, handleOpenEditDialog])
+    } satisfies ColumnDef] : []),
+    // the row menu follows the row it was opened from, so the columns are rebuilt when it moves
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  ], [t, isAdmin, handleOpenEditDialog, rowMenuOpen, rowMenuUser])
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['users'] })
 
+  const createButton = isAdmin && (
+    <Button type="primary" icon={<AddIcon aria-hidden />} onClick={() => setCreateDialogOpen(true)}>{t('user.action.create')}</Button>
+  )
+
+  const refreshButton = (
+    <Tooltip title={t('common.action.refresh')}>
+      <span>
+        <Button
+          type="text"
+          size="small"
+          onClick={refresh}
+          disabled={loading}
+          aria-label={t('common.action.refresh')}
+          icon={<RefreshIcon aria-hidden />}
+        />
+      </span>
+    </Tooltip>
+  )
+
   const toolbar = embedded ? (
-    <PageToolbar
+    <FilterBar
       filters={
         <>
-          <TextField
-            size="small" placeholder={t('user.filter.search')} value={search}
+          <FilterInput
+            size="small" label={t('user.filter.search')} value={search}
             onChange={(e) => { setSearch(e.target.value); setPaginationModel(m => ({ ...m, page: 0 })) }}
-            sx={{ width: 180 }}
+            style={{ width: 180 }}
           />
-          <FormControl size="small" sx={{ width: 110 }}>
-            <InputLabel>{t('common.label.status')}</InputLabel>
-            <Select value={statusFilter} label={t('common.label.status')} onChange={(e) => { setStatusFilter(e.target.value); setPaginationModel(m => ({ ...m, page: 0 })) }}>
-              <MenuItem value="">{t('common.option.all')}</MenuItem>
-              <MenuItem value="active">{t('user.status.active')}</MenuItem>
-              <MenuItem value="inactive">{t('user.status.inactive')}</MenuItem>
-              <MenuItem value="suspended">{t('user.status.suspended')}</MenuItem>
-            </Select>
-          </FormControl>
+          <FilterSelect
+            size="small"
+            label={t('common.label.status')}
+            value={statusFilter}
+            onChange={(next: string) => { setStatusFilter(next); setPaginationModel(m => ({ ...m, page: 0 })) }}
+            style={{ width: 110 }}
+            options={[
+              { value: '', label: t('common.option.all') },
+              { value: 'active', label: t('user.status.active') },
+              { value: 'inactive', label: t('user.status.inactive') },
+              { value: 'suspended', label: t('user.status.suspended') },
+            ]}
+          />
         </>
       }
       actions={
         <>
-          <Tooltip title={t('common.action.refresh')}>
-            <span>
-              <IconButton size="small" onClick={refresh} disabled={loading} aria-label={t('common.action.refresh')}>
-                <RefreshIcon fontSize="small" />
-              </IconButton>
-            </span>
-          </Tooltip>
-          {isAdmin && <Button variant="contained" startIcon={<AddIcon />} onClick={() => setCreateDialogOpen(true)}>{t('user.action.create')}</Button>}
+          {refreshButton}
+          {createButton}
         </>
       }
     />
@@ -364,56 +437,51 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
       {embedded ? (
         <Box sx={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, height: '100%' }}>
           {toolbar}
-          <Card sx={{ border: 'none', boxShadow: 'none', flex: 1, minHeight: 360, display: 'flex', flexDirection: 'column' }}>
-            <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-              <DataTable
-                rows={users}
-                columns={columns}
-                getRowId={(row) => row.id}
-                onRowClick={({ row }) => handleOpenDetailDialog(row as User)}
-                rowCount={total}
-                paginationMode="server"
-                paginationModel={paginationModel}
-                onPaginationModelChange={(pm) => setPaginationModel(pm)}
-                sortingMode="server"
-                sortModel={sortModel}
-                onSortModelChange={(model) => { setSortModel(model); setPaginationModel(m => ({ ...m, page: 0 })) }}
-                pageSizeOptions={PAGE_SIZE_OPTIONS}
-                loading={loading}
-              />
-            </Box>
-          </Card>
+          <Box sx={{ flex: 1, minHeight: 360, display: 'flex', flexDirection: 'column' }}>
+            <DataTable
+              rows={users}
+              columns={columns}
+              getRowId={(row) => row.id}
+              onRowClick={({ row }) => handleOpenDetailDialog(row as User)}
+              rowCount={total}
+              paginationMode="server"
+              paginationModel={paginationModel}
+              onPaginationModelChange={(pm) => setPaginationModel(pm)}
+              sortingMode="server"
+              sortModel={sortModel}
+              onSortModelChange={(model) => { setSortModel(model); setPaginationModel(m => ({ ...m, page: 0 })) }}
+              loading={loading}
+            />
+          </Box>
         </Box>
       ) : (
         <ListPageShell
           actions={
             <>
-              <Tooltip title={t('common.action.refresh')}>
-                <span>
-                  <IconButton size="small" onClick={refresh} disabled={loading} aria-label={t('common.action.refresh')}>
-                    <RefreshIcon fontSize="small" />
-                  </IconButton>
-                </span>
-              </Tooltip>
-              {isAdmin && <Button variant="contained" startIcon={<AddIcon />} onClick={() => setCreateDialogOpen(true)}>{t('user.action.create')}</Button>}
+              {refreshButton}
+              {createButton}
             </>
           }
           filters={
             <>
-              <TextField
-                size="small" placeholder={t('user.filter.search')} value={search}
+              <FilterInput
+                size="small" label={t('user.filter.search')} value={search}
                 onChange={(e) => { setSearch(e.target.value); setPaginationModel(m => ({ ...m, page: 0 })) }}
-                sx={{ width: 180 }}
+                style={{ width: 180 }}
               />
-              <FormControl size="small" sx={{ width: 110 }}>
-                <InputLabel>{t('common.label.status')}</InputLabel>
-                <Select value={statusFilter} label={t('common.label.status')} onChange={(e) => { setStatusFilter(e.target.value); setPaginationModel(m => ({ ...m, page: 0 })) }}>
-                  <MenuItem value="">{t('common.option.all')}</MenuItem>
-                  <MenuItem value="active">{t('user.status.active')}</MenuItem>
-                  <MenuItem value="inactive">{t('user.status.inactive')}</MenuItem>
-                  <MenuItem value="suspended">{t('user.status.suspended')}</MenuItem>
-                </Select>
-              </FormControl>
+              <FilterSelect
+                size="small"
+                label={t('common.label.status')}
+                value={statusFilter}
+                onChange={(next: string) => { setStatusFilter(next); setPaginationModel(m => ({ ...m, page: 0 })) }}
+                style={{ width: 110 }}
+                options={[
+                  { value: '', label: t('common.option.all') },
+                  { value: 'active', label: t('user.status.active') },
+                  { value: 'inactive', label: t('user.status.inactive') },
+                  { value: 'suspended', label: t('user.status.suspended') },
+                ]}
+              />
             </>
           }
         >
@@ -429,197 +497,224 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
             sortingMode="server"
             sortModel={sortModel}
             onSortModelChange={(model) => { setSortModel(model); setPaginationModel(m => ({ ...m, page: 0 })) }}
-            pageSizeOptions={PAGE_SIZE_OPTIONS}
             loading={loading}
           />
         </ListPageShell>
       )}
 
-      <Dialog open={createDialogOpen} onClose={() => setCreateDialogOpen(false)} maxWidth="sm" fullWidth>
-        <DialogTitle sx={{ display: 'flex', alignItems: 'center' }}>
-          {t('user.dialog.createTitle')}
-          <InfoHint title={t('user.dialog.passwordlessHint')} />
-        </DialogTitle>
-        <DialogContent>
-          <Box sx={{ pt: 2, display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <TextField label={`${t('user.field.username')} *`} value={newUserForm.username} onChange={(e) => setNewUserForm({ ...newUserForm, username: e.target.value })} fullWidth helperText={t('user.field.usernameHelper')} />
-            <TextField label={`${t('common.label.name')} *`} value={newUserForm.name} onChange={(e) => setNewUserForm({ ...newUserForm, name: e.target.value })} fullWidth />
-            <Autocomplete
-              options={employeeOptions}
-              getOptionLabel={(opt) => `${opt.name}${opt.employee_no ? ` (${opt.employee_no})` : ''}${opt.department_name ? ` · ${opt.department_name}` : ''}`}
-              value={employeeOptions.find((opt) => opt.id === newUserForm.employee_id) ?? null}
-              onChange={(_, val) => setNewUserForm({ ...newUserForm, employee_id: val?.id, name: newUserForm.name || val?.name || '' })}
-              renderInput={(params) => <TextField {...params} label={t('user.field.linkedEmployee')} />}
-            />
+      <Modal
+        open={createDialogOpen}
+        width={480}
+        onCancel={() => setCreateDialogOpen(false)}
+        title={
+          <Box sx={{ display: 'flex', alignItems: 'center' }}>
+            {t('user.dialog.createTitle')}
+            <InfoHint title={t('user.dialog.passwordlessHint')} />
           </Box>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setCreateDialogOpen(false)}>{t('common.action.cancel')}</Button>
-          <Button variant="contained" onClick={handleCreateUser}>{t('common.action.create')}</Button>
-        </DialogActions>
-      </Dialog>
-
-      <Dialog open={roleDialogOpen} onClose={() => setRoleDialogOpen(false)} maxWidth="sm" fullWidth>
-        <DialogTitle>{t('user.dialog.setRoleTitle', { name: selectedUser?.name })}</DialogTitle>
-        <DialogContent>
-          <Box sx={{ pt: 2 }}>
-            <FormControl fullWidth>
-              <InputLabel>{t('user.field.selectRole')}</InputLabel>
+        }
+        footer={[
+          <Button key="cancel" onClick={() => setCreateDialogOpen(false)}>{t('common.action.cancel')}</Button>,
+          <Button key="ok" type="primary" onClick={() => createForm.submit()}>{t('common.action.create')}</Button>,
+        ]}
+      >
+        <Form form={createForm} layout="vertical" onFinish={handleCreateUser} initialValues={EMPTY_CREATE_USER}>
+          <Box sx={DIALOG_FIELDS}>
+            <Form.Item
+              name="username"
+              label={t('user.field.username')}
+              extra={t('user.field.usernameHelper')}
+              style={NO_ITEM_MARGIN}
+              rules={[{ required: true, message: t('common.toast.fillRequired') }]}
+            >
+              <Input />
+            </Form.Item>
+            <Form.Item
+              name="name"
+              label={t('common.label.name')}
+              style={NO_ITEM_MARGIN}
+              rules={[{ required: true, message: t('common.toast.fillRequired') }]}
+            >
+              <Input />
+            </Form.Item>
+            <Form.Item name="employee_id" label={t('user.field.linkedEmployee')} style={NO_ITEM_MARGIN}>
               <Select
-                multiple value={selectedRoleIds} label={t('user.field.selectRole')}
-                onChange={(e) => setSelectedRoleIds(e.target.value as number[])}
-                renderValue={(selected) => (
-                  <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
-                    {selected.map((id) => { const role = roles.find((r) => r.id === id); return role ? <Chip key={id} label={role.name} size="small" /> : null })}
-                  </Box>
-                )}
-              >
-                {roles.map((role) => (
-                  <MenuItem key={role.id} value={role.id}>
-                    <Box>
-                      <Typography>{role.name}</Typography>
-                      <Typography variant="caption" color="text.secondary">{role.description}</Typography>
-                    </Box>
-                  </MenuItem>
-                ))}
-              </Select>
-            </FormControl>
+                showSearch
+                allowClear
+                optionFilterProp="label"
+                options={employeeSelectOptions}
+                // Picking an employee also fills the name, as long as it was still empty.
+                onChange={(id: number | undefined) => {
+                  const picked = employeeOptions.find((opt) => opt.id === id)
+                  if (!createForm.getFieldValue('name')) createForm.setFieldValue('name', picked?.name ?? '')
+                }}
+              />
+            </Form.Item>
           </Box>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setRoleDialogOpen(false)}>{t('common.action.cancel')}</Button>
-          <Button variant="contained" onClick={() => selectedUser && setRolesMutation.mutate({ userId: selectedUser.id, roleIds: selectedRoleIds })}>{t('common.action.save')}</Button>
-        </DialogActions>
-      </Dialog>
+        </Form>
+      </Modal>
 
-      <Dialog open={editDialogOpen} onClose={() => setEditDialogOpen(false)} maxWidth="sm" fullWidth>
-        <DialogTitle>{t('user.dialog.editTitle')}</DialogTitle>
-        <DialogContent>
-          <Box sx={{ pt: 2, display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <TextField label={t('user.field.id')} value={editUserForm.id} fullWidth disabled />
-            <TextField label={`${t('common.label.name')} *`} value={editUserForm.name} onChange={(e) => setEditUserForm({ ...editUserForm, name: e.target.value })} fullWidth />
-            <Autocomplete
-              options={employeeOptions}
-              getOptionLabel={(opt) => `${opt.name}${opt.employee_no ? ` (${opt.employee_no})` : ''}${opt.department_name ? ` · ${opt.department_name}` : ''}`}
-              value={employeeOptions.find((opt) => opt.id === editUserForm.employee_id) ?? null}
-              onChange={(_, val) => setEditUserForm({ ...editUserForm, employee_id: val ? val.id : null })}
-              renderInput={(params) => <TextField {...params} label={t('user.field.linkedEmployee')} />}
+      <Modal
+        open={roleDialogOpen}
+        width={480}
+        title={t('user.dialog.setRoleTitle', { name: selectedUser?.name })}
+        onCancel={() => setRoleDialogOpen(false)}
+        footer={[
+          <Button key="cancel" onClick={() => setRoleDialogOpen(false)}>{t('common.action.cancel')}</Button>,
+          <Button
+            key="ok"
+            type="primary"
+            onClick={() => selectedUser && setRolesMutation.mutate({ userId: selectedUser.id, roleIds: selectedRoleIds })}
+          >
+            {t('common.action.save')}
+          </Button>,
+        ]}
+      >
+        <Box sx={{ pt: 1 }}>
+          <Field label={t('user.field.selectRole')}>
+            <Select
+              mode="multiple"
+              value={selectedRoleIds}
+              onChange={(ids: number[]) => setSelectedRoleIds(ids)}
+              options={roles.map((role) => ({ value: role.id, label: role.name, description: role.description }))}
+              optionRender={(option) => (
+                <Box>
+                  <Text>{option.data.label as string}</Text>
+                  <Text variant="caption" color="text.secondary">{option.data.description as string}</Text>
+                </Box>
+              )}
             />
+          </Field>
+        </Box>
+      </Modal>
+
+      <Modal
+        open={editDialogOpen}
+        width={480}
+        title={t('user.dialog.editTitle')}
+        onCancel={() => setEditDialogOpen(false)}
+        footer={[
+          <Button key="cancel" onClick={() => setEditDialogOpen(false)}>{t('common.action.cancel')}</Button>,
+          <Button key="ok" type="primary" onClick={() => editForm.submit()}>{t('common.action.save')}</Button>,
+        ]}
+      >
+        <Form form={editForm} layout="vertical" onFinish={handleEditUser} initialValues={EMPTY_EDIT_USER}>
+          <Box sx={DIALOG_FIELDS}>
+            {/* The id is what the account already is: it is shown, never asked for again. */}
+            <Field label={t('user.field.id')}>
+              <Input value={editUserId} disabled />
+            </Field>
+            <Form.Item
+              name="name"
+              label={t('common.label.name')}
+              style={NO_ITEM_MARGIN}
+              rules={[{ required: true, message: t('user.toast.nameRequired') }]}
+            >
+              <Input />
+            </Form.Item>
+            <Form.Item name="employee_id" label={t('user.field.linkedEmployee')} style={NO_ITEM_MARGIN}>
+              <Select showSearch allowClear optionFilterProp="label" options={employeeSelectOptions} />
+            </Form.Item>
           </Box>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setEditDialogOpen(false)}>{t('common.action.cancel')}</Button>
-          <Button variant="contained" onClick={handleEditUser}>{t('common.action.save')}</Button>
-        </DialogActions>
-      </Dialog>
+        </Form>
+      </Modal>
 
-      <Dialog open={deleteDialogOpen} onClose={() => setDeleteDialogOpen(false)} maxWidth="xs">
-        <DialogTitle>{t('common.dialog.confirmDelete')}</DialogTitle>
-        <DialogContent>
-          <Alert severity="warning">{t('user.dialog.deleteConfirm', { name: userToDelete?.name })}</Alert>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setDeleteDialogOpen(false)}>{t('common.action.cancel')}</Button>
-          <Button variant="contained" color="error" onClick={handleDeleteUser}>{t('common.action.delete')}</Button>
-        </DialogActions>
-      </Dialog>
+      <Modal
+        open={deleteDialogOpen}
+        width={360}
+        title={t('common.dialog.confirmDelete')}
+        onCancel={() => setDeleteDialogOpen(false)}
+        footer={[
+          <Button key="cancel" onClick={() => setDeleteDialogOpen(false)}>{t('common.action.cancel')}</Button>,
+          <Button key="ok" type="primary" danger onClick={handleDeleteUser}>{t('common.action.delete')}</Button>,
+        ]}
+      >
+        <Alert type="warning" showIcon title={t('user.dialog.deleteConfirm', { name: userToDelete?.name })} />
+      </Modal>
 
-      <Dialog open={detailDialogOpen} onClose={() => { setDetailDialogOpen(false); setUserDetailId(null) }} maxWidth="sm" fullWidth>
-        <DialogTitle>{t('user.dialog.detailTitle')}</DialogTitle>
-        <DialogContent>
-          {detailLoading ? (
-            <Box sx={{ display: 'flex', justifyContent: 'center', p: 3 }}><Typography>{t('common.message.loading')}</Typography></Box>
-          ) : detail ? (
-            <Box sx={{ pt: 2, display: 'flex', flexDirection: 'column', gap: 2 }}>
-              {[
-                [t('user.field.username'), detail.username || '-'],
-                [t('common.label.name'), detail.name],
-                [t('user.field.linkedEmployee'), detail.employee?.name || detail.employee_name || '-'],
-                [t('user.field.createdAt'), new Date(detail.created_at).toLocaleString()],
-                [t('user.field.lastLogin'), detail.last_login_at ? new Date(detail.last_login_at).toLocaleString() : '-'],
-              ].map(([label, value]) => (
-                <Box key={label as string} sx={{ display: 'flex', gap: 2 }}>
-                  <Typography sx={{ width: 100, flexShrink: 0 }} color="text.secondary">{label}:</Typography>
-                  <Typography>{value as string}</Typography>
-                </Box>
-              ))}
-              <Box sx={{ display: 'flex', gap: 2 }}>
-                <Typography sx={{ width: 100, flexShrink: 0 }} color="text.secondary">{t('user.field.authType')}:</Typography>
-                <Chip label={detail.auth_type === 'local' ? t('user.authType.local') : t('user.authType.wecom')} size="small" color={detail.auth_type === 'local' ? 'primary' : 'secondary'} />
+      <Modal
+        open={detailDialogOpen}
+        width={480}
+        title={t('user.dialog.detailTitle')}
+        onCancel={() => { setDetailDialogOpen(false); setUserDetailId(null) }}
+        footer={[
+          <Button key="close" onClick={() => { setDetailDialogOpen(false); setUserDetailId(null) }}>{t('common.action.close')}</Button>,
+        ]}
+      >
+        {detailLoading ? (
+          <Box sx={{ display: 'flex', justifyContent: 'center', p: 3 }}><Loading size="small" /></Box>
+        ) : detail ? (
+          <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
+            {[
+              [t('user.field.username'), detail.username || '-'],
+              [t('common.label.name'), detail.name],
+              [t('user.field.linkedEmployee'), detail.employee?.name || detail.employee_name || '-'],
+              [t('user.field.createdAt'), new Date(detail.created_at).toLocaleString()],
+              [t('user.field.lastLogin'), detail.last_login_at ? new Date(detail.last_login_at).toLocaleString() : '-'],
+            ].map(([label, value]) => (
+              <Box key={label as string} sx={{ display: 'flex', gap: 2 }}>
+                <Text sx={{ width: 100, flexShrink: 0 }} color="text.secondary">{label}:</Text>
+                <Text>{value as string}</Text>
               </Box>
-              <Box sx={{ display: 'flex', gap: 2 }}>
-                <Typography sx={{ width: 100, flexShrink: 0 }} color="text.secondary">{t('common.label.status')}:</Typography>
-                <Chip label={detail.status === 'active' ? t('user.status.active') : detail.status === 'inactive' ? t('user.status.inactive') : t('user.status.suspended')} color={detail.status === 'active' ? 'success' : 'error'} size="small" />
-              </Box>
-              <Box sx={{ display: 'flex', gap: 2 }}>
-                <Typography sx={{ width: 100, flexShrink: 0 }} color="text.secondary">{t('user.field.roles')}:</Typography>
-                <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
-                  {detail.roles?.map((r) => <Chip key={r.id} label={r.name} size="small" color="primary" variant="outlined" />)}
-                  {(!detail.roles || detail.roles.length === 0) && <Typography color="text.secondary">{t('user.role.unassigned')}</Typography>}
-                </Box>
+            ))}
+            <Box sx={{ display: 'flex', gap: 2 }}>
+              <Text sx={{ width: 100, flexShrink: 0 }} color="text.secondary">{t('user.field.authType')}:</Text>
+              <Tag color={detail.auth_type === 'local' ? 'blue' : 'purple'}>
+                {detail.auth_type === 'local' ? t('user.authType.local') : t('user.authType.wecom')}
+              </Tag>
+            </Box>
+            <Box sx={{ display: 'flex', gap: 2 }}>
+              <Text sx={{ width: 100, flexShrink: 0 }} color="text.secondary">{t('common.label.status')}:</Text>
+              <Tag color={detail.status === 'active' ? 'success' : 'error'}>
+                {detail.status === 'active' ? t('user.status.active') : detail.status === 'inactive' ? t('user.status.inactive') : t('user.status.suspended')}
+              </Tag>
+            </Box>
+            <Box sx={{ display: 'flex', gap: 2 }}>
+              <Text sx={{ width: 100, flexShrink: 0 }} color="text.secondary">{t('user.field.roles')}:</Text>
+              <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
+                {detail.roles?.map((r) => <Tag key={r.id} color="blue" variant="outlined">{r.name}</Tag>)}
+                {(!detail.roles || detail.roles.length === 0) && <Text color="text.secondary">{t('user.role.unassigned')}</Text>}
               </Box>
             </Box>
-          ) : null}
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => { setDetailDialogOpen(false); setUserDetailId(null) }}>{t('common.action.close')}</Button>
-        </DialogActions>
-      </Dialog>
-
-      <Dialog open={Boolean(issuedLink)} onClose={() => setIssuedLink(null)} maxWidth="sm" fullWidth>
-        <DialogTitle>{t('user.dialog.linkTitle', { name: issuedLink?.name })}</DialogTitle>
-        <DialogContent>
-          <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <Alert severity="warning">{t('user.dialog.linkOnce')}</Alert>
-            <TextField
-              value={issuedLink?.url ?? ''} fullWidth multiline minRows={2}
-              slotProps={{ input: { readOnly: true } }}
-              onFocus={(e) => e.target.select()}
-            />
-            <Typography variant="caption" color="text.secondary">
-              {t('user.dialog.linkExpires', { when: issuedLink ? new Date(issuedLink.expires_at).toLocaleString() : '' })}
-            </Typography>
           </Box>
-        </DialogContent>
-        <DialogActions>
-          <Button startIcon={<CopyIcon />} onClick={() => {
-            if (!issuedLink) return
-            navigator.clipboard.writeText(issuedLink.url).then(
-              () => toast.success(t('user.toast.linkCopied')),
-              () => toast.error(t('user.toast.linkCopyFailed')),
-            )
-          }}>{t('common.action.copy')}</Button>
-          <Button variant="contained" onClick={() => setIssuedLink(null)}>{t('common.action.close')}</Button>
-        </DialogActions>
-      </Dialog>
+        ) : null}
+      </Modal>
 
-      <Menu anchorEl={rowMenuAnchor} open={Boolean(rowMenuAnchor)} onClose={() => { setRowMenuAnchor(null); setRowMenuUser(null) }}>
-        <MenuItem onClick={() => { if (rowMenuUser) handleOpenRoleDialog(rowMenuUser); setRowMenuAnchor(null) }}>
-          <ListItemIcon><RoleIcon fontSize="small" /></ListItemIcon>
-          <ListItemText>{t('user.action.setRole')}</ListItemText>
-        </MenuItem>
-        {rowMenuUser?.status === 'active' && (
-          <MenuItem onClick={() => { if (rowMenuUser) invitationMutation.mutate({ user: rowMenuUser }); setRowMenuAnchor(null) }}>
-            <ListItemIcon><LinkIcon fontSize="small" /></ListItemIcon>
-            <ListItemText>{t('user.action.activationLink')}</ListItemText>
-          </MenuItem>
-        )}
-        {rowMenuUser?.status === 'active' ? (
-          <MenuItem onClick={() => { if (rowMenuUser) statusMutation.mutate({ userId: rowMenuUser.id, status: 'inactive' }); setRowMenuAnchor(null) }}>
-            <ListItemIcon><BlockIcon fontSize="small" color="warning" /></ListItemIcon>
-            <ListItemText>{t('user.action.disable')}</ListItemText>
-          </MenuItem>
-        ) : (
-          <MenuItem onClick={() => { if (rowMenuUser) statusMutation.mutate({ userId: rowMenuUser.id, status: 'active' }); setRowMenuAnchor(null) }}>
-            <ListItemIcon><EnableIcon fontSize="small" color="success" /></ListItemIcon>
-            <ListItemText>{t('user.action.enable')}</ListItemText>
-          </MenuItem>
-        )}
-        <MenuItem onClick={() => { if (rowMenuUser) handleOpenDeleteDialog(rowMenuUser); setRowMenuAnchor(null) }} sx={{ color: 'error.main' }}>
-          <ListItemIcon><DeleteIcon fontSize="small" color="error" /></ListItemIcon>
-          <ListItemText>{t('common.action.delete')}</ListItemText>
-        </MenuItem>
-      </Menu>
+      <Modal
+        open={Boolean(issuedLink)}
+        width={480}
+        title={t('user.dialog.linkTitle', { name: issuedLink?.name })}
+        onCancel={() => setIssuedLink(null)}
+        footer={[
+          <Button
+            key="copy"
+            icon={<CopyIcon aria-hidden />}
+            onClick={() => {
+              if (!issuedLink) return
+              navigator.clipboard.writeText(issuedLink.url).then(
+                () => toast.success(t('user.toast.linkCopied')),
+                () => toast.error(t('user.toast.linkCopyFailed')),
+              )
+            }}
+          >
+            {t('common.action.copy')}
+          </Button>,
+          <Button key="close" type="primary" onClick={() => setIssuedLink(null)}>{t('common.action.close')}</Button>,
+        ]}
+      >
+        <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <Alert type="warning" showIcon title={t('user.dialog.linkOnce')} />
+          <Input.TextArea
+            aria-label={t('user.dialog.linkInput')}
+            value={issuedLink?.url ?? ''}
+            autoSize={{ minRows: 2 }}
+            readOnly
+            onFocus={(e) => e.currentTarget.select()}
+          />
+          <Text variant="caption" color="text.secondary">
+            {t('user.dialog.linkExpires', { when: issuedLink ? new Date(issuedLink.expires_at).toLocaleString() : '' })}
+          </Text>
+        </Box>
+      </Modal>
     </>
   )
 }

@@ -44,6 +44,21 @@ describe('EmployeeProjectInfo', () => {
     expect(screen.getByText('L3')).toBeInTheDocument()
   })
 
+  it('names a client by its short name in the picker, the way the lists do', async () => {
+    mockCerts({})
+    vi.spyOn(projectApi, 'options').mockResolvedValue(ok([
+      { id: 9, name: '乙项目', status: 'active', client_id: 5, client_name: '滴滴出行科技有限公司', client_short_name: '滴滴' },
+      { id: 10, name: '丙项目', status: 'active', client_id: 6, client_name: '无名客户' },
+    ]) as never)
+    renderWithProviders(<EmployeeProjectInfo employeeId={7} employeeName="张三" />)
+    await userEvent.click(await screen.findByRole('button', { name: "添加客户认证" }))
+    const dialog = await screen.findByRole('dialog')
+    await userEvent.click(within(dialog).getByRole('combobox', { name: '客户' }))
+    expect(await screen.findByTitle('滴滴')).toBeInTheDocument()
+    // a client without one keeps its full name
+    expect(screen.getByTitle('无名客户')).toBeInTheDocument()
+  })
+
   it('deletes a client certification with the delete button of its row', async () => {
     mockCerts({ client_certifications: [clientCert], client_certifications_by_client: { 5: [clientCert] } } as never)
     const del = vi.spyOn(clientCertificationApi, 'delete').mockResolvedValue(ok(null) as never)
@@ -51,5 +66,28 @@ describe('EmployeeProjectInfo', () => {
     const row = (await screen.findByText('L2')).closest('div')!.parentElement!
     await userEvent.click(within(row).getByRole('button', { name: '删除' }))
     await waitFor(() => expect(del).toHaveBeenCalledWith(1))
+  })
+
+  it('says under the level and the date what a project certification is missing, and sends nothing', async () => {
+    mockCerts({ project_certifications: [projectCert], project_certifications_by_project: { 9: [projectCert] } } as never)
+    const create = vi.spyOn(certificationApi, 'create')
+    renderWithProviders(<EmployeeProjectInfo employeeId={7} employeeName="张三" />)
+    await userEvent.click(await screen.findByRole('tab', { name: /项目/ }))
+    await userEvent.click(await screen.findByRole('button', { name: '添加认证' }))
+    const dialog = await screen.findByRole('dialog')
+    await userEvent.click(within(dialog).getByRole('button', { name: '创建' }))
+    expect((await within(dialog).findAllByText('请填写认证等级和日期')).length).toBeGreaterThan(0)
+    expect(create).not.toHaveBeenCalled()
+  })
+
+  it('says under the client, the level and the date what a client certification is missing, and sends nothing', async () => {
+    mockCerts({})
+    const create = vi.spyOn(clientCertificationApi, 'create')
+    renderWithProviders(<EmployeeProjectInfo employeeId={7} employeeName="张三" />)
+    await userEvent.click(await screen.findByRole('button', { name: '添加客户认证' }))
+    const dialog = await screen.findByRole('dialog')
+    await userEvent.click(within(dialog).getByRole('button', { name: '创建' }))
+    expect((await within(dialog).findAllByText('请选择客户并填写认证等级和日期')).length).toBeGreaterThan(0)
+    expect(create).not.toHaveBeenCalled()
   })
 })

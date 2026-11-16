@@ -1,4 +1,5 @@
-import { TextField } from '@mui/material'
+import { Input } from 'antd'
+import { Field } from '@/ui'
 
 interface DateFieldProps {
   label: string
@@ -11,16 +12,8 @@ interface DateFieldProps {
 // A day (YYYY-MM-DD) typed or picked. The browser's own date box: the page needs no more than that.
 export function DateField({ label, value, onChange, error, helperText }: DateFieldProps) {
   return (
-    <TextField
-      size="small"
-      type="date"
-      label={label}
-      value={value}
-      error={error}
-      helperText={helperText}
-      onChange={(e) => onChange(e.target.value)}
-      slotProps={{ inputLabel: { shrink: true } }}
-      sx={{ width: 150 }}
-    />
+    <Field label={label} error={error} helperText={helperText} sx={{ width: 150 }}>
+      <Input type="date" value={value} onChange={(e) => onChange(e.target.value)} />
+    </Field>
   )
 }

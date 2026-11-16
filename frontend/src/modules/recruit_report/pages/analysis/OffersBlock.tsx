@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { Box, Typography } from '@mui/material'
-import type { GridColDef } from '@mui/x-data-grid'
+import type { ColumnDef } from '@/components/table/types'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
+import { Box, Text } from '@/ui'
 import { PageStats } from '@/components'
 import { offerReasonLabel } from '@/modules/recruit/offerUtils'
 import { reasonLabel } from '@/modules/recruit/utils'
@@ -28,7 +28,7 @@ export function OffersBlock({ range, isFresh, onExport, exporting, onRetry }: Bl
   })
   const data = dataOf(res)
 
-  const columns: GridColDef<OfferGroup>[] = [
+  const columns: ColumnDef<OfferGroup>[] = [
     { field: 'label', headerName: t(`recruitReport.filter.group_${group}`), flex: 1, minWidth: 160, valueGetter: (_, row) => groupLabel(t, group, row) },
     { field: 'sent', headerName: t('recruitReport.column.sent'), width: 90, type: 'number' },
     { field: 'accepted', headerName: t('recruitReport.column.accepted'), width: 90, type: 'number' },
@@ -58,8 +58,8 @@ export function OffersBlock({ range, isFresh, onExport, exporting, onRetry }: Bl
           <PageStats
             items={[
               { label: t('recruitReport.column.sent'), value: totals.sent },
-              { label: t('recruitReport.column.accepted'), value: totals.accepted, color: 'success.main' },
-              { label: t('recruitReport.column.declined'), value: totals.declined, color: 'error.main' },
+              { label: t('recruitReport.column.accepted'), value: totals.accepted, color: 'success' },
+              { label: t('recruitReport.column.declined'), value: totals.declined, color: 'error' },
               { label: t('recruitReport.column.withdrawn'), value: totals.withdrawn },
               { label: t('recruitReport.column.awaiting'), value: totals.awaiting },
               { label: t('recruitReport.column.acceptRate'), value: fmtPct(totals.acceptance_rate_pct) },
@@ -68,12 +68,12 @@ export function OffersBlock({ range, isFresh, onExport, exporting, onRetry }: Bl
           />
           <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: '1fr 1fr' }, gap: 3 }}>
             <Box>
-              <Typography variant="subtitle2" sx={{ mb: 1 }}>{t('recruitReport.label.declineReasons')}</Typography>
+              <Text variant="subtitle2" sx={{ mb: 1 }}>{t('recruitReport.label.declineReasons')}</Text>
               <DistBars testId="decline-reasons" rows={reasons(data.decline_reasons, (r) => offerReasonLabel(t, r))} empty={t('recruitReport.empty.reasons')} />
             </Box>
             <Box>
-              <Typography variant="subtitle2" sx={{ mb: 1 }}>{t('recruitReport.label.rejectReasons')}</Typography>
-              <Typography variant="caption" color="text.secondary" component="div" sx={{ mb: 1 }}>{t('recruitReport.analysis.rejectReasonsHint')}</Typography>
+              <Text variant="subtitle2" sx={{ mb: 1 }}>{t('recruitReport.label.rejectReasons')}</Text>
+              <Text variant="caption" color="text.secondary" component="div" sx={{ mb: 1 }}>{t('recruitReport.analysis.rejectReasonsHint')}</Text>
               <DistBars testId="reject-reasons" rows={reasons(data.reject_reasons, (r) => reasonLabel(t, r))} empty={t('recruitReport.empty.reasons')} />
             </Box>
           </Box>

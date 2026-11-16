@@ -1,34 +1,41 @@
 import { useState, type ElementType } from 'react'
-import { Box, Button, Chip, IconButton, TextField, Tooltip, Typography } from '@mui/material'
+import { Button, Input, Tag, Tooltip } from 'antd'
 import {
-  ArrowForward as ArrowForwardIcon,
-  Autorenew as RecycleIcon,
-  Assignment as ExamSentIcon,
-  AssignmentTurnedIn as ExamSubmittedIcon,
-  Badge as BadgeIcon,
-  Chat as NoteIcon,
-  Delete as DeleteIcon,
-  Edit as EditIcon,
-  EventNote as EventIcon,
-  FactCheck as ExamGradedIcon,
-  PersonAdd as PersonAddIcon,
-  RateReview as FeedbackIcon,
-  Refresh as RefreshIcon,
-  Send as SendIcon,
-  Star as StarIcon,
-  Work as WorkIcon,
-  Shield as ShieldIcon,
+  ArrowRightOutlined as ArrowForwardIcon,
+  AuditOutlined as ExamGradedIcon,
+  CalendarOutlined as EventIcon,
+  CheckSquareOutlined as ExamSubmittedIcon,
+  CommentOutlined as FeedbackIcon,
+  DeleteOutlined as DeleteIcon,
   DeleteOutlined as TrashIcon,
-  Restore as RestoreIcon,
-} from '@mui/icons-material'
+  EditOutlined as EditIcon,
+  FileTextOutlined as ExamSentIcon,
+  IdcardOutlined as BadgeIcon,
+  MessageOutlined as NoteIcon,
+  ProjectOutlined as WorkIcon,
+  ReloadOutlined as RefreshIcon,
+  SafetyOutlined as ShieldIcon,
+  SendOutlined as SendIcon,
+  StarOutlined as StarIcon,
+  SyncOutlined as RecycleIcon,
+  UndoOutlined as RestoreIcon,
+  UserAddOutlined as PersonAddIcon,
+} from '@ant-design/icons'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ConfirmDialog, useToast } from '@/components'
+import { Box, Text } from '@/ui'
+import palette from '@/theme/palette'
 import { useAuthStore } from '@/store/authStore'
 import { NOTE_EVENT, STATUS_EVENT, candidateApi, type EventType, type TimelineItem } from '../api'
 import { errorMessage, formatDateTime, listOf, relativeTime, statusLabel } from '../utils'
 
 type Tone = 'success' | 'info' | 'secondary' | 'warning' | 'error' | 'default'
+
+// antd's Tag knows the statuses by name; the two the app adds are drawn by the presets around them.
+const TAG_COLORS: Record<Tone, string | undefined> = {
+  success: 'success', info: 'blue', secondary: 'purple', warning: 'warning', error: 'error', default: undefined,
+}
 
 // How each kind of event looks. Event types the table does not know (added by a later milestone) fall back to the note.
 const EVENT_META: Partial<Record<EventType, { key: string; Icon: ElementType; tone: Tone }>> = {
@@ -101,28 +108,30 @@ export function CandidateTimeline({ candidateId, canEdit }: CandidateTimelinePro
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
-      <Box sx={{ px: 2, py: 1.5, display: 'flex', alignItems: 'center', borderBottom: 1, borderColor: 'divider' }}>
-        <Typography variant="subtitle2" sx={{ flex: 1 }}>{t('recruit.drawer.timeline')}</Typography>
+      <Box sx={{ px: 2, py: 1.5, display: 'flex', alignItems: 'center', borderBottom: '1px solid', borderColor: 'divider' }}>
+        <Text variant="subtitle2" sx={{ flex: 1 }}>{t('recruit.drawer.timeline')}</Text>
         <Tooltip title={t('common.action.refresh')}>
           <span>
-            <IconButton size="small" onClick={refresh} disabled={isFetching} aria-label={t('common.action.refresh')}>
-              <RefreshIcon fontSize="small" />
-            </IconButton>
+            <Button
+              size="small"
+              type="text"
+              onClick={refresh}
+              disabled={isFetching}
+              aria-label={t('common.action.refresh')}
+              icon={<RefreshIcon aria-hidden />}
+            />
           </span>
         </Tooltip>
       </Box>
 
       {canEdit && (
-        <Box sx={{ p: 2, borderBottom: 1, borderColor: 'divider' }}>
-          <TextField
-            multiline
-            minRows={3}
-            fullWidth
-            size="small"
+        <Box sx={{ p: 2, borderBottom: '1px solid', borderColor: 'divider' }}>
+          <Input.TextArea
+            autoSize={{ minRows: 3 }}
             value={note}
             onChange={(e) => setNote(e.target.value)}
             placeholder={t('recruit.placeholder.note')}
-            slotProps={{ htmlInput: { 'aria-label': t('recruit.field.note') } }}
+            aria-label={t('recruit.field.note')}
             onKeyDown={(e) => {
               if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
                 e.preventDefault()
@@ -131,10 +140,10 @@ export function CandidateTimeline({ candidateId, canEdit }: CandidateTimelinePro
             }}
           />
           <Box sx={{ mt: 1, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <Typography variant="caption" color="text.secondary">
+            <Text variant="caption" color="text.secondary">
               {note.trim() ? t('recruit.label.noteChars', { count: note.trim().length }) : t('recruit.label.noteTip')}
-            </Typography>
-            <Button size="small" variant="contained" startIcon={<SendIcon />} disabled={!note.trim() || addNote.isPending} onClick={submit}>
+            </Text>
+            <Button size="small" type="primary" icon={<SendIcon aria-hidden />} disabled={!note.trim() || addNote.isPending} onClick={submit}>
               {t('recruit.action.saveNote')}
             </Button>
           </Box>
@@ -143,7 +152,7 @@ export function CandidateTimeline({ candidateId, canEdit }: CandidateTimelinePro
 
       <Box sx={{ flex: 1, minHeight: 0, overflow: 'auto', p: 2, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
         {events.length === 0 && (
-          <Typography variant="body2" color="text.secondary" align="center" sx={{ py: 4 }}>{t('recruit.message.noTimeline')}</Typography>
+          <Text variant="body2" color="text.secondary" align="center" sx={{ py: 4 }}>{t('recruit.message.noTimeline')}</Text>
         )}
         {events.map((e) => {
           const known = EVENT_META[e.event_type]
@@ -152,39 +161,44 @@ export function CandidateTimeline({ candidateId, canEdit }: CandidateTimelinePro
           const rel = relativeTime(t, e.created_at)
           return (
             <Box key={e.id} data-testid="timeline-event" sx={{ display: 'flex', gap: 1.5 }}>
-              <Chip
-                size="small"
-                color={meta.tone}
-                sx={{ width: 28, height: 28, '& .MuiChip-label': { p: 0, display: 'flex' } }}
-                label={<meta.Icon sx={{ fontSize: 16 }} />}
-              />
-              <Box sx={{ flex: 1, minWidth: 0, border: 1, borderColor: 'divider', borderRadius: 1, px: 1.5, py: 1 }}>
+              <Tag
+                color={TAG_COLORS[meta.tone]}
+                style={{ width: 28, height: 28, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', padding: 0, marginInlineEnd: 0 }}
+              >
+                <meta.Icon aria-hidden style={{ fontSize: 16 }} />
+              </Tag>
+              <Box sx={{ flex: 1, minWidth: 0, border: '1px solid', borderColor: 'divider', borderRadius: 1, px: 1.5, py: 1 }}>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                  <Typography variant="body2" sx={{ flex: 1, fontWeight: 600 }}>
+                  <Text variant="body2" sx={{ flex: 1, fontWeight: 600 }}>
                     {known ? t(`recruit.audit.${meta.key}`) : e.event_type}
-                  </Typography>
+                  </Text>
                   <Tooltip title={formatDateTime(e.created_at)}>
-                    <Typography variant="caption" color="text.secondary">{rel || formatDateTime(e.created_at)}</Typography>
+                    <Text variant="caption" color="text.secondary">{rel || formatDateTime(e.created_at)}</Text>
                   </Tooltip>
                   {canDelete && (
-                    <IconButton size="small" color="error" aria-label={t('common.action.delete')} onClick={() => setDeleting(e)}>
-                      <DeleteIcon fontSize="inherit" />
-                    </IconButton>
+                    <Button
+                      size="small"
+                      type="text"
+                      danger
+                      aria-label={t('common.action.delete')}
+                      onClick={() => setDeleting(e)}
+                      icon={<DeleteIcon aria-hidden style={{ fontSize: 14 }} />}
+                    />
                   )}
                 </Box>
                 {e.event_type === STATUS_EVENT && (
                   <Box sx={{ mt: 0.5, display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                    <Chip size="small" label={e.from_value ? statusLabel(t, e.from_value) : '?'} />
-                    <ArrowForwardIcon sx={{ fontSize: 14 }} color="disabled" />
-                    <Chip size="small" color="primary" label={e.to_value ? statusLabel(t, e.to_value) : '?'} />
+                    <Tag>{e.from_value ? statusLabel(t, e.from_value) : '?'}</Tag>
+                    <ArrowForwardIcon aria-hidden style={{ fontSize: 14, color: palette.text.disabled }} />
+                    <Tag color="processing">{e.to_value ? statusLabel(t, e.to_value) : '?'}</Tag>
                   </Box>
                 )}
                 {e.content && (
-                  <Typography variant="body2" sx={{ mt: 0.5, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{e.content}</Typography>
+                  <Text variant="body2" sx={{ mt: 0.5, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{e.content}</Text>
                 )}
-                <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.5 }}>
+                <Text variant="caption" color="text.secondary" component="div" sx={{ mt: 0.5 }}>
                   {formatDateTime(e.created_at)} · {e.operator_name || t('recruit.label.system')}
-                </Typography>
+                </Text>
               </Box>
             </Box>
           )

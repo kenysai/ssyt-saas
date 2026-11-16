@@ -22,6 +22,10 @@ services:
       - test-postgres:/var/lib/postgresql/data
   redis:
     image: redis:7-alpine
+    # It shares postgres' network namespace (the runner does too), so the tests reach it at localhost:6379 with no
+    # published port; it is named through the environment because scripts/test-backend.sh clears the rate-limit
+    # counters through that container.
+    container_name: ${REDIS_CONTAINER:?}
     network_mode: service:postgres
     depends_on:
       postgres:

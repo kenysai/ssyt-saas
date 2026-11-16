@@ -22,20 +22,24 @@ async function restoreFirstRow() {
   await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '还原' }))
 }
 
+// The name of an antd dialog is its title; jsdom hands every antd control the same id, so the title is looked up
+// inside the dialog rather than through the dialog's name.
+const dialogTitleIn = async (title: string) => (await screen.findByText(title)).closest('[role="dialog"]') as HTMLElement
+
 describe('TrashPage restore conflict', () => {
   it('names the holder of the phone number when the server does', async () => {
     vi.spyOn(candidateApi, 'restore').mockRejectedValue(
       apiError({ code: 'RECRUIT_PHONE_TAKEN', message: '手机号已被占用', details: { conflict: { id: 9, name: '李四', phone: '13800000000' } } }),
     )
     await restoreFirstRow()
-    const dialog = await screen.findByRole('dialog', { name: '还原冲突' })
+    const dialog = await dialogTitleIn('还原冲突')
     expect(within(dialog).getByText('手机号 13800000000 已被候选人「李四」(ID=9) 占用')).toBeInTheDocument()
   })
 
   it('shows the generic wording, and nothing undefined, when the holder is outside the data scope and the server sends no details', async () => {
     vi.spyOn(candidateApi, 'restore').mockRejectedValue(apiError({ code: 'RECRUIT_PHONE_TAKEN', message: '还原失败：该手机号已被占用' }))
     await restoreFirstRow()
-    const dialog = await screen.findByRole('dialog', { name: '还原冲突' })
+    const dialog = await dialogTitleIn('还原冲突')
     expect(within(dialog).getByText('该手机号已被占用')).toBeInTheDocument()
     expect(dialog.textContent).not.toMatch(/undefined|null|ID=/)
   })

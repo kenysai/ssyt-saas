@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { WEB_ORIGIN } from './env'
 import { fakeAI } from './fake-ai'
-import { Api, BACKEND_URL, gridRow, t, toast, uniq } from './helpers'
+import { Api, BACKEND_URL, gridRow, optionItem, pickOption, t, toast, uniq } from './helpers'
 
 // The resume intake with the AI: a resume file goes up, the stream shows the cleaning master working, the person is
 // stored at once and the analysis master scores them in the background (the real worker of the test backend, the fake AI
@@ -46,7 +46,7 @@ test.describe('resume intake with the AI', () => {
 
   async function chooseJob(page: Page, dialogLabel: RegExp, team: string, job: string) {
     await page.getByRole('dialog').getByRole('combobox', { name: dialogLabel }).click()
-    await page.getByRole('option', { name: `${team} - ${job}` }).click()
+    await pickOption(page, `${team} - ${job}`)
   }
 
   async function findCandidate(name: string) {
@@ -200,7 +200,7 @@ test.describe('resume intake with the AI', () => {
     await expect(dialog.getByText(t('recruit.intake.batch.selected', { count: 2, size: '' }).split(' · ')[0], { exact: false })).toBeVisible()
     // the target job: the first open job is the default, pick this spec's own
     await dialog.getByRole('combobox', { name: /目标职位/ }).click()
-    await page.getByRole('option', { name: `${team.name} - ${job.title}` }).click()
+    await pickOption(page, `${team.name} - ${job.title}`)
     await dialog.getByRole('button', { name: t('recruit.intake.batch.start') }).click()
 
     // done: both stored, the log tells it in words, the top list names them
@@ -233,7 +233,7 @@ test.describe('resume intake with the AI', () => {
     const dialog = page.getByRole('dialog')
     await dialog.getByLabel(t('recruit.intake.batch.fileInput')).setInputFiles([txt(shortName(), tel)])
     await dialog.getByRole('combobox', { name: /目标职位/ }).click()
-    await page.getByRole('option', { name: `${team.name} - ${job.title}` }).click()
+    await pickOption(page, `${team.name} - ${job.title}`)
     await dialog.getByRole('button', { name: t('recruit.intake.batch.start') }).click()
     await expect(dialog.getByText(t('recruit.intake.batch.topTitle'))).toBeVisible({ timeout: 60_000 })
     await expect(dialog.getByTestId('batch-success')).toHaveText('0')
@@ -263,9 +263,9 @@ test.describe('the AI settings of the recruitment', () => {
     await expect(page.getByText(t('recruit.intake.settings.visionOff'))).toHaveCount(0)
     // the model is picked from the gateway's list (the fake AI's default one), and saved
     await page.getByLabel(t('recruit.intake.settings.label.ai_vision_model')).click()
-    await expect(page.getByRole('option', { name: 'claude-sonnet-5' })).toBeVisible()
-    await expect(page.getByRole('option', { name: 'gpt-image-1' })).toHaveCount(0) // not a chat model: left out
-    await page.getByRole('option', { name: 'deepseek-v4-flash' }).click()
+    await expect(optionItem(page, 'claude-sonnet-5')).toBeVisible()
+    await expect(optionItem(page, 'gpt-image-1')).toHaveCount(0) // not a chat model: left out
+    await pickOption(page, 'deepseek-v4-flash')
     await expect(toast(page, t('recruit.intake.settings.saved'))).toBeVisible()
     await expect.poll(async () => (await api.get<{ values: Record<string, string> }>('/api/recruit/settings')).values.ai_vision_model).toBe('deepseek-v4-flash')
 

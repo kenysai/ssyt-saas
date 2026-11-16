@@ -1,6 +1,7 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react'
-import { Alert, Box, Button } from '@mui/material'
+import { Alert, Button } from 'antd'
 import { Translation } from 'react-i18next'
+import { Box } from '@/ui'
 
 interface ErrorBoundaryProps {
   children: ReactNode
@@ -30,9 +31,16 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, { failed: boole
       <Translation>
         {(t) => (
           <Box sx={{ p: 3 }}>
-            <Alert severity="error" action={<Button color="inherit" size="small" onClick={() => window.location.reload()}>{t('common.action.reload')}</Button>}>
-              <strong>{t('common.message.pageErrorTitle')}</strong> {t('common.message.pageError')}
-            </Alert>
+            <Alert
+              type="error"
+              showIcon
+              title={
+                <>
+                  <strong>{t('common.message.pageErrorTitle')}</strong> {t('common.message.pageError')}
+                </>
+              }
+              action={<Button size="small" onClick={() => window.location.reload()}>{t('common.action.reload')}</Button>}
+            />
           </Box>
         )}
       </Translation>

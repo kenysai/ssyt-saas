@@ -6,6 +6,8 @@ import (
 	"math"
 	"sort"
 	"time"
+
+	"github.com/dgt-saas/backend/internal/modules/district"
 )
 
 // The queries behind the overview, the daily, weekly and monthly reports and the list behind a funnel bar. Each
@@ -456,19 +458,56 @@ func (r *Repository) recruitFunnelCandidates(ctx context.Context, stage string, 
 	}
 	limit, offset := a.add(pageSize), a.add((page-1)*pageSize)
 	rows, err := r.pool.Query(ctx, `
-		SELECT c.id, c.name, c.phone, c.current_status, j.title, c.base_city
+		SELECT c.id, c.name, c.phone, c.current_status, j.title, COALESCE(c.base_city, ''), c.district_code
 		FROM candidates c LEFT JOIN job_vacancies j ON j.id = c.job_id
 		WHERE `+where+` ORDER BY c.created_at DESC, c.id DESC LIMIT `+limit+` OFFSET `+offset, a.vals...)
 	if err != nil {
 		return nil, fmt.Errorf("funnel candidates: %w", err)
 	}
 	defer rows.Close()
+	codes := []*string{}
 	for rows.Next() {
 		var f FunnelCandidate
-		if err := rows.Scan(&f.CandidateID, &f.Name, &f.Phone, &f.CurrentStatus, &f.JobTitle, &f.BaseCity); err != nil {
+		var code *string // the code is not part of the answer: it only says how to word the Base地
+		if err := rows.Scan(&f.CandidateID, &f.Name, &f.Phone, &f.CurrentStatus, &f.JobTitle, &f.BaseCity, &code); err != nil {
 			return nil, err
 		}
 		out.Items = append(out.Items, f)
+		codes = append(codes, code)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if err := r.loadFunnelDistricts(ctx, out.Items, codes); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// loadFunnelDistricts fills DistrictName on the rows of the list with one query, through the district package, so
+// the report words a stored code the way every other screen does ("浙江 / 杭州" for a city, "香港" for a province).
+// codes is the dictionary code of each row of items, in the same order; a row without one is left alone.
+func (r *Repository) loadFunnelDistricts(ctx context.Context, items []FunnelCandidate, codes []*string) error {
+	present := make([]string, 0, len(codes))
+	for _, c := range codes {
+		if c != nil {
+			present = append(present, *c)
+		}
+	}
+	if len(present) == 0 {
+		return nil
+	}
+	names, err := district.DisplayNames(ctx, r.pool, present)
+	if err != nil {
+		return fmt.Errorf("funnel candidates district names: %w", err)
+	}
+	for i, c := range codes {
+		if c == nil {
+			continue
+		}
+		if name, ok := names[*c]; ok {
+			items[i].DistrictName = name
+		}
+	}
+	return nil
 }

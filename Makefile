@@ -88,13 +88,24 @@ check:
 # ============================================
 
 infra:
+	@if ! docker info >/dev/null 2>&1; then \
+		echo "  ✗ Docker is not running — start Docker Desktop, then re-run"; \
+		exit 1; \
+	fi
 	@echo "Starting PostgreSQL and Redis..."
-	docker compose up -d postgres redis
-	@echo "Waiting for services to be ready..."
-	@sleep 2
-	@echo "Infrastructure ready!"
-	@echo "  PostgreSQL: localhost:5432"
-	@echo "  Redis:      localhost:6379"
+	@docker compose up -d postgres redis >/dev/null || { echo "  ✗ Could not start PostgreSQL and Redis"; exit 1; }
+	@for i in $$(seq 1 30); do \
+		if [ "$$(docker inspect --format '{{.State.Health.Status}}' dgt-postgres 2>/dev/null)" = "healthy" ]; then \
+			echo "  ✓ PostgreSQL: localhost:5433"; \
+			echo "  ✓ Redis:      localhost:6379"; \
+			break; \
+		fi; \
+		if [ $$i -eq 30 ]; then \
+			echo "  ✗ PostgreSQL did not become healthy — docker compose logs postgres"; \
+			exit 1; \
+		fi; \
+		sleep 1; \
+	done
 
 up: infra
 
@@ -105,42 +116,53 @@ down:
 # Development (Local)
 # ============================================
 
-start:
+# The services below need Postgres and Redis; infra fails loudly when Docker is not there, so that a start that
+# cannot reach the database says so instead of waiting out a timeout on a port that will never open.
+start: infra migrate-if-available
 	@echo "Starting DGT-SaaS..."
-	@docker compose up -d postgres redis 2>/dev/null || true
-	@echo "  ✓ Postgres, Redis ready"
 	@lsof -ti:38010 | xargs kill -9 2>/dev/null || true
 	@lsof -ti:35173 | xargs kill -9 2>/dev/null || true
 	@sleep 1
 	@(cd backend && go run ./cmd/server >> /tmp/dgt-backend.log 2>&1) &
 	@echo "  Waiting for backend..."
-	@for i in $$(seq 1 40); do \
-		if lsof -i:38010 | grep -q LISTEN 2>/dev/null; then \
+	@for i in $$(seq 1 60); do \
+		if curl -fsS http://localhost:38010/ready >/dev/null 2>&1; then \
 			echo "  ✓ Backend ready at http://localhost:38010"; \
 			break; \
 		fi; \
-		if [ $$i -eq 40 ]; then \
-			echo "  ✗ Backend timeout — check /tmp/dgt-backend.log"; \
-		else \
-			sleep 1; \
+		if [ $$i -eq 60 ]; then \
+			echo "  ✗ Backend did not come up. The last lines of /tmp/dgt-backend.log:"; \
+			tail -n 12 /tmp/dgt-backend.log 2>/dev/null | sed 's/^/      /'; \
+			exit 1; \
 		fi; \
+		sleep 1; \
 	done
 	@(cd frontend && npm run dev >> /tmp/dgt-frontend.log 2>&1) &
 	@echo "  Waiting for frontend..."
-	@for i in $$(seq 1 40); do \
-		if lsof -i:35173 | grep -q LISTEN 2>/dev/null; then \
+	@for i in $$(seq 1 60); do \
+		if curl -fsS -o /dev/null http://localhost:35173/ 2>/dev/null; then \
 			echo "  ✓ Frontend ready at http://localhost:35173"; \
 			break; \
 		fi; \
-		if [ $$i -eq 40 ]; then \
-			echo "  ✗ Frontend timeout — check /tmp/dgt-frontend.log"; \
-		else \
-			sleep 1; \
+		if [ $$i -eq 60 ]; then \
+			echo "  ✗ Frontend did not come up. The last lines of /tmp/dgt-frontend.log:"; \
+			tail -n 12 /tmp/dgt-frontend.log 2>/dev/null | sed 's/^/      /'; \
+			exit 1; \
 		fi; \
+		sleep 1; \
 	done
 	@open http://localhost:35173/ 2>/dev/null || true
 	@echo ""
 	@echo "All services running. Logs: /tmp/dgt-backend.log, /tmp/dgt-frontend.log"
+
+# start runs the migrations when the migrate CLI is there, and says so when it is not: a backend that reads a column
+# a migration adds would otherwise start against an old schema and answer 500 on every request that touches it.
+migrate-if-available:
+	@if command -v migrate >/dev/null 2>&1; then \
+		$(MAKE) --no-print-directory migrate-up; \
+	else \
+		echo "  migrate CLI not found — skipping migrations (install golang-migrate, then: make migrate-up)"; \
+	fi
 
 backend:
 	@echo "Starting backend..."

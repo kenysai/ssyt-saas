@@ -1,15 +1,24 @@
-import { useMemo } from 'react'
-import { DataGrid, useGridRootProps, type DataGridProps, type GridColDef, type GridRowParams, type GridValidRowModel } from '@mui/x-data-grid'
-import { enUS, zhCN } from '@mui/x-data-grid/locales'
-import { Box, Typography, type SxProps, type Theme } from '@mui/material'
+import { useCallback, useEffect, useMemo, useState, type Key, type ReactNode } from 'react'
+import type {
+  ColumnDef,
+  PaginationModel,
+  RenderCellParams,
+  RowId,
+  RowParams,
+  RowSelection,
+  RowModel,
+  SortModel,
+} from './table/types'
+import type { ColumnsType } from 'antd/es/table'
 import { useTranslation } from 'react-i18next'
+import { Box, Text, sxClass, type Sx } from '@/ui'
 import { PAGE_SIZE_OPTIONS } from './pageSize'
+import { AntDataTable } from './antd/AntDataTable'
+import type { TableSort } from './antd/AntDataTable'
 
-function EmptyRowsOverlay() {
-  const { t } = useTranslation()
-  const rootProps = useGridRootProps()
-  const rawLabel = rootProps.localeText?.noRowsLabel
-  const label = !rawLabel || rawLabel === 'No rows' ? t('common.message.noRecords') : rawLabel
+const svgClass = sxClass({ width: 40, height: 40, color: 'grey.300' })
+
+function EmptyRowsOverlay({ label }: { label: string }) {
   return (
     <Box
       data-testid="empty-rows-overlay"
@@ -25,149 +34,247 @@ function EmptyRowsOverlay() {
         userSelect: 'none',
       }}
     >
-      <Box
-        component="svg"
-        viewBox="0 0 48 48"
-        fill="none"
-        aria-hidden="true"
-        sx={{ width: 40, height: 40, color: 'grey.300' }}
-      >
+      <svg viewBox="0 0 48 48" fill="none" aria-hidden="true" className={svgClass}>
         <rect x="8" y="10" width="32" height="28" rx="4" stroke="currentColor" strokeWidth="1.75" />
         <path d="M8 18H40" stroke="currentColor" strokeWidth="1.75" />
         <path d="M15 25H27" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
         <path d="M15 31H22" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
-      </Box>
-      <Typography variant="body2" component="span" color="text.secondary">
+      </svg>
+      <Text variant="body2" component="span" color="text.secondary">
         {label}
-      </Typography>
+      </Text>
     </Box>
   )
 }
 
-// Shared DataGrid wrapper. Bakes in the repeated boilerplate (fill height,
-// vertically-centered cells, no row-selection-on-click, default page sizes,
-// virtualization disabled so the right-sticky `actions` column is never unmounted
-// during horizontal/vertical scrolling) so every table looks and behaves the same.
-// All DataGrid props pass through; pass `sx` to extend (merged after the base styles).
-// Generic over the row type so getRowId / callbacks keep full type inference.
-const BASE_SX: SxProps<Theme> = {
-  height: '100%',
-  '& .MuiDataGrid-cell': { display: 'flex', alignItems: 'center' },
-  '& .MuiDataGrid-columnHeader:not([data-field="actions"])': {
-    zIndex: 1,
-  },
-  '& .MuiDataGrid-columnHeader[data-field="actions"]': {
-    position: 'sticky',
-    right: 0,
-    zIndex: 3,
-    px: 1,
-    bgcolor: 'grey.50',
-    boxShadow: (theme) => `-1px 0 0 ${theme.palette.grey[100]}`,
-  },
-  '& .MuiDataGrid-cell[data-field="actions"]': {
-    position: 'sticky',
-    right: 0,
-    zIndex: 2,
-    px: 1,
-    bgcolor: 'background.paper',
-    boxShadow: (theme) => `-1px 0 0 ${theme.palette.grey[100]}`,
-  },
-  '& .MuiDataGrid-row:hover .MuiDataGrid-cell[data-field="actions"]': {
-    bgcolor: 'grey.50',
-  },
-  '& .MuiDataGrid-row.Mui-selected .MuiDataGrid-cell[data-field="actions"]': {
-    bgcolor: '#F1F0FE',
-  },
-  '& .MuiDataGrid-row.Mui-selected:hover .MuiDataGrid-cell[data-field="actions"]': {
-    bgcolor: '#EAE8FD',
-  },
+interface DataTableProps<R extends RowModel> {
+  rows: readonly R[]
+  columns: readonly ColumnDef<R>[]
+  loading?: boolean
+  getRowId?: (row: R) => RowId
+  rowCount?: number
+  paginationMode?: 'client' | 'server'
+  paginationModel?: PaginationModel
+  onPaginationModelChange?: (model: PaginationModel) => void
+  sortingMode?: 'client' | 'server'
+  sortModel?: SortModel
+  onSortModelChange?: (model: SortModel) => void
+  initialState?: { pagination?: { paginationModel?: Partial<PaginationModel> } }
+  onRowClick?: (params: RowParams<R>, event: React.MouseEvent) => void
+  rowHeight?: number
+  // Rows grow to fit their text instead of truncating it (the grid's `getRowHeight: () => 'auto'`).
+  wrapCells?: boolean
+  rowSelectionModel?: RowSelection
+  onRowSelectionModelChange?: (model: RowSelection) => void
+  checkboxSelection?: boolean
+  isRowSelectable?: (params: RowParams<R>) => boolean
+  localeText?: { noRowsLabel?: string }
+  // Grid props with no antd counterpart. They are accepted so the call sites stay valid
+  // until each page moves to `AntDataTable`; `hideFooter` hides the pagination bar.
+  hideFooter?: boolean
+  slots?: { noRowsOverlay?: () => ReactNode }
+  sx?: Sx
 }
 
-// When a table has an `actions` column and every other column is fixed-width, the row can be
-// narrower than the grid viewport, leaving `position: sticky; right: 0` right after the last
-// data column instead of at the right edge of the table. Give the column before `actions`
-// `flex: 1` (preserving its width as `minWidth` for horizontal scrolling on narrow viewports).
-function ensureFlexBeforeActions<R extends GridValidRowModel>(columns: readonly GridColDef<R>[]): readonly GridColDef<R>[] {
-  const actionsIdx = columns.findIndex((c) => c.field === 'actions')
-  const needsFallbackFlex =
-    actionsIdx > 0 && !columns.some((c, idx) => idx !== actionsIdx && c.flex != null && c.flex > 0)
-  const targetIdx = needsFallbackFlex ? actionsIdx - 1 : -1
-
-  return columns.map((col, idx) => {
-    if (col.field === 'actions') {
-      return col.resizable === false ? col : { ...col, resizable: false }
-    }
-    if (idx === targetIdx) {
-      return { ...col, flex: 1, minWidth: col.minWidth ?? col.width ?? 120, width: undefined }
-    }
-    const minWidth = col.minWidth ?? Math.min(col.width ?? 64, 64)
-    return col.minWidth != null ? col : { ...col, minWidth }
-  })
+// Compares two cell values the way the grid did: numbers by value, text by locale and digits.
+function compareValues(a: unknown, b: unknown): number {
+  if (a == null && b == null) return 0
+  if (a == null) return -1
+  if (b == null) return 1
+  if (typeof a === 'number' && typeof b === 'number') return a - b
+  return String(a).localeCompare(String(b), undefined, { numeric: true })
 }
 
-// Ignore row clicks when the user selected text to copy or clicked an interactive element inside the row.
-function shouldIgnoreRowClick(event: React.MouseEvent<HTMLElement>): boolean {
-  const selection = typeof window !== 'undefined' ? window.getSelection?.()?.toString().trim() : ''
-  if (selection) return true
-  const target = event.target as HTMLElement | null
-  if (!target) return false
-  return Boolean(
-    target.closest(
-      'button, a, input, textarea, select, [role="button"], [role="menuitem"], [role="checkbox"], [data-field="actions"]',
-    ),
-  )
+const isBlank = (value: unknown) => value == null || value === ''
+
+const asStyleObject = (sx: Sx): Record<string, unknown> | undefined => {
+  if (!sx) return undefined
+  return (Array.isArray(sx) ? Object.assign({}, ...sx.filter((part) => typeof part === 'object')) : sx) as Record<string, unknown>
 }
 
-export function DataTable<R extends GridValidRowModel>(props: DataGridProps<R>) {
-  const { t, i18n } = useTranslation()
+// Shared table used by every list page.
+//
+// It keeps the call-site shape the pages already use (grid column definitions, zero-based
+// pages, `{ type, ids }` selection) and renders antd's Table underneath, so a page keeps
+// working while it is migrated component by component. New code should use
+// `components/antd/AntDataTable` directly with native antd column definitions.
+export function DataTable<R extends RowModel>(props: DataTableProps<R>) {
+  const { t } = useTranslation()
   const {
-    sx,
+    rows,
     columns,
-    pageSizeOptions,
-    disableRowSelectionOnClick,
-    disableRowSelectionExcludeModel,
-    disableVirtualization,
+    loading,
+    getRowId,
+    rowCount,
+    paginationMode = 'client',
+    paginationModel,
+    onPaginationModelChange,
+    sortingMode = 'client',
+    sortModel,
+    onSortModelChange,
+    initialState,
     onRowClick,
-    slots,
+    rowHeight,
+    wrapCells,
+    rowSelectionModel,
+    onRowSelectionModelChange,
+    checkboxSelection,
+    isRowSelectable,
     localeText,
-    ...rest
+    hideFooter,
+    slots,
+    sx,
   } = props
-  const gridLocale = (i18n.language?.startsWith('en') ? enUS : zhCN).components.MuiDataGrid.defaultProps.localeText
-  const mergedLocaleText = useMemo(
-    () => ({
-      ...gridLocale,
-      // The grid's own "no rows" text differs from the app's; the custom overlay below shows this one.
-      noRowsLabel: t('common.message.noRecords'),
-      ...localeText,
-    }),
-    [gridLocale, localeText, t],
+
+  const initialPageSize = initialState?.pagination?.paginationModel?.pageSize ?? PAGE_SIZE_OPTIONS[0]
+  const [innerPage, setInnerPage] = useState<PaginationModel>({
+    page: initialState?.pagination?.paginationModel?.page ?? 0,
+    pageSize: initialPageSize,
+  })
+  const [innerSort, setInnerSort] = useState<SortModel>([])
+  const [innerSelection, setInnerSelection] = useState<RowSelection>({ type: 'include', ids: new Set() })
+
+  const model = paginationModel ?? innerPage
+  const sort = sortModel ?? innerSort
+  const selection = rowSelectionModel ?? innerSelection
+
+  const idOf = useCallback(
+    (row: R): RowId => (getRowId ? getRowId(row) : ((row as { id?: RowId }).id ?? 0)),
+    [getRowId],
   )
-  const handleRowClick: DataGridProps<R>['onRowClick'] = onRowClick
-    ? (params: GridRowParams<R>, event, details) => {
-        if (shouldIgnoreRowClick(event)) return
-        onRowClick(params, event, details)
-      }
-    : undefined
-  const clickableSx: SxProps<Theme> | undefined = onRowClick ? { '& .MuiDataGrid-row': { cursor: 'pointer' } } : undefined
-  const mergedSx: SxProps<Theme> = [
-    BASE_SX,
-    ...(clickableSx ? [clickableSx] : []),
-    ...(sx ? (Array.isArray(sx) ? sx : [sx]) : []),
-  ]
+
+  const handlePageChange = (page: number, pageSize: number) => {
+    const next = { page, pageSize }
+    if (!paginationModel) setInnerPage(next)
+    onPaginationModelChange?.(next)
+  }
+
+  const tableSort = useMemo<TableSort[]>(
+    () => sort.flatMap((item) => (item?.sort ? [{ field: String(item.field), order: item.sort }] : [])),
+    [sort],
+  )
+
+  // The grid stepped back by itself when the page it was on had been emptied by a reload
+  // (a row deleted elsewhere shrinks the total). Without a server total there is nothing to
+  // step back from, so only a counted list clamps.
+  const lastPage = rowCount == null || rowCount === 0 ? 0 : Math.max(0, Math.ceil(rowCount / model.pageSize) - 1)
+  useEffect(() => {
+    if (paginationMode !== 'server' || rowCount == null) return
+    if (model.page <= lastPage) return
+    const next = { page: lastPage, pageSize: model.pageSize }
+    if (!paginationModel) setInnerPage(next)
+    onPaginationModelChange?.(next)
+    // `handlePageChange` is rebuilt every render; the model and the total are what move.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paginationMode, rowCount, model.page, model.pageSize, lastPage])
+
+  const handleSortChange = (next: TableSort[]) => {
+    const mapped: SortModel = next.map((item) => ({ field: item.field, sort: item.order }))
+    if (!sortModel) setInnerSort(mapped)
+    onSortModelChange?.(mapped)
+  }
+
+  const selectedKeys = useMemo(() => Array.from(selection.ids) as Key[], [selection])
+
+  const handleSelectionChange = (keys: Key[]) => {
+    const next: RowSelection = { type: 'include', ids: new Set(keys as RowId[]) }
+    if (!rowSelectionModel) setInnerSelection(next)
+    onRowSelectionModelChange?.(next)
+  }
+
+  const antColumns = useMemo<ColumnsType<R>>(
+    () =>
+      columns.map((column) => {
+        const field = column.field
+        const valueOf = (row: R): unknown => {
+          if (column.valueGetter) {
+            // MUI's signature: (value, row, column, apiRef). Single-argument getters read the cell
+            // value, two-argument ones read the row as well; nothing here destructures a params object.
+            const getter = column.valueGetter as unknown as (...args: unknown[]) => unknown
+            return getter((row as Record<string, unknown>)[field], row, column, null)
+          }
+          return (row as Record<string, unknown>)[field]
+        }
+        // The grid sorted locally only in client mode; a server-sorted table already arrives
+        // in order, so its headers must not reorder the page in the browser.
+        const sorter =
+          column.sortable === false
+            ? undefined
+            : sortingMode === 'client'
+              ? (a: R, b: R) => compareValues(valueOf(a), valueOf(b))
+              : () => 0
+        const rightAligned = column.align === 'right' || (column.align == null && column.type === 'number')
+        return {
+          key: field,
+          dataIndex: field,
+          title: column.headerName ?? field,
+          // The grid tagged every cell with its field, and callers' tests read cells by it.
+          onCell: () => ({ 'data-field': field }) as React.HTMLAttributes<HTMLElement>,
+          // The grid let a header align differently from its cells; antd's `align` moves both, so the
+          // title's own alignment rides on the header cell, where rc-table lets it win over `align`.
+          onHeaderCell: column.headerAlign
+            ? () => ({ style: { textAlign: column.headerAlign } })
+            : undefined,
+          width: column.width ?? column.minWidth,
+          align: rightAligned ? ('right' as const) : column.align,
+          // Custom cells carry buttons and chips and must not be clipped mid-control.
+          ellipsis: !column.renderCell && !wrapCells,
+          sorter,
+          sortDirections: ['ascend', 'descend'] as ('ascend' | 'descend')[],
+          render: (_value: unknown, row: R): ReactNode => {
+            const value = valueOf(row)
+            const formatted = column.valueFormatter
+              ? (column.valueFormatter as unknown as (...args: unknown[]) => ReactNode)(value, row, column, null)
+              : value
+            if (column.renderCell) {
+              return column.renderCell({
+                row,
+                value,
+                id: idOf(row),
+                field,
+                colDef: column,
+                formattedValue: formatted,
+              } as unknown as RenderCellParams<R>)
+            }
+            if (isBlank(formatted)) return ''
+            return typeof formatted === 'boolean' ? String(formatted) : (formatted as ReactNode)
+          },
+        }
+      }),
+    [columns, idOf, sortingMode, wrapCells],
+  )
+
+  const noRowsLabel = localeText?.noRowsLabel ?? t('common.message.noRecords')
+  const sxStyles = asStyleObject(sx)
+
   return (
-    <DataGrid<R>
-      disableVirtualization={disableVirtualization ?? true}
-      disableRowSelectionOnClick={disableRowSelectionOnClick ?? true}
-      disableRowSelectionExcludeModel={disableRowSelectionExcludeModel ?? true}
-      pageSizeOptions={pageSizeOptions ?? PAGE_SIZE_OPTIONS}
-      columns={ensureFlexBeforeActions(columns)}
-      onRowClick={handleRowClick}
-      localeText={mergedLocaleText}
-      slots={{ noRowsOverlay: EmptyRowsOverlay, noResultsOverlay: EmptyRowsOverlay, ...slots }}
-      {...rest}
-      sx={mergedSx}
-    />
+    <Box className={sxStyles ? sxClass(sxStyles as Sx) : undefined} sx={{ height: '100%', minHeight: 0 }}>
+      <AntDataTable<R>
+        rows={rows}
+        columns={antColumns}
+        rowKey={(row) => idOf(row)}
+        total={paginationMode === 'server' ? (rowCount ?? rows.length) : rows.length}
+        page={model.page}
+        pageSize={model.pageSize}
+        onPageChange={handlePageChange}
+        sort={tableSort}
+        onSortChange={handleSortChange}
+        selectedKeys={checkboxSelection ? selectedKeys : undefined}
+        onSelectionChange={checkboxSelection ? handleSelectionChange : undefined}
+        isRowSelectable={
+          isRowSelectable ? (row: R) => isRowSelectable({ row, id: idOf(row) } as RowParams<R>) : undefined
+        }
+        onRowClick={
+          onRowClick
+            ? (row, event) => onRowClick({ row, id: idOf(row) } as RowParams<R>, event)
+            : undefined
+        }
+        loading={loading}
+        hideFooter={hideFooter}
+        emptyText={slots?.noRowsOverlay ? slots.noRowsOverlay() : <EmptyRowsOverlay label={noRowsLabel} />}
+        rowHeight={rowHeight}
+        wrapCells={wrapCells}
+      />
+    </Box>
   )
 }
-
-

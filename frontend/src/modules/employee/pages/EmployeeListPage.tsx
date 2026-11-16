@@ -1,38 +1,27 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type Key, type ReactNode } from 'react'
 import {
-  Box,
-  Button,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
-  TextField,
-  FormControl,
-  FormHelperText,
-  InputLabel,
-  Select,
-  MenuItem,
-  Menu,
-  IconButton,
-  Typography,
-  Avatar,
-  InputAdornment,
-  Grid,
-  Autocomplete,
-  Badge,
-  Checkbox,
-  Chip,
-  FormControlLabel,
-  Popover,
-  Tooltip,
-  Alert,
-  Tabs,
-  Tab,
-  ToggleButton,
-  ToggleButtonGroup,
-} from '@mui/material'
-import { Add as AddIcon, Edit as EditIcon, Delete as DeleteIcon, Search as SearchIcon, Upload as UploadIcon, Download as DownloadIcon, WarningAmber as WarningIcon, Refresh as RefreshIcon, Sync as SyncViewIcon, FilterList as FilterIcon, ExitToApp as ResignIcon, CheckCircleOutlined as CheckIcon, WorkOutlined as WorkIcon, Devices as DevicesIcon, Close as CloseIcon } from '@mui/icons-material'
-import { GridColDef, type GridRowSelectionModel, type GridSortModel } from '@mui/x-data-grid'
+  Alert as AntAlert,
+  Avatar as AntAvatar,
+  Badge as AntBadge,
+  Button as AntButton,
+  Checkbox as AntCheckbox,
+  Dropdown as AntDropdown,
+  Form as AntForm,
+  Input as AntInput,
+  Modal as AntModal,
+  Popover as AntPopover,
+  Segmented as AntSegmented,
+  Select as AntSelect,
+  Space as AntSpace,
+  Tabs as AntTabs,
+  Tag as AntTag,
+  Tooltip as AntTooltip,
+  TreeSelect as AntTreeSelect,
+} from 'antd'
+import { PlusOutlined, EditOutlined, DeleteOutlined, UploadOutlined, DownloadOutlined, WarningOutlined, ReloadOutlined, SyncOutlined, FilterOutlined, LogoutOutlined, ProjectOutlined, LaptopOutlined } from '@ant-design/icons'
+import type { ColumnsType } from 'antd/es/table'
+import { AntDataTable, type TableSort } from '@/components/antd/AntDataTable'
+import { FilterInput } from '@/components/antd/FilterControls'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -56,7 +45,7 @@ import { companyApi } from '@/modules/company/api'
 import { workplaceApi, type WorkplaceType } from '@/modules/workplace/api'
 import { positionConfigApi } from '@/modules/position_config/api'
 import { projectApi } from '@/modules/project/api'
-import { useToast, ConfirmDialog, StatusChip, WeComStatusChip, ImportDialog, DataTable, ListPageShell, SelectionBar, DepartmentCascader, DetailDrawer, DetailSection, DetailField, DEFAULT_PAGE_SIZE } from '@/components'
+import { useToast, ConfirmDialog, StatusChip, WeComStatusChip, ImportDialog, DepartmentCascader, CityField, DetailDrawer, DetailSection, DetailField, ListPageShell, SelectionBar, DEFAULT_PAGE_SIZE, clientLabel, EMPTY_CITY, CITY_NONE, cityFields, type CityValue } from '@/components'
 import { useAuthStore } from '@/store/authStore'
 import { parseTableFile, cleanText, exportToExcel, type SampleColumn } from '@/utils/importFile'
 import { apiErrorBody, apiErrorMessage } from '@/utils/apiError'
@@ -64,22 +53,143 @@ import { resolveDepartmentCell } from '../importDepartments'
 import { employmentState, type EmploymentView } from '../employment'
 import { sortParams } from '@/utils/tableSort'
 import { businessToday, dateOnly, tenureMonths } from '@/utils/date'
+import { Box, Text, type Sx } from '@/ui'
+import palette from '@/theme/palette'
+import { listJoin } from '@/utils/list'
 
 const IMPORT_PAGE_SIZE = 50
 
-// Option value of "无数据" in the Base地 filter. A city is free text, so the server gets a flag, not a text.
-const NO_BASE_CITY = '__no_base_city__'
+// The add/edit dialog's fields. The form holds them, so this is also the shape a save hands over.
+interface EmployeeFormValues {
+  name: string
+  english_name: string
+  gender: string
+  company_id: string
+  department_ids: number[]
+  primary_dept_id: string
+  effective_date: string
+  workplace_id: string
+  // Where the person is based: a district from the 省-市 dictionary, or a city typed in as 其他（手填）.
+  city: CityValue
+  hire_date: string
+  position: string
+  base_level: BaseLevel
+  is_project_resource: boolean
+  email: string
+  phone: string
+  tech_stack: string[]
+  project_id: string
+}
+
+// A blank employee: the company the list is on is the one a new person goes to, and the level is the lowest one.
+const emptyEmployeeForm = (companyId: string): EmployeeFormValues => ({
+  name: '',
+  english_name: '',
+  gender: '',
+  company_id: companyId,
+  department_ids: [],
+  primary_dept_id: '',
+  effective_date: '',
+  workplace_id: '',
+  city: { ...EMPTY_CITY },
+  hire_date: '',
+  position: '',
+  base_level: 'junior',
+  is_project_resource: true,
+  email: '',
+  phone: '',
+  tech_stack: [],
+  project_id: '',
+})
+
+// The batch dialog: each property is only written when the box beside it is ticked.
+interface BatchFormValues {
+  update_dept: boolean
+  department_ids: number[]
+  primary_dept_id: string
+  update_workplace: boolean
+  workplace_id: string
+  update_base_city: boolean
+  city: CityValue
+}
+
+const EMPTY_BATCH_FORM: BatchFormValues = {
+  update_dept: false,
+  department_ids: [],
+  primary_dept_id: '',
+  update_workplace: false,
+  workplace_id: '',
+  update_base_city: false,
+  city: { ...EMPTY_CITY },
+}
+
+// The resignation dialog. 归还资产 is ticked by default: the devices are usually handed back with the badge.
+interface ResignFormValues {
+  resign_date: string
+  reason: string
+  return_assets: boolean
+}
+
+const emptyResignForm = (): ResignFormValues => ({
+  resign_date: businessToday(),
+  reason: '',
+  return_assets: true,
+})
+
+// The Base地 of the filter row as request parameters: a chosen district (a province takes in every city under it), the
+// text of 其他（手填）(the city texts in use that are not in the dictionary), or 「未填」, which the server is asked as
+// a flag: a city can be called anything, so no text says "nobody".
+function cityFilterParams(value: CityValue) {
+  if (value.code === CITY_NONE) return { no_base_city: true }
+  if (value.code) return { district_code: value.code }
+  const text = value.text.trim()
+  return text ? { base_city: text } : {}
+}
+
+// The department filter shows the tree as it comes from the server, plus a "no data" leaf.
+type DepartmentTreeNode = { value: number; title: string; children?: DepartmentTreeNode[] }
+
+// MUI's 12-column grid as plain CSS, with the same spans per breakpoint (xs: 12 = full row).
+const FORM_GRID: Sx = { display: 'grid', gridTemplateColumns: 'repeat(12, minmax(0, 1fr))', columnGap: 2, rowGap: 2 }
+// The grid spaces its cells itself, so a form item inside one adds no margin of its own.
+const NO_ITEM_MARGIN = { marginBottom: 0 }
+const SPAN_FULL: Sx = { gridColumn: '1 / -1' }
+const SPAN_THIRD: Sx = { gridColumn: { xs: '1 / -1', sm: 'span 4' } }
+const SPAN_HALF: Sx = { gridColumn: { xs: '1 / -1', sm: 'span 6' } }
+const SPAN_HALF_THIRD: Sx = { gridColumn: { xs: '1 / -1', sm: 'span 6', md: 'span 4' } }
+
+// A filter in the strip with its name in front of it: a row of controls that wrap can still be read without
+// hovering each of them to find out what it is.
+function FilterField({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+      <span style={{ fontSize: 12, color: palette.text.secondary, whiteSpace: 'nowrap' }}>{label}</span>
+      {children}
+    </div>
+  )
+}
+
+// The same name, above the control: the 更多筛选 panel is a grid, so a name to the left would have to be as wide
+// as the longest one and would push the dropdowns out of their columns.
+function PopoverField({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
+      <span style={{ fontSize: 12, color: palette.text.secondary }}>{label}</span>
+      {children}
+    </div>
+  )
+}
 
 function FormSection({ title, first, children }: { title: string; first?: boolean; children: ReactNode }) {
   return (
     <Box component="section" sx={{ mt: first ? 0 : 3 }}>
-      <Typography
+      <Text
         variant="subtitle2"
         sx={{ mb: 1.5, pb: 0.75, borderBottom: 1, borderColor: 'divider', color: 'text.secondary', fontWeight: 600 }}
       >
         {title}
-      </Typography>
-      <Grid container spacing={2}>{children}</Grid>
+      </Text>
+      <Box sx={FORM_GRID}>{children}</Box>
     </Box>
   )
 }
@@ -104,10 +214,6 @@ const EMPLOYEE_SAMPLE_COLUMNS: SampleColumn[] = [
   { key: 'workplace', zh: '职场', en: 'Workplace' },
 ]
 
-function baseCityParams(value: string) {
-  return value === NO_BASE_CITY ? { base_city: undefined, no_base_city: true } : { base_city: value }
-}
-
 function computeRowWarnings(
   row: ImportEmployeeRow,
   deptOptions: { id: number; name: string; depth: number }[]
@@ -120,18 +226,21 @@ function computeRowWarnings(
   if (row.hire_date && !/^\d{4}-\d{2}-\d{2}$/.test(row.hire_date))
     warns.push('hireDateFormat')
   const invalidDepts = (row.department_ids ?? []).filter(id => !deptOptions.find(d => d.id === id))
-  if (invalidDepts.length) warns.push(`deptNotFound:${invalidDepts.join('、')}`)
-  if (row.department_unmatched?.length) warns.push(`deptNameUnmatched:${row.department_unmatched.join('、')}`)
+  if (invalidDepts.length) warns.push(`deptNotFound:${invalidDepts.join(', ')}`)
+  if (row.department_unmatched?.length) warns.push(`deptNameUnmatched:${row.department_unmatched.join(', ')}`)
   return warns
 }
 
 export function EmployeeListPage() {
-  const [search, setSearch] = useState({ name: '', employment: 'current' as EmploymentView, upcomingOnly: false, gender: '', department_id: '', project_id: '', company_id: '', workplace_id: '', base_city: '', position: '', base_level: '' })
+  // The address may bring a filter with it: the dashboard's own-staff figure opens this list on that company
+  // (/employees?company_id=N). The reader owns the filters from then on; the address is read once, on the way in.
+  const [searchParams, setSearchParams] = useSearchParams()
+  const [search, setSearch] = useState({ name: '', employment: 'current' as EmploymentView, upcomingOnly: false, gender: '', department_id: '', project_id: '', company_id: searchParams.get('company_id') ?? '', workplace_id: '', city: EMPTY_CITY, position: '', base_level: '' })
   const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: DEFAULT_PAGE_SIZE })
-  const [sortModel, setSortModel] = useState<GridSortModel>([])
-  const [selection, setSelection] = useState<GridRowSelectionModel>({ type: 'include', ids: new Set() })
-  const selectedIds = Array.from(selection.ids, Number)
-  const clearSelection = () => setSelection({ type: 'include', ids: new Set() })
+  const [sortModel, setSortModel] = useState<TableSort[]>([])
+  const [selectedRowKeys, setSelectedRowKeys] = useState<Key[]>([])
+  const selectedIds = selectedRowKeys.map(Number)
+  const clearSelection = () => setSelectedRowKeys([])
   const updateSearch = (patch: Partial<typeof search>) => {
     setSearch(s => ({ ...s, ...patch }))
     setPaginationModel(m => ({ ...m, page: 0 }))
@@ -142,7 +251,7 @@ export function EmployeeListPage() {
   const changeView = (view: EmploymentView) => {
     updateSearch({ employment: view, upcomingOnly: false })
     // Former employees are read newest resignation first.
-    setSortModel(view === 'left' ? [{ field: 'resign_date', sort: 'desc' as const }] : [])
+    setSortModel(view === 'left' ? [{ field: 'resign_date', order: 'desc' as const }] : [])
   }
   const [modalOpen, setModalOpen] = useState(false)
   const [editingEmp, setEditingEmp] = useState<Employee | null>(null)
@@ -152,29 +261,16 @@ export function EmployeeListPage() {
   const [deleteConfirm, setDeleteConfirm] = useState<Employee | null>(null)
   const [resignEmp, setResignEmp] = useState<Employee | null>(null)
   const [joinEmp, setJoinEmp] = useState<Employee | null>(null)
-  const [projectMenu, setProjectMenu] = useState<{ emp: Employee; anchor: HTMLElement } | null>(null)
   const [removeAssignment, setRemoveAssignment] = useState<ProjectAssignment | null>(null)
-  const [resignForm, setResignForm] = useState({
-    resignDate: businessToday(),
-    reason: '',
-    autoReturnAssets: true,
-  })
   const [resignLoading, setResignLoading] = useState(false)
   const [onboardGuideEmp, setOnboardGuideEmp] = useState<{ emp: Employee; hasProject: boolean } | null>(null)
-  const [filterAnchor, setFilterAnchor] = useState<HTMLElement | null>(null)
-  const moreFilterCount = [search.gender, search.workplace_id, search.base_city, search.position, search.base_level].filter(Boolean).length
+  const [filtersOpen, setFiltersOpen] = useState(false)
+  // A chosen city counts like any other filter, whether it came from the dictionary, was typed in, or is 「未填」.
+  const cityChosen = search.city.code !== null || search.city.text.trim() !== ''
+  const moreFilterCount = [search.company_id, search.project_id, search.gender, search.workplace_id, search.position, search.base_level].filter(Boolean).length + (cityChosen ? 1 : 0)
 
   const [batchOpen, setBatchOpen] = useState(false)
   const [batchLoading, setBatchLoading] = useState(false)
-  const [batchForm, setBatchForm] = useState({
-    updateDept: false,
-    department_ids: [] as number[],
-    primary_dept_id: '',
-    updateWorkplace: false,
-    workplace_id: '',
-    updateBaseCity: false,
-    base_city: '',
-  })
 
   // Import state
   const [importDialogOpen, setImportDialogOpen] = useState(false)
@@ -183,27 +279,27 @@ export function EmployeeListPage() {
   const [importResult, setImportResult] = useState<ImportResult | null>(null)
   const [importLoading, setImportLoading] = useState(false)
   const [importOverwrite, setImportOverwrite] = useState(false)
-  const [formData, setFormData] = useState({
-    name: '',
-    english_name: '',
-    employee_no: '',
-    company_id: '' as string,
-    workplace_id: '' as string,
-    base_city: '',
-    email: '',
-    phone: '',
-    position: '',
-    gender: '',
-    base_level: 'junior' as BaseLevel,
-    is_project_resource: true,
-    tech_stack: [] as string[],
-    hire_date: '',
-    department_ids: [] as number[],
-    primary_dept_id: '' as string,
-    project_id: '' as string,
-    // the day a department change applies from; only an edit uses it (a new person joins on their hire date)
-    effective_date: '',
-  })
+  // The add/edit dialog holds its own values and rules; saving goes through the form, which refuses an employee
+  // without a name or a company and writes the message under the field it is missing from.
+  const [form] = AntForm.useForm<EmployeeFormValues>()
+  // What the dialog reads back while it is open: its title, the workplace list, the position hint and the month
+  // a department change falls in.
+  const nameValue = AntForm.useWatch('name', form) ?? ''
+  const departmentIds = AntForm.useWatch('department_ids', form) ?? []
+  const workplaceValue = AntForm.useWatch('workplace_id', form) ?? ''
+  const positionValue = AntForm.useWatch('position', form) ?? ''
+  const effectiveDateValue = AntForm.useWatch('effective_date', form) ?? ''
+  // What the Base地 field holds: the picker takes its value and its handler as required props, and the item hands it
+  // the form's own.
+  const cityValue = AntForm.useWatch('city', form) ?? EMPTY_CITY
+  // The batch dialog holds its own values too; its three boxes say what it does and to whom.
+  const [batchForm] = AntForm.useForm<BatchFormValues>()
+  const batchUpdateDept = AntForm.useWatch('update_dept', batchForm) ?? false
+  const batchUpdateWorkplace = AntForm.useWatch('update_workplace', batchForm) ?? false
+  const batchUpdateBaseCity = AntForm.useWatch('update_base_city', batchForm) ?? false
+  const batchDepartmentIds = AntForm.useWatch('department_ids', batchForm) ?? []
+  const batchCityValue = AntForm.useWatch('city', batchForm) ?? EMPTY_CITY
+  const [resignDialog] = AntForm.useForm<ResignFormValues>()
   const toast = useToast()
   const queryClient = useQueryClient()
   const { t } = useTranslation()
@@ -221,7 +317,6 @@ export function EmployeeListPage() {
   const showHrTab = canViewSensitive || canViewSalary || canViewDiscipline
   const navigate = useNavigate()
 
-  const [searchParams, setSearchParams] = useSearchParams()
   const fromCandidate = Number(searchParams.get('from_candidate')) || null
   const viewId = Number(searchParams.get('view')) || null
   const [candidateDraft, setCandidateDraft] = useState<EmployeeDraft | null>(null)
@@ -232,7 +327,7 @@ export function EmployeeListPage() {
 
   // One place for the list parameters, so the table and the export cannot drift apart.
   const listParams = (s: typeof search) => {
-    const { upcomingOnly, ...rest } = s
+    const { upcomingOnly, city, ...rest } = s
     return {
       ...rest,
       employment: s.employment === 'current' && upcomingOnly ? ('upcoming' as const) : s.employment,
@@ -240,7 +335,7 @@ export function EmployeeListPage() {
       project_id: s.project_id ? Number(s.project_id) : undefined,
       company_id: s.company_id ? Number(s.company_id) : undefined,
       workplace_id: s.workplace_id ? Number(s.workplace_id) : undefined,
-      ...baseCityParams(s.base_city),
+      ...cityFilterParams(city),
     }
   }
 
@@ -274,14 +369,6 @@ export function EmployeeListPage() {
   })
   const allWorkplaces = workplaceData?.success ? workplaceData.data : []
 
-  // Base地 options: the maintained active cities first, then other texts employees use. Under ['employees'] so
-  // that a change to an employee (which may add a new text) refreshes it.
-  const { data: baseCityData } = useQuery({
-    queryKey: ['employees', 'base-cities'],
-    queryFn: employeeApi.baseCities,
-  })
-  const baseCityOptions = baseCityData?.success ? baseCityData.data.map(c => c.value) : []
-
   // Any active workplace may be given to an employee, whatever its company or client, in the server's order (我司
   // first, then pinyin), plus the one the employee already has (even when inactive, or deleted since: then its type
   // is unknown).
@@ -290,10 +377,20 @@ export function EmployeeListPage() {
       .filter(w => w.is_active)
       .map(w => ({ id: String(w.id), label: w.name, type: w.type }))
     const current = editingEmp?.workplace
-    if (current && formData.workplace_id === String(current.id) && !choices.some(c => c.id === String(current.id))) {
+    if (current && workplaceValue === String(current.id) && !choices.some(c => c.id === String(current.id))) {
       choices.push({ id: String(current.id), label: t('employee.message.workplaceInactive', { name: current.name }), type: allWorkplaces.find(w => w.id === current.id)?.type })
     }
     return choices
+  }
+
+  // Picking a workplace also answers the Base地 while nobody has answered it yet: a workplace sits in a city, and the
+  // person placed there usually is in it. What the reader chose - a district or a city typed in as 其他（手填）- is
+  // never overwritten, and 不设置 answers nothing.
+  const handleWorkplaceChange = (value: string) => {
+    const picked = allWorkplaces.find(w => String(w.id) === value)
+    const current = form.getFieldValue('city') as CityValue | undefined
+    const answered = (current?.code ?? null) !== null || (current?.text ?? '').trim() !== ''
+    if (picked?.district_code && !answered) form.setFieldValue('city', { code: picked.district_code, text: '' })
   }
 
   // Active employee assets in DetailDrawer or Offboarding dialog
@@ -323,7 +420,7 @@ export function EmployeeListPage() {
 
   // A change dated inside a closed month still saves: the close that follows writes the difference as an adjustment.
   // Only a reader of the settlement is told so - the sentence is about a page they could not open otherwise.
-  const effectiveMonth = formData.effective_date.slice(0, 7)
+  const effectiveMonth = effectiveDateValue.slice(0, 7)
   const { data: closedThroughData } = useQuery({
     queryKey: ['settlement', 'closed-through'],
     queryFn: () => settlementApi.closedThrough(),
@@ -335,26 +432,21 @@ export function EmployeeListPage() {
 
   const openResignDialog = (emp: Employee) => {
     setResignEmp(emp)
-    setResignForm({
-      resignDate: businessToday(),
-      reason: '',
-      autoReturnAssets: true,
-    })
+    resignDialog.setFieldsValue(emptyResignForm())
   }
 
-  const handleConfirmResign = async () => {
+  // The form has already refused a resignation without a day, so this only has the person.
+  const handleConfirmResign = async (values: ResignFormValues) => {
     if (!resignEmp) return
-    if (!resignForm.resignDate) {
-      toast.error(t('lifecycle.resign.dateRequired'))
-      return
-    }
     setResignLoading(true)
     try {
       // One request: the server ends every assignment on the resign date and returns the assets in one transaction.
       const res = await employeeApi.resign(resignEmp.id, {
-        resign_date: resignForm.resignDate,
-        reason: resignForm.reason || undefined,
-        return_assets: resignForm.autoReturnAssets,
+        resign_date: values.resign_date,
+        reason: values.reason || undefined,
+        // The box is only drawn for someone who holds assets, and a field that is not on screen is not part of what
+        // a save hands over: the answer is read from the form, where it is ticked by default.
+        return_assets: resignDialog.getFieldValue('return_assets') ?? true,
       })
       for (const key of ['employees', 'allocations', 'assets']) {
         queryClient.invalidateQueries({ queryKey: [key] })
@@ -367,7 +459,7 @@ export function EmployeeListPage() {
         }),
       )
       if (selectedEmp?.id === resignEmp.id) {
-        setSelectedEmp({ ...selectedEmp, status: 'resigned', resign_date: resignForm.resignDate })
+        setSelectedEmp({ ...selectedEmp, status: 'resigned', resign_date: values.resign_date })
       }
       setResignEmp(null)
     } catch (e: unknown) {
@@ -399,7 +491,7 @@ export function EmployeeListPage() {
 
   const activePositions = positionConfigData?.success ? positionConfigData.data.map(p => p.name) : []
   // the offer's position may not be in the position settings: it is offered as it is, with a hint
-  const positionNotConfigured = fromCandidate != null && !!formData.position && !activePositions.includes(formData.position)
+  const positionNotConfigured = fromCandidate != null && !!positionValue && !activePositions.includes(positionValue)
   const techStackOptions = techStackData?.success ? techStackData.data.map(t => t.name) : []
 
   const createMutation = useMutation({
@@ -419,6 +511,8 @@ export function EmployeeListPage() {
   // ---- Opened from a candidate (the recruitment page): /employees?from_candidate=ID fills the add form from the
   // candidate's accepted offer, and the form is saved through the candidate's own endpoint so the employee and the
   // link on the candidate are written together. /employees?view=ID opens that employee's details.
+  // A write invalidates the candidate queries, which refetches this draft, and a candidate that now has its employee
+  // refuses to give one: that late error is not a reason to leave the page the write led to.
   const draftQuery = useQuery({
     queryKey: ['candidates', 'employee-draft', fromCandidate],
     queryFn: () => candidateEmployeeApi.draft(fromCandidate!),
@@ -436,18 +530,18 @@ export function EmployeeListPage() {
     const d = res.data
     setEditingEmp(null)
     resetForm()
-    setFormData((f) => ({
-      ...f,
+    form.setFieldsValue({
       name: d.draft.name,
       phone: d.draft.phone ?? '',
       email: d.draft.email ?? '',
       position: d.draft.position ?? '',
-      company_id: d.draft.company_id != null ? String(d.draft.company_id) : f.company_id,
+      company_id: d.draft.company_id != null ? String(d.draft.company_id) : defaultCompanyId,
       workplace_id: d.draft.workplace_id != null ? String(d.draft.workplace_id) : '',
-      base_city: d.draft.base_city ?? '',
+      // an offer's Base地 is a text, so it arrives as 其他（手填）
+      city: { code: null, text: d.draft.base_city ?? '' },
       hire_date: d.draft.hire_date ?? '',
       project_id: d.draft.project_id != null ? String(d.draft.project_id) : '',
-    }))
+    })
     setCandidateDraft(d)
     setCandidateMatches(d.matches)
     setCandidateOpts({ confirmDuplicates: false, markOnboarded: d.default_mark_onboarded, writeSalary: false })
@@ -456,14 +550,14 @@ export function EmployeeListPage() {
   }, [draftQuery.data, fromCandidate])
 
   useEffect(() => {
-    // Invalidation can refetch the old draft before a router transition commits.
-    // Once linked, that expected error must not cause a second back navigation.
-    if (draftQuery.error && completedCandidateId.current !== fromCandidate) {
-      toast.error(recruitErrorMessage(t, draftQuery.error, t('employee.toast.fromCandidateDraftError')))
-      navigate(-1)
-    }
+    // A draft that cannot be read leaves the form here with nothing to fill it, so go back to the candidate — but
+    // only when a candidate sent us here, and only once: invalidation can refetch the old draft before a router
+    // transition commits, and that expected error must not cause a second back navigation after the link was made.
+    if (!fromCandidate || completedCandidateId.current === fromCandidate || !draftQuery.error) return
+    toast.error(recruitErrorMessage(t, draftQuery.error, t('employee.toast.fromCandidateDraftError')))
+    navigate(-1)
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [draftQuery.error])
+  }, [draftQuery.error, fromCandidate])
 
   useEffect(() => {
     if (!viewId) return
@@ -552,26 +646,7 @@ export function EmployeeListPage() {
   })
 
   const resetForm = () => {
-    setFormData({
-      name: '',
-      english_name: '',
-      employee_no: '',
-      company_id: defaultCompanyId,
-      workplace_id: '',
-      base_city: '',
-      email: '',
-      phone: '',
-      position: '',
-      gender: '',
-      base_level: 'junior',
-      is_project_resource: true,
-      tech_stack: [],
-      hire_date: '',
-      department_ids: [],
-      primary_dept_id: '',
-      project_id: '',
-      effective_date: '',
-    })
+    form.setFieldsValue(emptyEmployeeForm(defaultCompanyId))
   }
 
   const handleOpenModal = async (emp?: Employee) => {
@@ -581,13 +656,13 @@ export function EmployeeListPage() {
         if (response.success && response.data) {
           const data = response.data
           setEditingEmp(data)
-          setFormData({
+          form.setFieldsValue({
+            ...emptyEmployeeForm(defaultCompanyId),
             name: data.name || '',
             english_name: data.english_name || '',
-            employee_no: data.employee_no || '',
             company_id: String(data.company_id ?? defaultCompanyId),
             workplace_id: data.workplace_id ? String(data.workplace_id) : '',
-            base_city: data.base_city || '',
+            city: data.district_code ? { code: data.district_code, text: '' } : { code: null, text: data.base_city || '' },
             email: data.email || '',
             phone: data.phone || '',
             position: data.position || '',
@@ -598,6 +673,7 @@ export function EmployeeListPage() {
             hire_date: data.hire_date ? data.hire_date.substring(0, 10) : '',
             department_ids: data.departments?.map((d) => d.department_id) || [],
             primary_dept_id: String(data.departments?.find((d) => d.is_primary)?.department_id || data.departments?.[0]?.department_id || ''),
+            // an edit is not on a project: the field it holds belongs to a new person
             project_id: '',
             effective_date: new Date().toISOString().slice(0, 10),
           })
@@ -613,68 +689,63 @@ export function EmployeeListPage() {
     setModalOpen(true)
   }
 
-  const handleSubmit = () => {
-    if (!formData.name || !formData.company_id) {
-      toast.error(t('common.toast.requiredFields'))
-      return
-    }
-    const primaryDeptId = formData.department_ids.includes(Number(formData.primary_dept_id))
-      ? Number(formData.primary_dept_id)
-      : formData.department_ids[0]
+  // The form has already refused an employee without a name or a company.
+  const handleSubmit = (values: EmployeeFormValues) => {
+    const primaryDeptId = values.department_ids.includes(Number(values.primary_dept_id))
+      ? Number(values.primary_dept_id)
+      : values.department_ids[0]
     if (editingEmp) {
       updateMutation.mutate({
         id: editingEmp.id,
         data: {
-          name: formData.name,
-          company_id: Number(formData.company_id),
-          // always sent on an edit: 0 clears the workplace, '' clears the Base地 (leaving them out means "unchanged")
-          workplace_id: Number(formData.workplace_id) || 0,
-          base_city: formData.base_city.trim(),
-          english_name: formData.english_name || undefined,
-          email: formData.email || undefined,
-          phone: formData.phone || undefined,
-          position: formData.position || undefined,
-          gender: formData.gender || undefined,
-          base_level: formData.base_level,
-          is_project_resource: formData.is_project_resource,
-          tech_stack: formData.tech_stack,
-          hire_date: formData.hire_date || undefined,
-          department_ids: formData.department_ids,
+          name: values.name,
+          company_id: Number(values.company_id),
+          // always sent on an edit: 0 clears the workplace, and the empty pair clears the Base地 (leaving them out
+          // means "unchanged")
+          workplace_id: Number(values.workplace_id) || 0,
+          ...cityFields(values.city, true),
+          english_name: values.english_name || undefined,
+          email: values.email || undefined,
+          phone: values.phone || undefined,
+          position: values.position || undefined,
+          gender: values.gender || undefined,
+          base_level: values.base_level,
+          is_project_resource: values.is_project_resource,
+          tech_stack: values.tech_stack,
+          hire_date: values.hire_date || undefined,
+          department_ids: values.department_ids,
           primary_dept_id: primaryDeptId,
-          effective_date: formData.effective_date || undefined,
+          effective_date: values.effective_date || undefined,
         },
       })
     } else {
       const payload: CreateEmployeeRequest = {
-        name: formData.name,
-        company_id: Number(formData.company_id),
-        workplace_id: formData.workplace_id ? Number(formData.workplace_id) : undefined,
-        base_city: formData.base_city.trim() || undefined,
-        english_name: formData.english_name || undefined,
-        email: formData.email || undefined,
-        phone: formData.phone || undefined,
-        position: formData.position || undefined,
-        gender: formData.gender || undefined,
-        base_level: formData.base_level,
-        is_project_resource: formData.is_project_resource,
-        tech_stack: formData.tech_stack,
-        hire_date: formData.hire_date || undefined,
-        department_ids: formData.department_ids,
+        name: values.name,
+        company_id: Number(values.company_id),
+        workplace_id: values.workplace_id ? Number(values.workplace_id) : undefined,
+        ...cityFields(values.city),
+        english_name: values.english_name || undefined,
+        email: values.email || undefined,
+        phone: values.phone || undefined,
+        position: values.position || undefined,
+        gender: values.gender || undefined,
+        base_level: values.base_level,
+        is_project_resource: values.is_project_resource,
+        tech_stack: values.tech_stack,
+        hire_date: values.hire_date || undefined,
+        department_ids: values.department_ids,
         primary_dept_id: primaryDeptId,
-        project_id: formData.project_id ? Number(formData.project_id) : undefined,
+        project_id: values.project_id ? Number(values.project_id) : undefined,
       }
       if (fromCandidate) candidateCreateMutation.mutate(payload)
       else createMutation.mutate(payload)
     }
   }
 
+  // The picker's own value is the form's; what is left here is the primary department staying inside the choice.
   const handleDeptChange = (ids: number[]) => {
-    const primaryStillSelected = ids.includes(Number(formData.primary_dept_id))
-    setFormData({
-      ...formData,
-      department_ids: ids,
-      primary_dept_id: primaryStillSelected ? formData.primary_dept_id : String(ids[0] ?? ''),
-    })
+    const primary = String(form.getFieldValue('primary_dept_id') ?? '')
+    if (!ids.includes(Number(primary))) form.setFieldValue('primary_dept_id', String(ids[0] ?? ''))
   }
 
   const handleViewDetails = (emp: Employee) => {
@@ -683,40 +754,27 @@ export function EmployeeListPage() {
   }
 
   const openBatchDialog = () => {
-    setBatchForm({
-      updateDept: true,
-      department_ids: [],
-      primary_dept_id: '',
-      updateWorkplace: false,
-      workplace_id: '',
-      updateBaseCity: false,
-      base_city: '',
-    })
+    // 部门 starts ticked: that is what a batch change is usually for.
+    batchForm.setFieldsValue({ ...EMPTY_BATCH_FORM, update_dept: true })
     setBatchOpen(true)
   }
 
-  const handleBatchSubmit = async () => {
-    if (!batchForm.updateDept && !batchForm.updateWorkplace && !batchForm.updateBaseCity) {
-      toast.error(t('employee.batch.selectAtLeastOne'))
-      return
-    }
-    if (batchForm.updateDept && batchForm.department_ids.length === 0) {
-      toast.error(t('employee.batch.deptRequired'))
-      return
-    }
+  // The form has already refused an empty batch and a department batch without a department.
+  const handleBatchSubmit = async (values: BatchFormValues) => {
     const patch: UpdateEmployeeRequest = {}
-    if (batchForm.updateDept) {
-      const primaryId = batchForm.department_ids.includes(Number(batchForm.primary_dept_id))
-        ? Number(batchForm.primary_dept_id)
-        : batchForm.department_ids[0]
-      patch.department_ids = batchForm.department_ids
+    if (values.update_dept) {
+      const primaryId = values.department_ids.includes(Number(values.primary_dept_id))
+        ? Number(values.primary_dept_id)
+        : values.department_ids[0]
+      patch.department_ids = values.department_ids
       patch.primary_dept_id = primaryId
     }
-    if (batchForm.updateWorkplace) {
-      patch.workplace_id = Number(batchForm.workplace_id) || 0
+    if (values.update_workplace) {
+      patch.workplace_id = Number(values.workplace_id) || 0
     }
-    if (batchForm.updateBaseCity) {
-      patch.base_city = batchForm.base_city.trim()
+    if (values.update_base_city) {
+      // a batch writes the same pair an edit does
+      Object.assign(patch, cityFields(values.city, true))
     }
     setBatchLoading(true)
     try {
@@ -734,6 +792,12 @@ export function EmployeeListPage() {
     } finally {
       setBatchLoading(false)
     }
+  }
+
+  // The batch dialog's own picker: the value is the form's, and the primary department stays inside the choice.
+  const handleBatchDeptChange = (ids: number[]) => {
+    const primary = String(batchForm.getFieldValue('primary_dept_id') ?? '')
+    if (!ids.includes(Number(primary))) batchForm.setFieldValue('primary_dept_id', String(ids[0] ?? ''))
   }
 
   const handleImport = async () => {
@@ -825,6 +889,10 @@ export function EmployeeListPage() {
     }
   }
 
+  // A cell control in the import preview repeats once per row, so its column title alone would leave the
+  // screen reader with four "工号" boxes and no way to tell whose row it is editing.
+  const cellAria = (column: string, row: ImportEmployeeRow) => t('employee.import.cellAria', { column, name: row.name })
+
   const updateImportRow = (index: number, field: keyof ImportEmployeeRow, value: unknown) => {
     setImportRows(prev => {
       const next = [...prev]
@@ -872,6 +940,19 @@ export function EmployeeListPage() {
   }
   const isLeftView = search.employment === 'left'
 
+  const departmentTreeData = useMemo(() => {
+    const walk = (nodes: Department[]): DepartmentTreeNode[] =>
+      nodes.map((node) => ({
+        value: node.id,
+        title: node.name,
+        children: node.children?.length ? walk(node.children) : undefined,
+      }))
+    return [
+      ...walk(deptData?.success ? deptData.data.departments : []),
+      { value: -1, title: t('common.option.noData', { defaultValue: '无数据' }) },
+    ]
+  }, [deptData, t])
+
   const handleExport = async () => {
     setExporting(true)
     try {
@@ -891,10 +972,10 @@ export function EmployeeListPage() {
           { header: t('employee.field.position'), value: (r) => r.position || '' },
           { header: t('employee.field.baseLevel'), value: (r) => t(`employee.baseLevel.${r.base_level}`, { defaultValue: r.base_level }) },
           { header: t('employee.field.projectResource'), value: (r) => r.is_project_resource ? t('common.bool.yes') : t('common.bool.no') },
-          { header: t('employee.field.techStack'), value: (r) => r.tech_stack?.join(', ') || '' },
+          { header: t('employee.field.techStack'), value: (r) => listJoin(r.tech_stack ?? []) },
           { header: t('common.label.department'), value: (r) => r.departments?.map((d) => deptPathMap[d.department_id] || d.department?.name).join(' | ') || '' },
           { header: t('employee.field.company'), value: (r) => r.company?.display_name || r.company?.name || '' },
-          { header: t('employee.field.baseCity'), value: (r) => r.base_city || '' },
+          { header: t('employee.field.baseCity'), value: (r) => r.district_name || r.base_city || '' },
           { header: t('employee.field.workplace'), value: (r) => r.workplace?.name || '' },
           { header: t('employee.field.hireDate'), value: (r) => r.hire_date ? r.hire_date.substring(0, 10) : '' },
           ...(isLeftView
@@ -916,43 +997,69 @@ export function EmployeeListPage() {
     }
   }
 
-  const columns: GridColDef[] = [
-    { field: 'employee_no', headerName: t('employee.field.employeeNo'), width: 100 },
+  // The row's project quick actions: join a project, or move on from one the person is on.
+  const projectActions = (emp: Employee) => [
+    { key: 'join', label: t('employee.action.joinProject') },
+    ...(emp.projects ?? []).map((p) => ({
+      key: `leave:${p.assignment_id}`,
+      label: t('employee.action.leaveProject', { name: p.name }),
+    })),
+  ]
+
+  const handleProjectAction = (emp: Employee) => ({ key }: { key: string }) => {
+    if (key === 'join') {
+      setJoinEmp(emp)
+      return
+    }
+    const leaving = (emp.projects ?? []).find((p) => `leave:${p.assignment_id}` === key)
+    if (!leaving) return
+    setRemoveAssignment({
+      id: leaving.assignment_id,
+      employee_id: emp.id,
+      project_id: leaving.id,
+      role: leaving.role,
+      status: 'active',
+      join_date: leaving.join_date,
+      allocation_pct: leaving.allocation_pct,
+      created_at: '',
+      updated_at: '',
+      employee: { id: emp.id, name: emp.name, employee_no: emp.employee_no },
+      project: { id: leaving.id, name: leaving.name, code: leaving.code },
+    })
+  }
+
+  const columns: ColumnsType<Employee> = [
+    { key: 'employee_no', dataIndex: 'employee_no', title: t('employee.field.employeeNo'), width: 100, sorter: true },
     {
-      field: 'name',
-      headerName: t('employee.field.name'),
+      key: 'name',
+      dataIndex: 'name',
+      title: t('employee.field.name'),
       width: 140,
-      minWidth: 120,
-      renderCell: (params) => {
-        const row = params.row as Employee
-        return (
-          <Tooltip title={row.english_name ? `${row.name} (${row.english_name})` : row.name}>
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0, whiteSpace: 'nowrap' }}>
-              {row.avatar && <img src={row.avatar} alt="" style={{ width: 24, height: 24, borderRadius: '50%', flexShrink: 0 }} />}
-              <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                {row.name}
-                {row.english_name && <span style={{ color: '#999' }}> ({row.english_name})</span>}
-              </Box>
-            </Box>
-          </Tooltip>
-        )
-      },
+      sorter: true,
+      render: (_, row) => (
+        <AntTooltip title={row.english_name ? `${row.name} (${row.english_name})` : row.name}>
+          <span style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+            {row.avatar && <img src={row.avatar} alt="" style={{ width: 24, height: 24, borderRadius: '50%', flexShrink: 0 }} />}
+            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {row.name}
+              {row.english_name && <span style={{ color: '#999' }}> ({row.english_name})</span>}
+            </span>
+          </span>
+        </AntTooltip>
+      ),
     },
     {
-      field: 'gender',
-      headerName: t('common.label.gender'),
+      key: 'gender',
+      dataIndex: 'gender',
+      title: t('common.label.gender'),
       width: 68,
-      sortable: false,
-      valueGetter: (_, row) => row.gender === 'male' ? t('common.gender.male') : row.gender === 'female' ? t('common.gender.female') : '-',
+      render: (_, row) => (row.gender === 'male' ? t('common.gender.male') : row.gender === 'female' ? t('common.gender.female') : '-'),
     },
     {
-      field: 'display_title',
-      headerName: t('employee.field.displayTitle'),
-      flex: 1,
-      minWidth: 140,
-      sortable: false,
-      renderCell: (params) => {
-        const row = params.row as Employee
+      key: 'display_title',
+      title: t('employee.field.displayTitle'),
+      width: 140,
+      render: (_, row) => {
         const levelLabel = t(`employee.baseLevel.${row.base_level}`, { defaultValue: row.base_level })
         const position = row.position || ''
         const display = !position ? levelLabel : position.startsWith(levelLabel) ? position : `${levelLabel}${position}`
@@ -965,119 +1072,171 @@ export function EmployeeListPage() {
           positionMismatch ? t('employee.warning.positionNotConfigured', { position }) : '',
         ].filter(Boolean).join('；')
         return (
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+          <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
             <span>{display}</span>
             {hasMismatch && (
-              <Tooltip title={t('employee.warning.editSuggestion', { warnings })} arrow>
-                <WarningIcon sx={{ fontSize: 16, color: 'warning.main', cursor: 'help', flexShrink: 0 }} />
-              </Tooltip>
+              <AntTooltip title={t('employee.warning.editSuggestion', { warnings })}>
+                {/* The icon is the only carrier of the warning, so it keeps a name and takes focus (hover alone
+                    never reaches it): a tooltip nobody can open is not a warning. */}
+                <WarningOutlined
+                  tabIndex={0}
+                  aria-label={t('employee.warning.editSuggestion', { warnings })}
+                  style={{ fontSize: 14, color: '#F59E0B', cursor: 'help', flexShrink: 0 }}
+                />
+              </AntTooltip>
             )}
-          </Box>
+          </span>
         )
       },
     },
-    { field: 'company', headerName: t('employee.field.company'), width: 120, sortable: false, valueGetter: (_, row) => (row as Employee).company?.display_name || (row as Employee).company?.name || '-' },
-    { field: 'base_city', headerName: t('employee.field.baseCity'), width: 90, valueGetter: (_, row) => (row as Employee).base_city || '-' },
-    { field: 'workplace', headerName: t('employee.field.workplace'), width: 120, sortable: false, valueGetter: (_, row) => (row as Employee).workplace?.name || '-' },
-    { field: 'hire_date', headerName: t('employee.field.hireDate'), width: 110, valueGetter: (_, row) => (row as Employee).hire_date ? (row as Employee).hire_date!.substring(0, 10) : '-' },
+    {
+      key: 'company',
+      title: t('employee.field.company'),
+      width: 120,
+      render: (_, row) => row.company?.display_name || row.company?.name || '-',
+    },
+    {
+      key: 'base_city',
+      dataIndex: 'base_city',
+      title: t('employee.field.baseCity'),
+      width: 90,
+      sorter: true,
+      // a district shows as 省 / 市 (or just the province), a hand-typed city as it was typed
+      render: (_, row) => row.district_name || row.base_city || '-',
+    },
+    {
+      key: 'workplace',
+      title: t('employee.field.workplace'),
+      width: 120,
+      render: (_, row) => row.workplace?.name || '-',
+    },
+    {
+      key: 'hire_date',
+      dataIndex: 'hire_date',
+      title: t('employee.field.hireDate'),
+      width: 110,
+      sorter: true,
+      render: (_, row) => (row.hire_date ? row.hire_date.substring(0, 10) : '-'),
+    },
     // A former employee's record keeps the departments they held, so that is the last one they belonged to.
     ...(isLeftView
       ? ([
-          { field: 'resign_date', headerName: t('employee.field.resignDate'), width: 110, valueGetter: (_, row) => dateOnly((row as Employee).resign_date) || '-' },
-          { field: 'tenure', headerName: t('employee.field.tenure'), width: 110, sortable: false, valueGetter: (_, row) => tenureOf(row as Employee) },
-        ] satisfies GridColDef[])
+          {
+            key: 'resign_date',
+            dataIndex: 'resign_date',
+            title: t('employee.field.resignDate'),
+            width: 110,
+            sorter: true,
+            render: (_, row) => dateOnly(row.resign_date) || '-',
+          },
+          {
+            key: 'tenure',
+            title: t('employee.field.tenure'),
+            width: 110,
+            render: (_, row) => tenureOf(row),
+          },
+        ] satisfies ColumnsType<Employee>)
       : []),
     {
-      field: 'projects',
-      headerName: t('employee.field.project'),
-      flex: 1.2,
-      minWidth: 150,
-      sortable: false,
-      valueGetter: (_, row) => (row as Employee).projects?.map((p) => p.name).join(' | ') || '-',
-      renderCell: (params) => {
-        const projects = (params.row as Employee).projects ?? []
-        if (projects.length === 0) return <span>-</span>
+      key: 'projects',
+      title: t('employee.field.project'),
+      width: 150,
+      render: (_, row) => {
+        const projects = row.projects ?? []
+        if (projects.length === 0) return '-'
         return (
-          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, py: 0.5 }}>
+          <span style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
             {projects.map((p) => (
-              <Tooltip key={p.assignment_id} title={p.code ? `${p.name} (${p.code})` : p.name}>
-                <Chip size="small" label={p.allocation_pct > 0 ? `${p.name} ${p.allocation_pct}%` : p.name} />
-              </Tooltip>
+              <AntTooltip key={p.assignment_id} title={p.code ? `${p.name} (${p.code})` : p.name}>
+                <AntTag style={{ marginInlineEnd: 0 }}>{p.allocation_pct > 0 ? `${p.name} ${p.allocation_pct}%` : p.name}</AntTag>
+              </AntTooltip>
             ))}
-          </Box>
+          </span>
         )
       },
     },
     {
-      field: 'departments',
-      headerName: isLeftView ? t('employee.field.lastDepartment') : t('common.label.department'),
-      flex: 1.5,
-      minWidth: 160,
-      sortable: false,
-      valueGetter: (_, row) => row.departments?.map((d: EmployeeDepartment) => deptPathMap[d.department_id] || d.department?.name).join(' | ') || '-',
+      key: 'departments',
+      title: isLeftView ? t('employee.field.lastDepartment') : t('common.label.department'),
+      width: 160,
+      ellipsis: true,
+      render: (_, row) =>
+        row.departments?.map((d: EmployeeDepartment) => deptPathMap[d.department_id] || d.department?.name).join(' | ') || '-',
     },
     {
-      field: 'status',
-      headerName: t('common.label.status'),
+      key: 'status',
+      title: t('common.label.status'),
       width: 96,
-      sortable: false,
-      renderCell: (params) => {
-        const state = employmentState(params.row as Employee)
+      render: (_, row) => {
+        const state = employmentState(row)
         const chip = state === 'current' ? 'active' : state === 'upcoming' ? 'pending' : state === 'left' ? 'resigned' : state
         return <StatusChip status={chip} label={t(`employee.employment.${state}`)} />
       },
     },
     {
-      field: 'wecom_status',
-      headerName: 'WeCom',
+      key: 'wecom_status',
+      title: 'WeCom',
       width: 90,
-      sortable: false,
-      renderCell: (params) => (params.value ? <WeComStatusChip status={params.value} /> : '-'),
+      render: (_, row) => (row.wecom_status ? <WeComStatusChip status={row.wecom_status} /> : '-'),
     },
-    ...((canEdit || canDelete) ? [{
-      field: 'actions',
-      headerName: t('common.label.actions'),
-      width: (canEdit && canDelete ? 108 : canEdit ? 80 : 56) + (canEdit ? 36 : 0),
-      sortable: false,
-      renderCell: (params) => {
-        const row = params.row as Employee
-        return (
-          <Box>
-            {canEdit && (
-              <IconButton size="small" onClick={() => handleOpenModal(row)} title={t('common.action.edit')}>
-                <EditIcon fontSize="small" />
-              </IconButton>
-            )}
-            {canEdit && !isLeftView && (
-              <IconButton
-                size="small"
-                onClick={(e) => setProjectMenu({ emp: row, anchor: e.currentTarget })}
-                title={t('employee.action.manageProjects')}
-                aria-label={t('employee.action.manageProjects')}
-              >
-                <WorkIcon fontSize="small" />
-              </IconButton>
-            )}
-            {canEdit && row.status === 'active' && (
-              <IconButton
-                size="small"
-                color="warning"
-                onClick={() => openResignDialog(row)}
-                title={t('lifecycle.resign.action')}
-                aria-label={t('lifecycle.resign.action')}
-              >
-                <ResignIcon fontSize="small" />
-              </IconButton>
-            )}
-            {canDelete && (
-              <IconButton size="small" color="error" onClick={() => setDeleteConfirm(row)} title={t('common.action.delete')}>
-                <DeleteIcon fontSize="small" />
-              </IconButton>
-            )}
-          </Box>
-        )
-      },
-    } satisfies GridColDef] : []),
+    ...((canEdit || canDelete)
+      ? ([
+          {
+            key: 'actions',
+            title: t('common.label.actions'),
+            width: (canEdit && canDelete ? 108 : canEdit ? 80 : 56) + (canEdit ? 36 : 0),
+            fixed: 'right' as const,
+            render: (_, row) => (
+              <AntSpace size={0}>
+                {canEdit && (
+                  <AntButton
+                    type="text"
+                    size="small"
+                    icon={<EditOutlined aria-hidden />}
+                    data-testid="EditIcon"
+                    aria-label={t('common.action.edit')}
+                    title={t('common.action.edit')}
+                    onClick={() => handleOpenModal(row)}
+                  />
+                )}
+                {canEdit && !isLeftView && (
+                  <AntDropdown trigger={['click']} menu={{ items: projectActions(row), onClick: handleProjectAction(row) }}>
+                    <AntButton
+                      type="text"
+                      size="small"
+                      icon={<ProjectOutlined aria-hidden />}
+                      aria-label={t('employee.action.manageProjects')}
+                      aria-haspopup="menu"
+                      title={t('employee.action.manageProjects')}
+                    />
+                  </AntDropdown>
+                )}
+                {canEdit && row.status === 'active' && (
+                  <AntButton
+                    type="text"
+                    size="small"
+                    icon={<LogoutOutlined style={{ color: '#F59E0B' }} aria-hidden />}
+                    aria-label={t('lifecycle.resign.action')}
+                    title={t('lifecycle.resign.action')}
+                    onClick={() => openResignDialog(row)}
+                  />
+                )}
+                {canDelete && (
+                  <AntButton
+                    type="text"
+                    size="small"
+                    danger
+                    icon={<DeleteOutlined aria-hidden />}
+                    aria-label={t('common.action.delete')}
+                    title={t('common.action.delete')}
+                    onClick={() => setDeleteConfirm(row)}
+                  />
+                )}
+              </AntSpace>
+            ),
+          },
+        ] satisfies ColumnsType<Employee>)
+      : []),
   ]
 
   return (
@@ -1085,340 +1244,389 @@ export function EmployeeListPage() {
       actions={
         <>
           {canSyncWecom && (
-            <Button startIcon={<SyncViewIcon />} onClick={() => navigate('/employees/wecom-sync')}>
-              {t('employee.action.wecomSync')}
-            </Button>
+            <AntTooltip title={t('employee.action.wecomSync')}>
+              <AntButton
+                type="text"
+                icon={<SyncOutlined aria-hidden />}
+                aria-label={t('employee.action.wecomSync')}
+                onClick={() => navigate('/employees/wecom-sync')}
+              />
+            </AntTooltip>
           )}
-          <Tooltip title={t('common.action.refresh')}>
-            <IconButton size="small" onClick={() => queryClient.invalidateQueries({ queryKey: ['employees'] })} aria-label={t('common.action.refresh')}>
-              <RefreshIcon fontSize="small" />
-            </IconButton>
-          </Tooltip>
-          <Button variant="outlined" startIcon={<DownloadIcon />} onClick={handleExport} disabled={exporting}>
+          <AntTooltip title={t('common.action.refresh')}>
+            <AntButton
+              type="text"
+              icon={<ReloadOutlined aria-hidden />}
+              aria-label={t('common.action.refresh')}
+              onClick={() => queryClient.invalidateQueries({ queryKey: ['employees'] })}
+            />
+          </AntTooltip>
+          <AntButton
+            icon={<DownloadOutlined aria-hidden />}
+            aria-label={t('common.action.export')}
+            onClick={handleExport}
+            loading={exporting}
+          >
             {t('common.action.export')}
-          </Button>
+          </AntButton>
           {canEdit && (
-            <Button variant="outlined" startIcon={<UploadIcon />} onClick={() => { setImportResult(null); setImportRows([]); setImportFileName(''); setImportOverwrite(false); setImportDialogOpen(true) }}>
+            <AntButton
+              icon={<UploadOutlined aria-hidden />}
+              aria-label={t('employee.action.import')}
+              onClick={() => {
+                setImportResult(null)
+                setImportRows([])
+                setImportFileName('')
+                setImportOverwrite(false)
+                setImportDialogOpen(true)
+              }}
+            >
               {t('employee.action.import')}
-            </Button>
+            </AntButton>
           )}
           {canCreate && (
-            <Button variant="contained" startIcon={<AddIcon />} onClick={() => handleOpenModal()}>
+            <AntButton
+              type="primary"
+              icon={<PlusOutlined aria-hidden />}
+              aria-label={t('employee.action.add')}
+              onClick={() => handleOpenModal()}
+            >
               {t('employee.action.add')}
-            </Button>
+            </AntButton>
           )}
         </>
       }
       filters={
         <>
-          <TextField
-            placeholder={t('employee.filter.searchName')}
-            size="small"
-            value={search.name}
-            onChange={(e) => updateSearch({ name: e.target.value })}
-            sx={{ width: 180 }}
-            slotProps={{
-              input: {
-                startAdornment: (
-                  <InputAdornment position="start">
-                    <SearchIcon />
-                  </InputAdornment>
-                ),
-              },
-            }}
-          />
-          <ToggleButtonGroup size="small" exclusive value={search.employment} onChange={(_, v: EmploymentView | null) => v && changeView(v)}>
-            <ToggleButton value="current">{t('employee.view.current')}</ToggleButton>
-            <ToggleButton value="left">{t('employee.view.left')}</ToggleButton>
-            <ToggleButton value="all">{t('employee.view.all')}</ToggleButton>
-          </ToggleButtonGroup>
-          {search.employment === 'current' && (
-            <FormControlLabel
-              control={<Checkbox size="small" checked={search.upcomingOnly} onChange={(e) => updateSearch({ upcomingOnly: e.target.checked })} />}
-              label={<Typography variant="body2">{t('employee.view.upcomingOnly')}</Typography>}
+          <FilterField label={t('employee.filter.nameOrNo')}>
+            <FilterInput
+              label={t('employee.filter.searchName')}
+              allowClear
+              value={search.name}
+              onChange={(e) => updateSearch({ name: e.target.value })}
+              // the one control that gives way first: it narrows to 120 before the row wraps, and never grows into the row
+              style={{ flex: '0 1 140px', width: 140, minWidth: 120 }}
             />
+          </FilterField>
+          <FilterField label={t('common.label.status')}>
+            <AntSegmented
+              value={search.employment}
+              onChange={(value) => changeView(value as EmploymentView)}
+              options={[
+                { label: t('employee.view.current'), value: 'current' },
+                { label: t('employee.view.left'), value: 'left' },
+                { label: t('employee.view.all'), value: 'all' },
+              ]}
+            />
+          </FilterField>
+          {search.employment === 'current' && (
+            <AntCheckbox checked={search.upcomingOnly} onChange={(e) => updateSearch({ upcomingOnly: e.target.checked })}>
+              {t('employee.view.upcomingOnly')}
+            </AntCheckbox>
           )}
-          <FormControl size="small" sx={{ width: 130 }}>
-            <InputLabel>{t('employee.filter.company')}</InputLabel>
-            <Select value={search.company_id} label={t('employee.filter.company')} onChange={(e) => updateSearch({ company_id: e.target.value })}>
-              <MenuItem value="">{t('common.option.all')}</MenuItem>
-              {companies.map((c) => (
-                <MenuItem key={c.id} value={String(c.id)}>{c.display_name || c.name}</MenuItem>
-              ))}
-            </Select>
-          </FormControl>
-          <DepartmentCascader
-            multiple={false}
-            size="small"
-            minWidth={130}
-            showUnassigned
-            unassignedLabel={t('common.option.noData', { defaultValue: '无数据' })}
-            departments={deptData?.success ? deptData.data.departments : []}
-            label={t('common.label.department')}
-            value={search.department_id ? Number(search.department_id) : null}
-            onChange={(id) => updateSearch({ department_id: id == null ? '' : String(id) })}
-          />
-          <FormControl size="small" sx={{ width: 140 }}>
-            <InputLabel>{t('employee.filter.project', { defaultValue: '项目' })}</InputLabel>
-            <Select
-              value={search.project_id}
-              label={t('employee.filter.project', { defaultValue: '项目' })}
-              onChange={(e) => updateSearch({ project_id: e.target.value })}
+          <FilterField label={t('common.label.department')}>
+            <AntTreeSelect
+              id="employee-filter-department"
+              aria-label={t('common.label.department')}
+              placeholder={t('employee.filter.any')}
+              value={search.department_id ? Number(search.department_id) : undefined}
+              allowClear
+              showSearch
+              treeNodeFilterProp="title"
+              treeData={departmentTreeData}
+              onChange={(value) => updateSearch({ department_id: value == null ? '' : String(value) })}
+              style={{ width: 110 }}
+            />
+          </FilterField>
+          <AntBadge count={moreFilterCount} size="small">
+            <AntPopover
+              open={filtersOpen}
+              onOpenChange={setFiltersOpen}
+              trigger="click"
+              placement="bottomLeft"
+              content={
+                // Two columns, each field named: seven unlabelled dropdowns in one column left the reader guessing
+                // which one was 公司 and which was 岗位.
+                <div style={{ width: 400 }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                    <PopoverField label={t('employee.filter.company')}>
+                      <AntSelect
+                        style={{ width: '100%' }}
+                        id="employee-filter-company"
+                        aria-label={t('employee.filter.company')}
+                        value={search.company_id}
+                        onChange={(value) => updateSearch({ company_id: value })}
+                        options={[
+                          { value: '', label: t('common.option.all') },
+                          ...companies.map((c) => ({ value: String(c.id), label: c.display_name || c.name })),
+                        ]}
+                      />
+                    </PopoverField>
+                    <PopoverField label={t('employee.filter.project')}>
+                      <AntSelect
+                        style={{ width: '100%' }}
+                        id="employee-filter-project"
+                        aria-label={t('employee.filter.project')}
+                        value={search.project_id}
+                        onChange={(value) => updateSearch({ project_id: value })}
+                        options={[
+                          { value: '', label: t('common.option.all') },
+                          ...allProjectOptions.map((p) => ({ value: String(p.id), label: p.name })),
+                          { value: '-1', label: t('common.option.noData') },
+                        ]}
+                      />
+                    </PopoverField>
+                    <PopoverField label={t('employee.filter.position')}>
+                      <AntSelect
+                        style={{ width: '100%' }}
+                        id="employee-filter-position"
+                        aria-label={t('employee.filter.position')}
+                        value={search.position}
+                        onChange={(value) => updateSearch({ position: value, base_level: '' })}
+                        options={[
+                          { value: '', label: t('common.option.all') },
+                          ...activePositions.map((position) => ({ value: position, label: position })),
+                        ]}
+                      />
+                    </PopoverField>
+                    <PopoverField label={t('employee.filter.level')}>
+                      <AntSelect
+                        style={{ width: '100%' }}
+                        id="employee-filter-level"
+                        aria-label={t('employee.filter.level')}
+                        value={search.base_level}
+                        disabled={!search.position}
+                        onChange={(value) => updateSearch({ base_level: value })}
+                        options={[
+                          { value: '', label: t('common.option.all') },
+                          ...Object.keys(BASE_LEVEL_LABELS).map((level) => ({ value: level, label: t(`employee.baseLevel.${level}`) })),
+                        ]}
+                      />
+                    </PopoverField>
+                    <PopoverField label={t('employee.filter.workplace')}>
+                      <AntSelect
+                        style={{ width: '100%' }}
+                        id="employee-filter-workplace"
+                        aria-label={t('employee.filter.workplace')}
+                        value={search.workplace_id}
+                        onChange={(value) => updateSearch({ workplace_id: value })}
+                        options={[
+                          { value: '', label: t('common.option.all') },
+                          ...allWorkplaces.map((w) => ({
+                            value: String(w.id),
+                            label: `${w.name}（${w.type === 'onsite' ? clientLabel(w.client_short_name, w.client_name) : w.company_name}）`,
+                          })),
+                          { value: '-1', label: t('common.option.noData') },
+                        ]}
+                      />
+                    </PopoverField>
+                    <PopoverField label={t('common.label.gender')}>
+                      <AntSelect
+                        style={{ width: '100%' }}
+                        id="employee-filter-gender"
+                        aria-label={t('common.label.gender')}
+                        value={search.gender}
+                        onChange={(value) => updateSearch({ gender: value })}
+                        options={[
+                          { value: '', label: t('common.option.all') },
+                          { value: 'male', label: t('common.gender.male') },
+                          { value: 'female', label: t('common.gender.female') },
+                        ]}
+                      />
+                    </PopoverField>
+                    <PopoverField label={t('employee.filter.baseCity')}>
+                      <CityField
+                        label={t('employee.filter.baseCity')}
+                        value={search.city}
+                        onChange={(city) => updateSearch({ city })}
+                        includeNone
+                      />
+                    </PopoverField>
+                  </div>
+                  {moreFilterCount > 0 && (
+                    <AntButton
+                      size="small"
+                      style={{ marginTop: 12 }}
+                      onClick={() => updateSearch({ company_id: '', project_id: '', gender: '', workplace_id: '', city: EMPTY_CITY, position: '', base_level: '' })}
+                    >
+                      {t('common.filter.clearMore')}
+                    </AntButton>
+                  )}
+                </div>
+              }
             >
-              <MenuItem value="">{t('common.option.all')}</MenuItem>
-              {allProjectOptions.map((p) => (
-                <MenuItem key={p.id} value={String(p.id)}>{p.name}</MenuItem>
-              ))}
-              <MenuItem value="-1" sx={{ borderTop: '1px solid', borderColor: 'divider', color: 'text.secondary' }}>
-                {t('common.option.noData', { defaultValue: '无数据' })}
-              </MenuItem>
-            </Select>
-          </FormControl>
-          <Badge badgeContent={moreFilterCount} color="primary">
-            <Button
-              variant={moreFilterCount > 0 ? 'contained' : 'outlined'}
-              size="small"
-              startIcon={<FilterIcon />}
-              onClick={(e) => setFilterAnchor(e.currentTarget)}
-            >
-              {t('common.filter.more')}
-            </Button>
-          </Badge>
-          <Popover
-            open={!!filterAnchor}
-            anchorEl={filterAnchor}
-            onClose={() => setFilterAnchor(null)}
-            anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
-          >
-            <Box sx={{ p: 2, width: 300, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-              <FormControl size="small" fullWidth>
-                <InputLabel>{t('common.label.gender')}</InputLabel>
-                <Select value={search.gender} label={t('common.label.gender')} onChange={(e) => updateSearch({ gender: e.target.value })}>
-                  <MenuItem value="">{t('common.option.all')}</MenuItem>
-                  <MenuItem value="male">{t('common.gender.male')}</MenuItem>
-                  <MenuItem value="female">{t('common.gender.female')}</MenuItem>
-                </Select>
-              </FormControl>
-              <FormControl size="small" fullWidth>
-                <InputLabel>{t('employee.filter.workplace')}</InputLabel>
-                <Select value={search.workplace_id} label={t('employee.filter.workplace')} onChange={(e) => updateSearch({ workplace_id: e.target.value })}>
-                  <MenuItem value="">{t('common.option.all')}</MenuItem>
-                  {allWorkplaces
-                    .map((w) => (
-                      <MenuItem key={w.id} value={String(w.id)}>{`${w.name}（${w.type === 'onsite' ? w.client_name : w.company_name}）`}</MenuItem>
-                    ))}
-                  <MenuItem value={"-1"} sx={{ borderTop: '1px solid', borderColor: 'divider', color: 'text.secondary' }}>
-                    {t('common.option.noData', { defaultValue: '无数据' })}
-                  </MenuItem>
-                </Select>
-              </FormControl>
-              <FormControl size="small" fullWidth>
-                <InputLabel>{t('employee.filter.position')}</InputLabel>
-                <Select
-                  value={search.position}
-                  label={t('employee.filter.position')}
-                  onChange={(e) => updateSearch({ position: e.target.value, base_level: '' })}
-                >
-                  <MenuItem value="">{t('common.option.all')}</MenuItem>
-                  {activePositions.map((position) => (
-                    <MenuItem key={position} value={position}>{position}</MenuItem>
-                  ))}
-                </Select>
-              </FormControl>
-              <FormControl size="small" fullWidth disabled={!search.position}>
-                <InputLabel>{t('employee.filter.level')}</InputLabel>
-                <Select
-                  value={search.base_level}
-                  label={t('employee.filter.level')}
-                  onChange={(e) => updateSearch({ base_level: e.target.value })}
-                >
-                  <MenuItem value="">{t('common.option.all')}</MenuItem>
-                  {Object.keys(BASE_LEVEL_LABELS).map((level) => (
-                    <MenuItem key={level} value={level}>{t(`employee.baseLevel.${level}`)}</MenuItem>
-                  ))}
-                </Select>
-              </FormControl>
-              <FormControl size="small" fullWidth>
-                <InputLabel>{t('employee.filter.baseCity')}</InputLabel>
-                <Select value={search.base_city} label={t('employee.filter.baseCity')} onChange={(e) => updateSearch({ base_city: e.target.value })}>
-                  <MenuItem value="">{t('common.option.all')}</MenuItem>
-                  {baseCityOptions.map((city) => (
-                    <MenuItem key={city} value={city}>{city}</MenuItem>
-                  ))}
-                  <MenuItem value={NO_BASE_CITY} sx={{ borderTop: '1px solid', borderColor: 'divider', color: 'text.secondary' }}>
-                    {t('common.option.noData', { defaultValue: '无数据' })}
-                  </MenuItem>
-                </Select>
-              </FormControl>
-              {moreFilterCount > 0 && (
-                <Button size="small" onClick={() => updateSearch({ gender: '', workplace_id: '', base_city: '', position: '', base_level: '' })}>
-                  {t('common.filter.clearMore')}
-                </Button>
-              )}
-            </Box>
-          </Popover>
+              <AntButton
+                type={moreFilterCount > 0 ? 'primary' : 'default'}
+                icon={<FilterOutlined aria-hidden />}
+                aria-label={t('common.filter.more')}
+                title={t('common.filter.more')}
+                aria-expanded={filtersOpen}
+              >
+                {t('employee.filter.more')}
+              </AntButton>
+            </AntPopover>
+          </AntBadge>
         </>
       }
       selectionBar={
         canEdit && !isLeftView ? (
           <SelectionBar count={selectedIds.length} onClear={clearSelection}>
-            <Button size="small" variant="contained" startIcon={<EditIcon />} onClick={openBatchDialog}>
+            <AntButton
+              type="primary"
+              size="small"
+              icon={<EditOutlined aria-hidden />}
+              aria-label={t('employee.action.batchUpdate')}
+              onClick={openBatchDialog}
+            >
               {t('employee.action.batchUpdate')}
-            </Button>
+            </AntButton>
           </SelectionBar>
         ) : undefined
       }
     >
-      <DataTable
+      <AntDataTable
         rows={employees}
         columns={columns}
-        checkboxSelection={canEdit && !isLeftView}
-        rowSelectionModel={selection}
-        onRowSelectionModelChange={setSelection}
-        onRowClick={({ row }) => handleViewDetails(row as Employee)}
-        rowCount={data?.success ? data.data.total : 0}
-        paginationMode="server"
-        paginationModel={paginationModel}
-        onPaginationModelChange={setPaginationModel}
-        sortingMode="server"
-        sortModel={sortModel}
-        onSortModelChange={(model) => { setSortModel(model); setPaginationModel(m => ({ ...m, page: 0 })) }}
+        rowKey="id"
+        total={data?.success ? data.data.total : 0}
+        page={paginationModel.page}
+        pageSize={paginationModel.pageSize}
+        onPageChange={(page, pageSize) => setPaginationModel({ page, pageSize })}
+        sort={sortModel}
+        onSortChange={(next) => {
+          setSortModel(next)
+          setPaginationModel((m) => ({ ...m, page: 0 }))
+        }}
+        selectedKeys={canEdit && !isLeftView ? selectedRowKeys : undefined}
+        onSelectionChange={canEdit && !isLeftView ? setSelectedRowKeys : undefined}
+        onRowClick={(row) => handleViewDetails(row)}
       />
 
       {/* Batch Update Dialog */}
-      <Dialog open={batchOpen} onClose={batchLoading ? undefined : () => setBatchOpen(false)} maxWidth="sm" fullWidth>
-        <DialogTitle>{t('employee.batch.title')}</DialogTitle>
-        <DialogContent>
+      <AntModal
+        open={batchOpen}
+        onCancel={batchLoading ? undefined : () => setBatchOpen(false)}
+        title={t('employee.batch.title')}
+        width={480}
+        footer={[
+          <AntButton key="cancel" onClick={() => setBatchOpen(false)} disabled={batchLoading}>{t('common.action.cancel')}</AntButton>,
+          <AntButton key="ok" type="primary" onClick={() => batchForm.submit()} disabled={batchLoading}>{t('common.action.save')}</AntButton>,
+        ]}
+      >
+        <AntForm form={batchForm} layout="vertical" onFinish={handleBatchSubmit} initialValues={{ ...EMPTY_BATCH_FORM, update_dept: true }}>
           <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <Alert severity="info">{t('employee.batch.hint', { count: selectedIds.length })}</Alert>
+            <AntAlert type="info" showIcon title={t('employee.batch.hint', { count: selectedIds.length })} />
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-              <FormControlLabel
-                control={
-                  <Checkbox
-                    size="small"
-                    checked={batchForm.updateDept}
-                    onChange={(e) => setBatchForm((f) => ({ ...f, updateDept: e.target.checked }))}
-                  />
-                }
-                label={t('employee.batch.updateDepartment')}
-              />
-              {batchForm.updateDept && (
+              {/* The three boxes are one question - what to change - so the answer is asked for under the first of
+                  them: at least one has to be ticked. */}
+              <AntForm.Item
+                name="update_dept"
+                valuePropName="checked"
+                dependencies={['update_workplace', 'update_base_city']}
+                rules={[{
+                  validator: (_, value: boolean) => (
+                    value || batchForm.getFieldValue('update_workplace') || batchForm.getFieldValue('update_base_city')
+                      ? Promise.resolve()
+                      : Promise.reject(new Error(t('employee.batch.selectAtLeastOne')))
+                  ),
+                }]}
+                style={NO_ITEM_MARGIN}
+              >
+                <AntCheckbox>{t('employee.batch.updateDepartment')}</AntCheckbox>
+              </AntForm.Item>
+              {batchUpdateDept && (
                 <Box sx={{ pl: 4, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-                  <DepartmentCascader
-                    multiple
-                    fullWidth
-                    departments={deptData?.success ? deptData.data.departments : []}
-                    label={t('common.label.department')}
-                    value={batchForm.department_ids}
-                    onChange={(ids) => {
-                      const primaryStillSelected = ids.includes(Number(batchForm.primary_dept_id))
-                      setBatchForm((f) => ({
-                        ...f,
-                        department_ids: ids,
-                        primary_dept_id: primaryStillSelected ? f.primary_dept_id : String(ids[0] ?? ''),
-                      }))
-                    }}
-                  />
-                  {batchForm.department_ids.length > 1 && (
-                    <FormControl size="small" fullWidth>
-                      <InputLabel>{t('employee.field.primaryDept')}</InputLabel>
-                      <Select
-                        value={batchForm.primary_dept_id}
-                        label={t('employee.field.primaryDept')}
-                        onChange={(e) => setBatchForm((f) => ({ ...f, primary_dept_id: e.target.value }))}
-                      >
-                        {batchForm.department_ids.map((id) => (
-                          <MenuItem key={id} value={String(id)}>{deptPathMap[id] ?? id}</MenuItem>
-                        ))}
-                      </Select>
-                    </FormControl>
+                  {/* The picker takes its value and its handler as required props; the item hands it both. */}
+                  <AntForm.Item name="department_ids" style={NO_ITEM_MARGIN} rules={[{ required: true, message: t('employee.batch.deptRequired') }]}>
+                    <DepartmentCascader
+                      multiple
+                      fullWidth
+                      departments={deptData?.success ? deptData.data.departments : []}
+                      label={t('common.label.department')}
+                      value={batchDepartmentIds}
+                      onChange={handleBatchDeptChange}
+                    />
+                  </AntForm.Item>
+                  {batchDepartmentIds.length > 1 && (
+                    <AntForm.Item name="primary_dept_id" label={t('employee.field.primaryDept')} style={NO_ITEM_MARGIN}>
+                      <AntSelect options={batchDepartmentIds.map((id) => ({ value: String(id), label: String(deptPathMap[id] ?? id) }))} />
+                    </AntForm.Item>
                   )}
                 </Box>
               )}
             </Box>
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-              <FormControlLabel
-                control={
-                  <Checkbox
-                    size="small"
-                    checked={batchForm.updateWorkplace}
-                    onChange={(e) => setBatchForm((f) => ({ ...f, updateWorkplace: e.target.checked }))}
-                  />
-                }
-                label={t('employee.batch.updateWorkplace')}
-              />
-              {batchForm.updateWorkplace && (
+              <AntForm.Item name="update_workplace" valuePropName="checked" style={NO_ITEM_MARGIN}>
+                <AntCheckbox>{t('employee.batch.updateWorkplace')}</AntCheckbox>
+              </AntForm.Item>
+              {batchUpdateWorkplace && (
                 <Box sx={{ pl: 4 }}>
-                  <FormControl size="small" fullWidth>
-                    <InputLabel>{t('employee.field.workplace')}</InputLabel>
-                    <Select
-                      value={batchForm.workplace_id}
-                      label={t('employee.field.workplace')}
-                      onChange={(e) => setBatchForm((f) => ({ ...f, workplace_id: e.target.value }))}
-                    >
-                      <MenuItem value="">{t('employee.placeholder.workplaceNone')}</MenuItem>
-                      {allWorkplaces.filter((w) => w.is_active).map((w) => (
-                        <MenuItem key={w.id} value={String(w.id)}>{`${w.name}（${w.company_name}）`}</MenuItem>
-                      ))}
-                    </Select>
-                  </FormControl>
+                  <AntForm.Item name="workplace_id" label={t('employee.field.workplace')} style={NO_ITEM_MARGIN}>
+                    <AntSelect
+                      options={[
+                        { value: '', label: t('employee.placeholder.workplaceNone') },
+                        ...allWorkplaces.filter((w) => w.is_active).map((w) => ({
+                          value: String(w.id),
+                          label: `${w.name}（${w.company_name}）`,
+                        })),
+                      ]}
+                    />
+                  </AntForm.Item>
                 </Box>
               )}
             </Box>
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-              <FormControlLabel
-                control={
-                  <Checkbox
-                    size="small"
-                    checked={batchForm.updateBaseCity}
-                    onChange={(e) => setBatchForm((f) => ({ ...f, updateBaseCity: e.target.checked }))}
-                  />
-                }
-                label={t('employee.batch.updateBaseCity')}
-              />
-              {batchForm.updateBaseCity && (
+              <AntForm.Item name="update_base_city" valuePropName="checked" style={NO_ITEM_MARGIN}>
+                <AntCheckbox>{t('employee.batch.updateBaseCity')}</AntCheckbox>
+              </AntForm.Item>
+              {batchUpdateBaseCity && (
                 <Box sx={{ pl: 4 }}>
-                  <Autocomplete
-                    freeSolo
-                    options={baseCityOptions}
-                    value={batchForm.base_city}
-                    onChange={(_, v) => setBatchForm((f) => ({ ...f, base_city: v ?? '' }))}
-                    onInputChange={(_, v) => setBatchForm((f) => ({ ...f, base_city: v }))}
-                    renderInput={(params) => (
-                      <TextField {...params} size="small" label={t('employee.field.baseCity')} placeholder={t('employee.placeholder.baseCity')} fullWidth />
-                    )}
-                  />
+                  <AntForm.Item name="city" label={t('employee.field.baseCity')} style={NO_ITEM_MARGIN}>
+                    <CityField
+                      label={t('employee.field.baseCity')}
+                      value={batchCityValue}
+                      onChange={(city) => batchForm.setFieldValue('city', city)}
+                    />
+                  </AntForm.Item>
                 </Box>
               )}
             </Box>
           </Box>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setBatchOpen(false)} disabled={batchLoading}>{t('common.action.cancel')}</Button>
-          <Button variant="contained" onClick={handleBatchSubmit} disabled={batchLoading}>{t('common.action.save')}</Button>
-        </DialogActions>
-      </Dialog>
+        </AntForm>
+      </AntModal>
 
       {/* Add/Edit Dialog */}
-      <Dialog open={modalOpen} onClose={closeModal} maxWidth="md" fullWidth>
-        <DialogTitle sx={{ display: 'flex', alignItems: 'flex-start', gap: 2, pr: 1 }}>
-          <Box sx={{ flex: 1, minWidth: 0 }}>
-            <Typography variant="h6" component="div" noWrap>
+      <AntModal
+        open={modalOpen}
+        onCancel={closeModal}
+        width={640}
+        title={
+          <Box sx={{ display: 'flex', flexDirection: 'column', minWidth: 0, pr: 1 }}>
+            <Text variant="h6" component="div" noWrap>
               {editingEmp
-                ? `${t('employee.dialog.editTitle')} · ${formData.name || editingEmp.name}`
+                ? `${t('employee.dialog.editTitle')} · ${nameValue || editingEmp.name}`
                 : t('employee.dialog.addTitle')}
-            </Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+            </Text>
+            <Text variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
               {editingEmp
-                ? [`${t('employee.field.employeeNo')} ${formData.employee_no}`, t(`employee.status.${editingEmp.status}`, { defaultValue: editingEmp.status })].filter(Boolean).join(' · ')
+                ? [`${t('employee.field.employeeNo')} ${editingEmp.employee_no}`, t(`employee.status.${editingEmp.status}`, { defaultValue: editingEmp.status })].filter(Boolean).join(' · ')
                 : t('employee.message.employeeNoAuto')}
-            </Typography>
+            </Text>
           </Box>
-          <IconButton aria-label={t('common.action.close')} onClick={closeModal} size="small" sx={{ mt: -0.5, mr: -1 }}>
-            <CloseIcon fontSize="small" />
-          </IconButton>
-        </DialogTitle>
-        <DialogContent dividers>
+        }
+        footer={[
+          <AntButton key="cancel" onClick={closeModal}>{t('common.action.cancel')}</AntButton>,
+          <AntButton
+            key="ok"
+            type="primary"
+            onClick={() => form.submit()}
+            disabled={createMutation.isPending || updateMutation.isPending || candidateCreateMutation.isPending || candidateBlocked}
+          >
+            {editingEmp ? t('common.action.update') : t('common.action.create')}
+          </AntButton>,
+        ]}
+      >
+        <AntForm form={form} layout="vertical" onFinish={handleSubmit} initialValues={emptyEmployeeForm(defaultCompanyId)}>
           <Box>
             {fromCandidate && candidateDraft && (
               <CandidateEmployeeBanner
@@ -1439,254 +1647,213 @@ export function EmployeeListPage() {
               />
             )}
             <FormSection title={t('employee.label.sectionBasic')} first>
-              <Grid size={{ xs: 12, sm: 4 }}>
-                <TextField
+              <Box sx={SPAN_THIRD}>
+                <AntForm.Item
+                  name="name"
                   label={t('employee.field.name')}
-                  required
-                  value={formData.name}
-                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                  fullWidth
-                />
-              </Grid>
-              <Grid size={{ xs: 12, sm: 4 }}>
-                <TextField
-                  label={t('employee.field.englishName')}
-                  value={formData.english_name}
-                  onChange={(e) => setFormData({ ...formData, english_name: e.target.value })}
-                  fullWidth
-                />
-              </Grid>
-              <Grid size={{ xs: 12, sm: 4 }}>
-                <FormControl fullWidth>
-                  <InputLabel>{t('common.label.gender')}</InputLabel>
-                  <Select
-                    value={formData.gender}
-                    label={t('common.label.gender')}
-                    onChange={(e) => setFormData({ ...formData, gender: e.target.value })}
-                  >
-                    <MenuItem value="">{t('common.option.none')}</MenuItem>
-                    <MenuItem value="male">{t('common.gender.male')}</MenuItem>
-                    <MenuItem value="female">{t('common.gender.female')}</MenuItem>
-                  </Select>
-                </FormControl>
-              </Grid>
+                  rules={[{ required: true, message: t('common.toast.requiredFields') }]}
+                  style={NO_ITEM_MARGIN}
+                >
+                  <AntInput />
+                </AntForm.Item>
+              </Box>
+              <Box sx={SPAN_THIRD}>
+                <AntForm.Item name="english_name" label={t('employee.field.englishName')} style={NO_ITEM_MARGIN}>
+                  <AntInput />
+                </AntForm.Item>
+              </Box>
+              <Box sx={SPAN_THIRD}>
+                <AntForm.Item name="gender" label={t('common.label.gender')} style={NO_ITEM_MARGIN}>
+                  <AntSelect
+                    options={[
+                      { value: '', label: t('common.option.none') },
+                      { value: 'male', label: t('common.gender.male') },
+                      { value: 'female', label: t('common.gender.female') },
+                    ]}
+                  />
+                </AntForm.Item>
+              </Box>
             </FormSection>
 
             <FormSection title={t('employee.label.sectionOrg')}>
-              <Grid size={{ xs: 12, sm: 6, md: 4 }}>
-                <FormControl fullWidth required>
-                  <InputLabel>{t('employee.field.company')}</InputLabel>
-                  <Select
-                    value={formData.company_id}
-                    label={t('employee.field.company')}
-                    onChange={(e) => setFormData({ ...formData, company_id: e.target.value })}
-                  >
-                    {companies.map((c) => (
-                      <MenuItem key={c.id} value={String(c.id)}>{c.name}</MenuItem>
-                    ))}
-                  </Select>
-                </FormControl>
-              </Grid>
-              <Grid size={{ xs: 12, sm: 6, md: 4 }}>
-                <DepartmentCascader
-                  fullWidth
-                  departments={deptData?.success ? deptData.data.departments : []}
-                  label={t('common.label.department')}
-                  value={formData.department_ids}
-                  onChange={handleDeptChange}
-                />
-              </Grid>
-              <Grid size={{ xs: 12, sm: 6, md: 4 }}>
-                <FormControl fullWidth disabled={formData.department_ids.length === 0}>
-                  <InputLabel>{t('employee.field.primaryDept')}</InputLabel>
-                  <Select
-                    value={formData.department_ids.includes(Number(formData.primary_dept_id)) ? formData.primary_dept_id : ''}
-                    label={t('employee.field.primaryDept')}
-                    onChange={(e) => setFormData({ ...formData, primary_dept_id: e.target.value })}
-                  >
-                    {formData.department_ids.map((id) => (
-                      <MenuItem key={id} value={String(id)}>
-                        {deptPathMap[id] ?? id}
-                      </MenuItem>
-                    ))}
-                  </Select>
-                  {formData.department_ids.length === 0 && (
-                    <FormHelperText>{t('employee.message.primaryDeptNoDept')}</FormHelperText>
-                  )}
-                </FormControl>
-              </Grid>
+              <Box sx={SPAN_HALF_THIRD}>
+                <AntForm.Item
+                  name="company_id"
+                  label={t('employee.field.company')}
+                  rules={[{ required: true, message: t('common.toast.requiredFields') }]}
+                  style={NO_ITEM_MARGIN}
+                >
+                  <AntSelect options={companies.map((c) => ({ value: String(c.id), label: c.name }))} />
+                </AntForm.Item>
+              </Box>
+              <Box sx={SPAN_HALF_THIRD}>
+                {/* The picker takes its value and its handler as required props; the item hands it both. */}
+                <AntForm.Item name="department_ids" style={NO_ITEM_MARGIN}>
+                  <DepartmentCascader
+                    fullWidth
+                    departments={deptData?.success ? deptData.data.departments : []}
+                    label={t('common.label.department')}
+                    value={departmentIds}
+                    onChange={handleDeptChange}
+                  />
+                </AntForm.Item>
+              </Box>
+              <Box sx={SPAN_HALF_THIRD}>
+                <AntForm.Item
+                  name="primary_dept_id"
+                  label={t('employee.field.primaryDept')}
+                  extra={departmentIds.length === 0 ? t('employee.message.primaryDeptNoDept') : undefined}
+                  style={NO_ITEM_MARGIN}
+                >
+                  <AntSelect disabled={departmentIds.length === 0} options={departmentIds.map((id) => ({ value: String(id), label: String(deptPathMap[id] ?? id) }))} />
+                </AntForm.Item>
+              </Box>
               {editingEmp && (
-                <Grid size={{ xs: 12, sm: 6, md: 4 }}>
-                  <TextField
+                <Box sx={SPAN_HALF_THIRD}>
+                  {/* the day a department change applies from; only an edit has one */}
+                  <AntForm.Item
+                    name="effective_date"
                     label={t('employee.field.effectiveDate')}
-                    type="date"
-                    value={formData.effective_date}
-                    onChange={(e) => setFormData({ ...formData, effective_date: e.target.value })}
-                    helperText={effectiveInClosedMonth
+                    extra={effectiveInClosedMonth
                       ? t('employee.message.effectiveDateClosedMonth', { month: closedThrough })
                       : t('employee.message.effectiveDateHint')}
-                    fullWidth
-                    slotProps={{ inputLabel: { shrink: true } }}
-                  />
-                </Grid>
-              )}
-              <Grid size={{ xs: 12, sm: 6, md: 4 }}>
-                <FormControl fullWidth>
-                  <InputLabel>{t('employee.field.workplace')}</InputLabel>
-                  <Select
-                    value={formData.workplace_id}
-                    label={t('employee.field.workplace')}
-                    onChange={(e) => setFormData({ ...formData, workplace_id: e.target.value })}
-                    renderValue={(id) => workplaceChoices().find((w) => w.id === id)?.label ?? ''}
+                    style={NO_ITEM_MARGIN}
                   >
-                    <MenuItem value="">{t('employee.placeholder.workplaceNone')}</MenuItem>
-                    {workplaceChoices().map((w) => (
-                      <MenuItem key={w.id} value={w.id} sx={{ gap: 1 }}>
-                        {w.label}
-                        {w.type && <Chip size="small" variant="outlined" color={w.type === 'own' ? 'primary' : 'default'} label={t(`workplace.label.${w.type}`)} sx={{ ml: 'auto' }} />}
-                      </MenuItem>
-                    ))}
-                  </Select>
-                  <FormHelperText>
-                    {workplaceChoices().length === 0 ? t('employee.message.workplaceNoOptions') : t('employee.message.workplaceHint')}
-                  </FormHelperText>
-                </FormControl>
-              </Grid>
-              <Grid size={{ xs: 12, sm: 6, md: 4 }}>
-                <Autocomplete
-                  freeSolo
-                  options={baseCityOptions}
-                  // value as well as inputValue: while the text is the chosen value the whole list is offered,
-                  // not only the options that match it (so an employee that has a city can be given another)
-                  value={formData.base_city || null}
-                  onChange={(_e, value) => setFormData((f) => ({ ...f, base_city: value ?? '' }))}
-                  inputValue={formData.base_city}
-                  onInputChange={(_e, value) => setFormData((f) => ({ ...f, base_city: value }))}
-                  renderInput={(params) => (
-                    <TextField
-                      {...params}
-                      label={t('employee.field.baseCity')}
-                      placeholder={t('employee.placeholder.baseCity')}
-                      helperText={t('employee.message.baseCityHint')}
-                      slotProps={{ ...params.slotProps, htmlInput: { ...params.slotProps.htmlInput, maxLength: 50 } }}
-                    />
-                  )}
-                />
-              </Grid>
-              <Grid size={{ xs: 12, sm: 6, md: 4 }}>
-                <TextField
-                  label={t('employee.field.hireDate')}
-                  type="date"
-                  value={formData.hire_date}
-                  onChange={(e) => setFormData({ ...formData, hire_date: e.target.value })}
-                  fullWidth
-                  slotProps={{ inputLabel: { shrink: true } }}
-                />
-              </Grid>
-              <Grid size={{ xs: 12, sm: 6, md: 4 }}>
-                <Autocomplete
-                  options={positionNotConfigured ? [...activePositions, formData.position] : activePositions}
-                  value={formData.position}
-                  onChange={(_e, value) => setFormData({ ...formData, position: value || '' })}
-                  disableClearable
-                  renderInput={(params) => (
-                    <TextField
-                      {...params}
-                      label={t('employee.field.position')}
-                      required
-                      helperText={positionNotConfigured ? t('employee.warning.positionFromOffer', { name: formData.position }) : undefined}
-                    />
-                  )}
-                />
-              </Grid>
-              <Grid size={{ xs: 12, sm: 6, md: 4 }}>
-                <FormControl fullWidth>
-                  <InputLabel>{t('employee.field.baseLevel')}</InputLabel>
-                  <Select
-                    value={formData.base_level}
-                    label={t('employee.field.baseLevel')}
-                    onChange={(e) => setFormData({ ...formData, base_level: e.target.value as BaseLevel })}
-                  >
-                    {(Object.keys(BASE_LEVEL_LABELS) as BaseLevel[]).map((value) => (
-                      <MenuItem key={value} value={value}>
-                        {t(`employee.baseLevel.${value}`)}
-                      </MenuItem>
-                    ))}
-                  </Select>
-                </FormControl>
-              </Grid>
-              <Grid size={{ xs: 12 }}>
-                <Box sx={{ border: 1, borderColor: 'divider', borderRadius: 1, bgcolor: 'action.hover', px: 2, py: 1.5 }}>
-                  <FormControlLabel
-                    sx={{ m: 0, alignItems: 'flex-start' }}
-                    control={
-                      <Checkbox
-                        checked={formData.is_project_resource}
-                        onChange={(e) => setFormData({ ...formData, is_project_resource: e.target.checked })}
-                        sx={{ p: 0.5, mt: -0.25 }}
-                      />
-                    }
-                    label={t('employee.field.projectResource')}
-                  />
-                  <Typography variant="caption" color="text.secondary" sx={{ display: 'block', ml: 4, mt: 0.5 }}>
-                    {t('employee.field.projectResourceHint')}
-                  </Typography>
+                    <AntInput type="date" />
+                  </AntForm.Item>
                 </Box>
-              </Grid>
+              )}
+              <Box sx={SPAN_HALF_THIRD}>
+                <AntForm.Item
+                  name="workplace_id"
+                  label={t('employee.field.workplace')}
+                  extra={workplaceChoices().length === 0 ? t('employee.message.workplaceNoOptions') : t('employee.message.workplaceHint')}
+                  style={NO_ITEM_MARGIN}
+                >
+                  <AntSelect
+                    onChange={handleWorkplaceChange}
+                    options={[
+                      { value: '', label: t('employee.placeholder.workplaceNone'), type: undefined as WorkplaceType | undefined },
+                      ...workplaceChoices().map((w) => ({ value: w.id, label: w.label, type: w.type })),
+                    ]}
+                    optionRender={(option) => (
+                      <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        {option.data.label}
+                        {option.data.type && (
+                          <AntTag
+                            color={option.data.type === 'own' ? 'blue' : undefined}
+                            variant="outlined"
+                            style={{ marginInlineStart: 'auto' }}
+                          >
+                            {t(`workplace.label.${option.data.type}`)}
+                          </AntTag>
+                        )}
+                      </span>
+                    )}
+                  />
+                </AntForm.Item>
+              </Box>
+              <Box sx={SPAN_HALF_THIRD}>
+                <AntForm.Item
+                  name="city"
+                  label={t('employee.field.baseCity')}
+                  extra={t('employee.message.baseCityHint')}
+                  style={NO_ITEM_MARGIN}
+                >
+                  {/* 省 → 市 from the dictionary, or 其他（手填） with the city typed into the box under it. */}
+                  <CityField
+                    label={t('employee.field.baseCity')}
+                    value={cityValue}
+                    onChange={(city) => form.setFieldValue('city', city)}
+                  />
+                </AntForm.Item>
+              </Box>
+              <Box sx={SPAN_HALF_THIRD}>
+                <AntForm.Item name="hire_date" label={t('employee.field.hireDate')} style={NO_ITEM_MARGIN}>
+                  <AntInput type="date" />
+                </AntForm.Item>
+              </Box>
+              <Box sx={SPAN_HALF_THIRD}>
+                {/* The offer a candidate accepted may name a position that is not configured yet: the field is
+                    marked as one to fill in, but a person can be saved without it. */}
+                <AntForm.Item
+                  name="position"
+                  label={t('employee.field.position')}
+                  required
+                  extra={positionNotConfigured ? t('employee.warning.positionFromOffer', { name: positionValue }) : undefined}
+                  style={NO_ITEM_MARGIN}
+                >
+                  <AntSelect
+                    showSearch
+                    optionFilterProp="label"
+                    options={(positionNotConfigured ? [...activePositions, positionValue] : activePositions)
+                      .map((position) => ({ value: position, label: position }))}
+                  />
+                </AntForm.Item>
+              </Box>
+              <Box sx={SPAN_HALF_THIRD}>
+                <AntForm.Item name="base_level" label={t('employee.field.baseLevel')} style={NO_ITEM_MARGIN}>
+                  <AntSelect
+                    options={(Object.keys(BASE_LEVEL_LABELS) as BaseLevel[]).map((value) => ({
+                      value,
+                      label: t(`employee.baseLevel.${value}`),
+                    }))}
+                  />
+                </AntForm.Item>
+              </Box>
+              <Box sx={SPAN_FULL}>
+                <Box sx={{ border: 1, borderColor: 'divider', borderRadius: 1, bgcolor: 'action.hover', px: 2, py: 1.5 }}>
+                  <AntForm.Item name="is_project_resource" valuePropName="checked" noStyle>
+                    <AntCheckbox>{t('employee.field.projectResource')}</AntCheckbox>
+                  </AntForm.Item>
+                  <Text variant="caption" color="text.secondary" sx={{ display: 'block', ml: 4, mt: 0.5 }}>
+                    {t('employee.field.projectResourceHint')}
+                  </Text>
+                </Box>
+              </Box>
             </FormSection>
 
             <FormSection title={t('employee.label.sectionContact')}>
-              <Grid size={{ xs: 12, sm: 6 }}>
-                <TextField
-                  label={t('employee.field.email')}
-                  value={formData.email}
-                  onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                  fullWidth
-                />
-              </Grid>
-              <Grid size={{ xs: 12, sm: 6 }}>
-                <TextField
-                  label={t('employee.field.phone')}
-                  value={formData.phone}
-                  onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                  fullWidth
-                />
-              </Grid>
-              <Grid size={{ xs: 12 }}>
-                <Autocomplete
-                  multiple
-                  options={techStackOptions}
-                  value={formData.tech_stack}
-                  onChange={(_e, value) => setFormData({ ...formData, tech_stack: value })}
-                  renderInput={(params) => <TextField {...params} label={t('employee.field.techStack')} />}
-                />
-              </Grid>
+              <Box sx={SPAN_HALF}>
+                <AntForm.Item name="email" label={t('employee.field.email')} style={NO_ITEM_MARGIN}>
+                  <AntInput />
+                </AntForm.Item>
+              </Box>
+              <Box sx={SPAN_HALF}>
+                <AntForm.Item name="phone" label={t('employee.field.phone')} style={NO_ITEM_MARGIN}>
+                  <AntInput />
+                </AntForm.Item>
+              </Box>
+              <Box sx={SPAN_FULL}>
+                <AntForm.Item name="tech_stack" label={t('employee.field.techStack')} style={NO_ITEM_MARGIN}>
+                  <AntSelect mode="multiple" options={techStackOptions.map((name) => ({ value: name, label: name }))} />
+                </AntForm.Item>
+              </Box>
             </FormSection>
 
             {!editingEmp && (
               <FormSection title={t('employee.label.sectionProject')}>
-                <Grid size={{ xs: 12 }}>
-                  <Autocomplete
-                    options={projectOptions}
-                    getOptionLabel={(p) => p.code ? `${p.name} (${p.code})` : p.name}
-                    isOptionEqualToValue={(a, b) => a.id === b.id}
-                    value={projectOptions.find(p => String(p.id) === formData.project_id) ?? null}
-                    onChange={(_e, value) => setFormData({ ...formData, project_id: value ? String(value.id) : '' })}
-                    noOptionsText={t('employee.message.noProject')}
-                    renderInput={(params) => <TextField {...params} label={t('employee.field.project')} helperText={t('employee.message.projectHint')} />}
-                  />
-                </Grid>
+                <Box sx={SPAN_FULL}>
+                  <AntForm.Item
+                    name="project_id"
+                    label={t('employee.field.project')}
+                    extra={t('employee.message.projectHint')}
+                    style={NO_ITEM_MARGIN}
+                  >
+                    <AntSelect
+                      showSearch
+                      optionFilterProp="label"
+                      allowClear
+                      notFoundContent={t('employee.message.noProject')}
+                      options={projectOptions.map((p) => ({ value: String(p.id), label: p.code ? `${p.name} (${p.code})` : p.name }))}
+                    />
+                  </AntForm.Item>
+                </Box>
               </FormSection>
             )}
           </Box>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={closeModal}>{t('common.action.cancel')}</Button>
-          <Button variant="contained" onClick={handleSubmit} disabled={createMutation.isPending || updateMutation.isPending || candidateCreateMutation.isPending || candidateBlocked}>
-            {editingEmp ? t('common.action.update') : t('common.action.create')}
-          </Button>
-        </DialogActions>
-      </Dialog>
+        </AntForm>
+      </AntModal>
 
       {/* Detail Drawer */}
       <DetailDrawer
@@ -1695,59 +1862,60 @@ export function EmployeeListPage() {
         title={t('employee.drawer.title')}
         actions={
           selectedEmp && canEdit && selectedEmp.status === 'active' ? (
-            <Button
+            <AntButton
               size="small"
-              color="warning"
+              color="orange"
               variant="outlined"
-              startIcon={<ResignIcon fontSize="small" />}
+              icon={<LogoutOutlined aria-hidden />}
               onClick={() => openResignDialog(selectedEmp)}
             >
               {t('lifecycle.resign.action')}
-            </Button>
+            </AntButton>
           ) : undefined
         }
       >
         {selectedEmp && (
           <>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 3 }}>
-              <Avatar src={selectedEmp.avatar || undefined} sx={{ width: 56, height: 56, fontSize: '1.25rem' }}>
+              <AntAvatar src={selectedEmp.avatar || undefined} size={56} style={{ fontSize: '1.25rem', flexShrink: 0 }}>
                 {selectedEmp.name.slice(0, 1)}
-              </Avatar>
+              </AntAvatar>
               <Box sx={{ minWidth: 0 }}>
-                <Typography variant="h5" noWrap>
+                <Text variant="h5" noWrap>
                   {selectedEmp.name}
                   {selectedEmp.english_name && (
-                    <Typography component="span" variant="body2" color="text.secondary" sx={{ ml: 1 }}>{selectedEmp.english_name}</Typography>
+                    <Text component="span" variant="body2" color="text.secondary" sx={{ ml: 1 }}>{selectedEmp.english_name}</Text>
                   )}
-                </Typography>
+                </Text>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 0.5 }}>
                   <StatusChip status={selectedEmp.status} />
-                  <Typography variant="body2" color="text.secondary">{selectedEmp.employee_no}</Typography>
+                  <Text variant="body2" color="text.secondary">{selectedEmp.employee_no}</Text>
                 </Box>
               </Box>
             </Box>
 
-            <Tabs
-              value={drawerTab === 'hr' && !showHrTab ? 'overview' : drawerTab}
-              onChange={(_, v) => setDrawerTab(v)}
-              variant="scrollable"
-              scrollButtons={false}
-              sx={{ mb: 2.5, borderBottom: '1px solid', borderColor: 'divider', minHeight: 40, '& .MuiTab-root': { minHeight: 40, py: 0 } }}
-            >
-              <Tab value="overview" label={t('employee.drawer.tabOverview')} />
-              <Tab value="projects" label={t('employee.drawer.tabProjects')} />
-              <Tab value="history" label={t('employee.drawer.tabHistory')} />
-              {showHrTab && <Tab value="hr" label={t('employee.drawer.tabHr')} />}
-              <Tab value="audit" label={t('employee.drawer.tabAudit')} />
-            </Tabs>
+            {/* The panes below are rendered only while their tab is on: a tab that is not open has no DOM.
+                antd would keep them mounted and merely hidden. */}
+            <AntTabs
+              activeKey={drawerTab === 'hr' && !showHrTab ? 'overview' : drawerTab}
+              onChange={(key) => setDrawerTab(key as typeof drawerTab)}
+              items={[
+                { key: 'overview', label: t('employee.drawer.tabOverview') },
+                { key: 'projects', label: t('employee.drawer.tabProjects') },
+                { key: 'history', label: t('employee.drawer.tabHistory') },
+                ...(showHrTab ? [{ key: 'hr', label: t('employee.drawer.tabHr') }] : []),
+                { key: 'audit', label: t('employee.drawer.tabAudit') },
+              ]}
+              style={{ marginBottom: 20 }}
+            />
 
             {drawerTab === 'overview' && (
               <>
             <DetailSection title={t('employee.drawer.basic')}>
               <DetailField label={t('employee.field.company')}>{selectedEmp.company?.display_name || selectedEmp.company?.name}</DetailField>
-              <DetailField label={t('common.label.department')}>{selectedEmp.departments?.map((d) => d.department?.name).join(', ')}</DetailField>
+              <DetailField label={t('common.label.department')}>{listJoin((selectedEmp.departments ?? []).map((d) => d.department?.name ?? ''))}</DetailField>
               <DetailField label={t('employee.field.workplace')}>{selectedEmp.workplace?.name}</DetailField>
-              <DetailField label={t('employee.field.baseCity')}>{selectedEmp.base_city}</DetailField>
+              <DetailField label={t('employee.field.baseCity')}>{selectedEmp.district_name || selectedEmp.base_city}</DetailField>
               <DetailField label={t('employee.field.hireDate')}>{selectedEmp.hire_date ? selectedEmp.hire_date.substring(0, 10) : null}</DetailField>
               <DetailField label={t('employee.field.displayTitle')}>{(() => {
                 const levelLabel = t(`employee.baseLevel.${selectedEmp.base_level}`, { defaultValue: selectedEmp.base_level })
@@ -1759,7 +1927,7 @@ export function EmployeeListPage() {
               <DetailField label={t('employee.field.techStack')}>
                 {selectedEmp.tech_stack && selectedEmp.tech_stack.length > 0 && (
                   <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
-                    {selectedEmp.tech_stack.map(ts => <Chip key={ts} label={ts} size="small" />)}
+                    {selectedEmp.tech_stack.map(ts => <AntTag key={ts}>{ts}</AntTag>)}
                   </Box>
                 )}
               </DetailField>
@@ -1785,7 +1953,7 @@ export function EmployeeListPage() {
             <Box sx={{ mt: 2 }}>
               <DetailSection title={t('projectLink.myAssetsSection', { count: empAssignedAssets.length })}>
                 {empAssignedAssets.length === 0 ? (
-                  <Typography variant="body2" color="text.secondary">{t('projectLink.noMyAssets')}</Typography>
+                  <Text variant="body2" color="text.secondary">{t('projectLink.noMyAssets')}</Text>
                 ) : (
                   <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75 }}>
                     {empAssignedAssets.map((asset) => (
@@ -1804,14 +1972,14 @@ export function EmployeeListPage() {
                         }}
                       >
                         <Box sx={{ minWidth: 0 }}>
-                          <Typography variant="body2" sx={{ fontWeight: 500 }} noWrap>
+                          <Text variant="body2" sx={{ fontWeight: 500 }} noWrap>
                             {asset.name} {[asset.brand, asset.model].filter(Boolean).join(' ')}
-                          </Typography>
-                          <Typography variant="caption" color="text.secondary">
+                          </Text>
+                          <Text variant="caption" color="text.secondary">
                             {asset.asset_no || '-'} · {t(`asset.type.${asset.asset_type}`, { defaultValue: asset.asset_type })}
-                          </Typography>
+                          </Text>
                         </Box>
-                        <Chip size="small" color="primary" label={t(`asset.status.${asset.status}`, { defaultValue: asset.status })} />
+                        <AntTag color="blue">{t(`asset.status.${asset.status}`, { defaultValue: asset.status })}</AntTag>
                       </Box>
                     ))}
                   </Box>
@@ -1869,41 +2037,6 @@ export function EmployeeListPage() {
         loading={deleteMutation.isPending}
       />
 
-      {/* Project quick actions: join a project, or move on from one the person is on */}
-      <Menu anchorEl={projectMenu?.anchor} open={!!projectMenu} onClose={() => setProjectMenu(null)}>
-        <MenuItem
-          onClick={() => {
-            setJoinEmp(projectMenu!.emp)
-            setProjectMenu(null)
-          }}
-        >
-          {t('employee.action.joinProject')}
-        </MenuItem>
-        {(projectMenu?.emp.projects ?? []).map((p) => (
-          <MenuItem
-            key={p.assignment_id}
-            onClick={() => {
-              const emp = projectMenu!.emp
-              setRemoveAssignment({
-                id: p.assignment_id,
-                employee_id: emp.id,
-                project_id: p.id,
-                role: p.role,
-                status: 'active',
-                join_date: p.join_date,
-                allocation_pct: p.allocation_pct,
-                created_at: '',
-                updated_at: '',
-                employee: { id: emp.id, name: emp.name, employee_no: emp.employee_no },
-                project: { id: p.id, name: p.name, code: p.code },
-              })
-              setProjectMenu(null)
-            }}
-          >
-            {t('employee.action.leaveProject', { name: p.name })}
-          </MenuItem>
-        ))}
-      </Menu>
       <JoinProjectDialog employee={joinEmp} onClose={() => setJoinEmp(null)} onDone={() => setJoinEmp(null)} />
       <RemoveAssignmentDialog
         assignment={removeAssignment}
@@ -1915,183 +2048,175 @@ export function EmployeeListPage() {
       />
 
       {/* Offboarding / Resignation Cross-Module Check Dialog */}
-      <Dialog open={!!resignEmp} onClose={resignLoading ? undefined : () => setResignEmp(null)} maxWidth="sm" fullWidth>
-        <DialogTitle>{t('lifecycle.resign.title', { name: resignEmp?.name })}</DialogTitle>
-        <DialogContent>
+      <AntModal
+        open={!!resignEmp}
+        onCancel={resignLoading ? undefined : () => setResignEmp(null)}
+        title={t('lifecycle.resign.title', { name: resignEmp?.name })}
+        width={480}
+        footer={[
+          <AntButton key="cancel" onClick={() => setResignEmp(null)} disabled={resignLoading}>{t('common.action.cancel')}</AntButton>,
+          <AntButton key="ok" color="orange" variant="solid" onClick={() => resignDialog.submit()} disabled={resignLoading}>
+            {resignLoading ? t('lifecycle.resign.submitting') : t('lifecycle.resign.confirmBtn')}
+          </AntButton>,
+        ]}
+      >
+        <AntForm form={resignDialog} layout="vertical" onFinish={handleConfirmResign} initialValues={emptyResignForm()}>
           <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <Alert severity="warning">{t('lifecycle.resign.subtitle')}</Alert>
-            <Grid container spacing={2}>
-              <Grid size={{ xs: 12, sm: 6 }}>
-                <TextField
+            <AntAlert type="warning" showIcon title={t('lifecycle.resign.subtitle')} />
+            <Box sx={FORM_GRID}>
+              <Box sx={SPAN_HALF}>
+                {/* The closing day is what the whole dialog hangs on, so the form asks for it itself. */}
+                <AntForm.Item
+                  name="resign_date"
                   label={t('lifecycle.resign.resignDate')}
-                  type="date"
-                  required
-                  fullWidth
-                  size="small"
-                  value={resignForm.resignDate}
-                  onChange={(e) => setResignForm((f) => ({ ...f, resignDate: e.target.value }))}
-                  slotProps={{ inputLabel: { shrink: true } }}
-                />
-              </Grid>
-              <Grid size={{ xs: 12, sm: 6 }}>
-                <TextField
-                  label={t('lifecycle.resign.reason')}
-                  fullWidth
-                  size="small"
-                  value={resignForm.reason}
-                  placeholder={t('lifecycle.resign.reasonPlaceholder')}
-                  onChange={(e) => setResignForm((f) => ({ ...f, reason: e.target.value }))}
-                />
-              </Grid>
-            </Grid>
+                  rules={[{ required: true, message: t('lifecycle.resign.dateRequired') }]}
+                  style={NO_ITEM_MARGIN}
+                >
+                  <AntInput type="date" />
+                </AntForm.Item>
+              </Box>
+              <Box sx={SPAN_HALF}>
+                <AntForm.Item name="reason" label={t('lifecycle.resign.reason')} style={NO_ITEM_MARGIN}>
+                  <AntInput placeholder={t('lifecycle.resign.reasonPlaceholder')} />
+                </AntForm.Item>
+              </Box>
+            </Box>
 
             {/* Active Allocations Check */}
             <Box sx={{ p: 1.5, borderRadius: 1.5, border: '1px solid', borderColor: 'divider', bgcolor: 'grey.50' }}>
-              <Typography variant="subtitle2" sx={{ mb: 1 }}>
+              <Text variant="subtitle2" sx={{ mb: 1 }}>
                 {t('lifecycle.resign.sectionAllocations', { count: resignEndingAllocations.length })}
-              </Typography>
+              </Text>
               {resignEndingAllocations.length === 0 ? (
-                <Typography variant="body2" color="text.secondary">{t('lifecycle.resign.noAllocations')}</Typography>
+                <Text variant="body2" color="text.secondary">{t('lifecycle.resign.noAllocations')}</Text>
               ) : (
                 <>
                   <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75, mb: 1 }}>
                     {resignEndingAllocations.map((a) => (
                       <Box key={a.id} sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                        <Typography variant="body2">{a.project?.name || `#${a.project_id}`} ({a.role || '-'})</Typography>
+                        <Text variant="body2">{a.project?.name || `#${a.project_id}`} ({a.role || '-'})</Text>
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                           {a.status !== 'active' && (
-                            <Chip size="small" variant="outlined" label={t(`allocation.status.${a.status}`, { defaultValue: a.status })} />
+                            <AntTag variant="outlined">{t(`allocation.status.${a.status}`, { defaultValue: a.status })}</AntTag>
                           )}
-                          <Chip size="small" color="primary" label={`${a.allocation_pct}%`} />
+                          <AntTag color="blue">{`${a.allocation_pct}%`}</AntTag>
                         </Box>
                       </Box>
                     ))}
                   </Box>
-                  <Typography variant="body2" color="text.secondary">{t('lifecycle.resign.allocationsEnd')}</Typography>
+                  <Text variant="body2" color="text.secondary">{t('lifecycle.resign.allocationsEnd')}</Text>
                 </>
               )}
             </Box>
 
             {/* Assigned Assets Check */}
             <Box sx={{ p: 1.5, borderRadius: 1.5, border: '1px solid', borderColor: 'divider', bgcolor: 'grey.50' }}>
-              <Typography variant="subtitle2" sx={{ mb: 1 }}>
+              <Text variant="subtitle2" sx={{ mb: 1 }}>
                 {t('lifecycle.resign.sectionAssets', { count: empAssignedAssets.length })}
-              </Typography>
+              </Text>
               {empAssignedAssets.length === 0 ? (
-                <Typography variant="body2" color="text.secondary">{t('lifecycle.resign.noAssets')}</Typography>
+                <Text variant="body2" color="text.secondary">{t('lifecycle.resign.noAssets')}</Text>
               ) : (
                 <>
                   <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75, mb: 1 }}>
                     {empAssignedAssets.map((asset) => (
                       <Box key={asset.id} sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                        <Typography variant="body2">{asset.name} ({asset.asset_no || '-'})</Typography>
-                        <Chip size="small" label={t(`asset.type.${asset.asset_type}`, { defaultValue: asset.asset_type })} />
+                        <Text variant="body2">{asset.name} ({asset.asset_no || '-'})</Text>
+                        <AntTag>{t(`asset.type.${asset.asset_type}`, { defaultValue: asset.asset_type })}</AntTag>
                       </Box>
                     ))}
                   </Box>
-                  <FormControlLabel
-                    control={
-                      <Checkbox
-                        size="small"
-                        checked={resignForm.autoReturnAssets}
-                        onChange={(e) => setResignForm((f) => ({ ...f, autoReturnAssets: e.target.checked }))}
-                      />
-                    }
-                    label={<Typography variant="body2">{t('lifecycle.resign.autoReturnAssets')}</Typography>}
-                  />
+                  <AntForm.Item name="return_assets" valuePropName="checked" noStyle>
+                    <AntCheckbox>
+                      <Text variant="body2" component="span">{t('lifecycle.resign.autoReturnAssets')}</Text>
+                    </AntCheckbox>
+                  </AntForm.Item>
                 </>
               )}
             </Box>
           </Box>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setResignEmp(null)} disabled={resignLoading}>{t('common.action.cancel')}</Button>
-          <Button variant="contained" color="warning" onClick={handleConfirmResign} disabled={resignLoading}>
-            {resignLoading ? t('lifecycle.resign.submitting') : t('lifecycle.resign.confirmBtn')}
-          </Button>
-        </DialogActions>
-      </Dialog>
+        </AntForm>
+      </AntModal>
 
       {/* Onboarding Next Steps Guide Dialog */}
-      <Dialog open={!!onboardGuideEmp} onClose={() => setOnboardGuideEmp(null)} maxWidth="sm" fullWidth>
-        <DialogTitle>{t('lifecycle.onboard.title', { name: onboardGuideEmp?.emp.name })}</DialogTitle>
-        <DialogContent>
-          <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <Alert severity="success" icon={<CheckIcon fontSize="inherit" />}>
-              {t('lifecycle.onboard.subtitle', { no: onboardGuideEmp?.emp.employee_no || '-' })}
-            </Alert>
-            <Box
-              sx={{
-                p: 2,
-                borderRadius: 1.5,
-                border: '1px solid',
-                borderColor: 'divider',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 2,
-              }}
-            >
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, minWidth: 0 }}>
-                <WorkIcon color="primary" />
-                <Box sx={{ minWidth: 0 }}>
-                  <Typography variant="subtitle2">{t('lifecycle.onboard.assignProjectTitle')}</Typography>
-                  <Typography variant="caption" color="text.secondary">
-                    {onboardGuideEmp?.hasProject ? t('lifecycle.onboard.assignProjectDone') : t('lifecycle.onboard.assignProjectDesc')}
-                  </Typography>
-                </Box>
-              </Box>
-              <Button
-                size="small"
-                variant={onboardGuideEmp?.hasProject ? 'outlined' : 'contained'}
-                onClick={() => {
-                  setOnboardGuideEmp(null)
-                  navigate('/allocation')
-                }}
-                sx={{ flexShrink: 0 }}
-              >
-                {t('lifecycle.onboard.goAllocation')}
-              </Button>
-            </Box>
-            <Box
-              sx={{
-                p: 2,
-                borderRadius: 1.5,
-                border: '1px solid',
-                borderColor: 'divider',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 2,
-              }}
-            >
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, minWidth: 0 }}>
-                <DevicesIcon color="primary" />
-                <Box sx={{ minWidth: 0 }}>
-                  <Typography variant="subtitle2">{t('lifecycle.onboard.assignAssetTitle')}</Typography>
-                  <Typography variant="caption" color="text.secondary">{t('lifecycle.onboard.assignAssetDesc')}</Typography>
-                </Box>
-              </Box>
-              <Button
-                size="small"
-                variant="outlined"
-                onClick={() => {
-                  setOnboardGuideEmp(null)
-                  navigate('/assets/list')
-                }}
-                sx={{ flexShrink: 0 }}
-              >
-                {t('lifecycle.onboard.goAsset')}
-              </Button>
-            </Box>
-          </Box>
-        </DialogContent>
-        <DialogActions>
-          <Button variant="contained" onClick={() => setOnboardGuideEmp(null)}>
+      <AntModal
+        open={!!onboardGuideEmp}
+        onCancel={() => setOnboardGuideEmp(null)}
+        title={t('lifecycle.onboard.title', { name: onboardGuideEmp?.emp.name })}
+        width={480}
+        footer={[
+          <AntButton key="ok" type="primary" onClick={() => setOnboardGuideEmp(null)}>
             {t('lifecycle.onboard.finish')}
-          </Button>
-        </DialogActions>
-      </Dialog>
+          </AntButton>,
+        ]}
+      >
+        <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <AntAlert type="success" showIcon title={t('lifecycle.onboard.subtitle', { no: onboardGuideEmp?.emp.employee_no || '-' })} />
+          <Box
+            sx={{
+              p: 2,
+              borderRadius: 1.5,
+              border: '1px solid',
+              borderColor: 'divider',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 2,
+            }}
+          >
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, minWidth: 0 }}>
+              <ProjectOutlined aria-hidden style={{ fontSize: 20, color: palette.primary.main }} />
+              <Box sx={{ minWidth: 0 }}>
+                <Text variant="subtitle2">{t('lifecycle.onboard.assignProjectTitle')}</Text>
+                <Text variant="caption" color="text.secondary">
+                  {onboardGuideEmp?.hasProject ? t('lifecycle.onboard.assignProjectDone') : t('lifecycle.onboard.assignProjectDesc')}
+                </Text>
+              </Box>
+            </Box>
+            <AntButton
+              size="small"
+              type={onboardGuideEmp?.hasProject ? 'default' : 'primary'}
+              onClick={() => {
+                setOnboardGuideEmp(null)
+                navigate('/allocation')
+              }}
+              style={{ flexShrink: 0 }}
+            >
+              {t('lifecycle.onboard.goAllocation')}
+            </AntButton>
+          </Box>
+          <Box
+            sx={{
+              p: 2,
+              borderRadius: 1.5,
+              border: '1px solid',
+              borderColor: 'divider',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 2,
+            }}
+          >
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, minWidth: 0 }}>
+              <LaptopOutlined aria-hidden style={{ fontSize: 20, color: palette.primary.main }} />
+              <Box sx={{ minWidth: 0 }}>
+                <Text variant="subtitle2">{t('lifecycle.onboard.assignAssetTitle')}</Text>
+                <Text variant="caption" color="text.secondary">{t('lifecycle.onboard.assignAssetDesc')}</Text>
+              </Box>
+            </Box>
+            <AntButton
+              size="small"
+              onClick={() => {
+                setOnboardGuideEmp(null)
+                navigate('/assets/list')
+              }}
+              style={{ flexShrink: 0 }}
+            >
+              {t('lifecycle.onboard.goAsset')}
+            </AntButton>
+          </Box>
+        </Box>
+      </AntModal>
 
       {/* Import Dialog */}
       <ImportDialog<ImportEmployeeRow, ImportResultRow>
@@ -2111,12 +2236,13 @@ export function EmployeeListPage() {
             header: t('employee.field.employeeNo'),
             width: 110,
             render: (row, i) => (
-              <TextField
+              <AntInput
                 size="small"
+                aria-label={cellAria(t('employee.field.employeeNo'), row)}
                 value={row.employee_no || ''}
                 placeholder={t('employee.import.autoNoPlaceholder')}
                 onChange={(e) => updateImportRow(i, 'employee_no', e.target.value)}
-                sx={{ width: '100%', '& .MuiInputBase-input': { py: '4px', fontSize: '0.8rem' } }}
+                style={{ width: '100%', fontSize: '0.8rem' }}
               />
             ),
           },
@@ -2129,34 +2255,30 @@ export function EmployeeListPage() {
             header: t('employee.field.baseLevel'),
             width: 105,
             render: (row, i) => (
-              <Select
+              <AntSelect
                 size="small"
-                displayEmpty
-                value={row.base_level || ''}
-                onChange={(e) => updateImportRow(i, 'base_level', e.target.value)}
-                sx={{
-                  width: '100%',
-                  fontSize: '0.8rem',
-                  ...(!row.base_level ? { '& .MuiOutlinedInput-notchedOutline': { borderColor: 'warning.main' } } : {}),
-                }}
-              >
-                <MenuItem value=""><em style={{ color: '#bbb' }}>{t('common.placeholder.select')}</em></MenuItem>
-                {(Object.entries(BASE_LEVEL_LABELS) as [BaseLevel, string][]).map(([v, label]) => (
-                  <MenuItem key={v} value={v}>{label}</MenuItem>
-                ))}
-              </Select>
+                aria-label={cellAria(t('employee.field.baseLevel'), row)}
+                // a missing level is what the row is flagged for: the border says so, like the warning row tint
+                status={row.base_level ? undefined : 'warning'}
+                value={row.base_level || undefined}
+                placeholder={<em style={{ color: '#bbb' }}>{t('common.placeholder.select')}</em>}
+                onChange={(value: string) => updateImportRow(i, 'base_level', value)}
+                style={{ width: '100%', fontSize: '0.8rem' }}
+                options={(Object.entries(BASE_LEVEL_LABELS) as [BaseLevel, string][]).map(([value, label]) => ({ value: value as string, label }))}
+              />
             ),
           },
           {
             header: t('employee.field.hireDate'),
             width: 140,
             render: (row, i) => (
-              <TextField
+              <AntInput
                 size="small"
                 type="date"
+                aria-label={cellAria(t('employee.field.hireDate'), row)}
                 value={row.hire_date || ''}
                 onChange={(e) => updateImportRow(i, 'hire_date', e.target.value)}
-                sx={{ width: '100%', '& .MuiInputBase-input': { py: '4px', fontSize: '0.8rem' } }}
+                style={{ width: '100%', fontSize: '0.8rem' }}
               />
             ),
           },
@@ -2164,25 +2286,21 @@ export function EmployeeListPage() {
             header: t('employee.import.departmentColumn'),
             width: 170,
             render: (row, i) => (
-              <Select
+              <AntSelect
                 size="small"
-                multiple
-                displayEmpty
+                mode="multiple"
+                aria-label={cellAria(t('employee.import.departmentColumn'), row)}
                 value={row.department_ids || []}
-                onChange={(e) => updateImportRow(i, 'department_ids', e.target.value as number[])}
-                renderValue={(selected) => {
-                  if (!(selected as number[]).length) return <em style={{ color: '#bbb' }}>{t('employee.import.leaveBlank')}</em>
-                  return (selected as number[]).map((id) => deptOptions.find((d) => d.id === id)?.name ?? id).join('、')
-                }}
-                sx={{ width: '100%', fontSize: '0.8rem' }}
-                MenuProps={{ slotProps: { paper: { style: { maxHeight: 280 } } } }}
-              >
-                {deptOptions.map((d) => (
-                  <MenuItem key={d.id} value={d.id} sx={{ pl: 2 + d.depth * 1.5, fontSize: '0.85rem' }}>
-                    {d.name}
-                  </MenuItem>
-                ))}
-              </Select>
+                placeholder={<em style={{ color: '#bbb' }}>{t('employee.import.leaveBlank')}</em>}
+                onChange={(ids: number[]) => updateImportRow(i, 'department_ids', ids)}
+                style={{ width: '100%', fontSize: '0.8rem' }}
+                styles={{ popup: { root: { maxHeight: 280 } } }}
+                options={deptOptions.map((d) => ({ value: d.id, label: d.name, depth: d.depth }))}
+                // the tree is shown by indenting each level, the way the list of departments reads
+                optionRender={(option) => (
+                  <span style={{ paddingInlineStart: option.data.depth * 12, fontSize: '0.85rem' }}>{option.data.label}</span>
+                )}
+              />
             ),
           },
           {

@@ -69,6 +69,7 @@ describe('PoolEditDialog', () => {
 
   it('keeps a direction stored by an older version selectable', () => {
     open({ reserve_direction: '嵌入式' })
-    expect(screen.getByRole('combobox', { name: '方向' })).toHaveTextContent('嵌入式')
+    // antd's combobox input carries no text: what the select shows sits next to it, inside the same select
+    expect(screen.getByRole('combobox', { name: '方向' }).closest('.ant-select')).toHaveTextContent('嵌入式')
   })
 })

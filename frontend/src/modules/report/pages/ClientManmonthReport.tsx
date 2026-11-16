@@ -1,9 +1,10 @@
-import { Chip, MenuItem, Select, FormControl, InputLabel } from '@mui/material'
-import type { GridColDef } from '@mui/x-data-grid'
+import { Tag } from 'antd'
+import { FilterSelect } from '@/components/antd/FilterControls'
+import type { ColumnDef } from '@/components/table/types'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { DataTable, PageStats, MonthRangePicker, type MonthRange, DEFAULT_PAGE_SIZE } from '@/components'
+import { DataTable, PageStats, MonthRangePicker, type MonthRange, DEFAULT_PAGE_SIZE, ClientName, clientLabel } from '@/components'
 import { ReportLayout } from '../components/ReportLayout'
 import { useExport } from '../components/useExport'
 import { reportApi } from '../api'
@@ -11,6 +12,7 @@ import { reportApi } from '../api'
 interface ClientManmonthItem {
   client_id: number | null
   client_name: string | null
+  client_short_name: string | null
   project_id: number
   project_name: string
   project_code: string | null
@@ -24,10 +26,10 @@ interface ClientManmonthItem {
   months: number
 }
 
-const STATUS_COLOR: Record<string, 'default' | 'primary' | 'secondary' | 'error' | 'info' | 'success' | 'warning'> = {
+const STATUS_COLOR: Record<string, string> = {
   pending: 'warning',
   active: 'success',
-  completed: 'info',
+  completed: 'processing',
   cancelled: 'error',
   on_hold: 'default',
 }
@@ -65,6 +67,15 @@ export function ClientManmonthReport() {
   const [format, setFormat] = useState<'xlsx' | 'csv'>('xlsx')
   const { exportReport, exportLoading } = useExport()
 
+  const statusOptions = [
+    { value: '', label: t('report.project.statusOption.all') },
+    { value: 'pending', label: t('report.project.statusOption.pending') },
+    { value: 'active', label: t('report.project.statusOption.active') },
+    { value: 'completed', label: t('report.project.statusOption.completed') },
+    { value: 'on_hold', label: t('report.project.statusOption.on_hold') },
+    { value: 'cancelled', label: t('report.project.statusOption.cancelled') },
+  ]
+
   const isRange = range.start !== range.end
   const monthList = useMemo(() => monthsBetween(range.start, range.end), [range.start, range.end])
 
@@ -82,12 +93,13 @@ export function ClientManmonthReport() {
     enabled: !!range.start && !!range.end,
   })
 
-  const columns: GridColDef<ClientManmonthItem>[] = useMemo(() => [
+  const columns: ColumnDef<ClientManmonthItem>[] = useMemo(() => [
     {
       field: 'client_name',
       headerName: t('report.clientManmonth.col.clientName'),
       width: 150,
-      valueGetter: (value: string | null) => value || '-',
+      valueGetter: (_, row) => clientLabel(row.client_short_name, row.client_name),
+      renderCell: ({ row }) => <ClientName shortName={row.client_short_name} name={row.client_name} />,
     },
     {
       field: 'project_code',
@@ -101,18 +113,16 @@ export function ClientManmonthReport() {
       headerName: t('report.clientManmonth.col.billingType'),
       width: 100,
       renderCell: (params) =>
-        params.value ? <Chip label={String(params.value).toUpperCase()} size="small" variant="outlined" /> : '-',
+        params.value ? <Tag>{String(params.value).toUpperCase()}</Tag> : '-',
     },
     {
       field: 'status',
       headerName: t('report.clientManmonth.col.status'),
       width: 100,
       renderCell: (params) => (
-        <Chip
-          label={t(`report.project.statusOption.${params.value}`)}
-          color={STATUS_COLOR[String(params.value)] || 'default'}
-          size="small"
-        />
+        <Tag color={STATUS_COLOR[String(params.value)] || 'default'}>
+          {t(`report.project.statusOption.${params.value}`)}
+        </Tag>
       ),
     },
     { field: 'employee_count', headerName: t('report.clientManmonth.col.employeeCount'), width: 95 },
@@ -129,7 +139,7 @@ export function ClientManmonthReport() {
           width: 90,
           valueGetter: (_: unknown, row: ClientManmonthItem) =>
             Number(row.monthly_man_months?.[m] || 0).toFixed(2),
-        } satisfies GridColDef<ClientManmonthItem>))
+        } satisfies ColumnDef<ClientManmonthItem>))
       : []),
   ], [t, monthList])
 
@@ -150,17 +160,14 @@ export function ClientManmonthReport() {
             value={range}
             onChange={setRange}
           />
-          <FormControl size="small" sx={{ width: 120 }}>
-            <InputLabel>{t('common.column.status')}</InputLabel>
-            <Select value={status} label={t('common.column.status')} onChange={(e) => setStatus(e.target.value)}>
-              <MenuItem value="">{t('report.project.statusOption.all')}</MenuItem>
-              <MenuItem value="pending">{t('report.project.statusOption.pending')}</MenuItem>
-              <MenuItem value="active">{t('report.project.statusOption.active')}</MenuItem>
-              <MenuItem value="completed">{t('report.project.statusOption.completed')}</MenuItem>
-              <MenuItem value="on_hold">{t('report.project.statusOption.on_hold')}</MenuItem>
-              <MenuItem value="cancelled">{t('report.project.statusOption.cancelled')}</MenuItem>
-            </Select>
-          </FormControl>
+          {/* The filter row keeps one control height; the name is on the control, as on the month range. */}
+          <FilterSelect
+            label={t('common.column.status')}
+            value={status}
+            onChange={setStatus}
+            options={statusOptions}
+            style={{ width: 120 }}
+          />
         </>
       }
       onRefresh={() => queryClient.invalidateQueries({ queryKey: ['reports', 'client-manmonth'] })}
@@ -173,9 +180,9 @@ export function ClientManmonthReport() {
         <PageStats
           items={[
             { label: t('report.clientManmonth.stat.totalProjects'), value: items.length },
-            { label: t('report.clientManmonth.stat.totalManMonths'), value: totalManMonths.toFixed(2), color: 'blue' },
-            { label: t('report.clientManmonth.stat.tmManMonths'), value: tmManMonths.toFixed(2), color: 'green' },
-            { label: t('report.clientManmonth.stat.fpManMonths'), value: fpManMonths.toFixed(2), color: 'purple' },
+            { label: t('report.clientManmonth.stat.totalManMonths'), value: totalManMonths.toFixed(2), color: 'info' },
+            { label: t('report.clientManmonth.stat.tmManMonths'), value: tmManMonths.toFixed(2), color: 'success' },
+            { label: t('report.clientManmonth.stat.fpManMonths'), value: fpManMonths.toFixed(2), color: 'info' },
           ]}
         />
       }

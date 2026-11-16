@@ -1,16 +1,17 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useParams } from 'react-router-dom'
+import { Alert, Button, Form, Input } from 'antd'
 import {
-  Alert, Box, Button, CircularProgress, GlobalStyles, Paper, TextField, ToggleButton, ToggleButtonGroup, Typography,
-} from '@mui/material'
-import {
-  CheckCircleOutlined as DoneIcon, ErrorOutlined as ErrorIcon, InfoOutlined as InfoIcon, LockOutlined as LockedIcon, Print as PrintIcon,
-  ScheduleOutlined as ExpiredIcon, Draw as SignIcon,
-} from '@mui/icons-material'
+  CheckCircleOutlined as DoneIcon, EditOutlined as SignIcon,
+  PrinterOutlined as PrintIcon,
+} from '@ant-design/icons'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { useToast } from '@/components'
+import { NoticeScreen } from '@/components/NoticeScreen'
+import { Box, Text, type SxObject } from '@/ui'
+import palette from '@/theme/palette'
 import { OFFER_DECLINE_REASONS, offerLinkApi, type OfferLetterData, type OfferLinkMeta } from '../api'
 import { OfferLetter } from '../components/OfferLetter'
 import { SignaturePad } from '../components/SignaturePad'
@@ -33,13 +34,11 @@ function data<T>(res: { success?: boolean; data?: T } | undefined): T {
   throw Object.assign(new Error('unexpected response'), { response: { data: res } })
 }
 
-const PRINT_STYLES = {
-  '@media print': {
-    body: { background: '#fff !important' },
-    '.no-print': { display: 'none !important' },
-    '.print-card': { boxShadow: 'none !important', border: 'none !important', margin: '0 !important', borderRadius: '0 !important' },
-  },
-}
+// On paper the letter alone: the page's own surroundings (the heading, the hint below, the buttons) are left off it,
+// the white of the page is the paper's, and the card loses its frame so a long letter is not boxed in.
+const NO_PRINT: SxObject = { '@media print': { display: 'none' } }
+const PRINT_PAGE: SxObject = { '@media print': { backgroundColor: '#fff' } }
+const PRINT_CARD: SxObject = { '@media print': { boxShadow: 'none', border: 'none', margin: 0, borderRadius: 0 } }
 
 // The line above a letter that can no longer be answered: who closed it, and how. An offer HR closed for the
 // candidate carries no time of theirs, so it is not worded as the candidate's own doing.
@@ -54,35 +53,23 @@ function readonlyNote(t: TFunction, letter: OfferLetterData): string {
 function Shell({ company, wide, children }: { company: string; wide?: boolean; children: ReactNode }) {
   const { t } = useTranslation()
   return (
-    <Box sx={{ minHeight: '100vh', bgcolor: 'grey.100', py: { xs: 3, sm: 5 }, px: 2 }}>
-      <GlobalStyles styles={PRINT_STYLES} />
+    <Box sx={{ minHeight: '100vh', bgcolor: 'grey.100', py: { xs: 3, sm: 5 }, px: 2, ...PRINT_PAGE }}>
       <Box sx={{ maxWidth: wide ? 672 : 448, mx: 'auto' }}>
-        <Box className="no-print" sx={{ textAlign: 'center', mb: 3 }}>
-          <Typography variant="h5" component="h1" sx={{ fontWeight: 700 }}>{company || t('recruit.label.offerLink.title')}</Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>{t('recruit.label.offerLink.subtitle')}</Typography>
+        <Box sx={{ textAlign: 'center', mb: 3, ...NO_PRINT }}>
+          <Text variant="h5" component="h1" sx={{ fontWeight: 700 }}>{company || t('recruit.label.offerLink.title')}</Text>
+          <Text variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>{t('recruit.label.offerLink.subtitle')}</Text>
         </Box>
         {children}
-        <Typography className="no-print" variant="caption" color="text.secondary" component="p" sx={{ textAlign: 'center', mt: 2 }}>
+        <Text variant="caption" color="text.secondary" component="p" sx={{ textAlign: 'center', mt: 2, ...NO_PRINT }}>
           {t('recruit.label.offerLink.keepSafe')}
-        </Typography>
+        </Text>
       </Box>
     </Box>
   )
 }
 
 function Card({ children }: { children: ReactNode }) {
-  return <Paper variant="outlined" sx={{ p: 3, borderRadius: 3 }}>{children}</Paper>
-}
-
-function Notice({ icon, title, text, extra }: { icon: ReactNode; title: string; text?: string; extra?: ReactNode }) {
-  return (
-    <Box sx={{ textAlign: 'center', py: 4 }} role="status">
-      <Box sx={{ fontSize: 44, lineHeight: 1, mb: 1.5, color: 'text.secondary' }}>{icon}</Box>
-      <Typography variant="h6" component="h2" sx={{ fontWeight: 600, mb: 1 }}>{title}</Typography>
-      {text && <Typography variant="body2" color="text.secondary">{text}</Typography>}
-      {extra}
-    </Box>
-  )
+  return <Box sx={{ p: 3, borderRadius: 2, border: '1px solid', borderColor: 'divider' }}>{children}</Box>
 }
 
 export function OfferPublicPage() {
@@ -99,7 +86,8 @@ export function OfferPublicPage() {
   const [busy, setBusy] = useState(false)
   const [signing, setSigning] = useState(false)
   const [reason, setReason] = useState('')
-  const [note, setNote] = useState('')
+  // The note lives in the form; the reason is the page's own state, a row of buttons taking no value handed to it.
+  const [declineForm] = Form.useForm<{ note: string }>()
   const input = useRef<HTMLInputElement | null>(null)
 
   // The address carries the token: do not send it on to other sites, do not let a search engine index it.
@@ -193,10 +181,10 @@ export function OfferPublicPage() {
     }
   }
 
-  const decline = async () => {
+  const decline = async (values: { note: string }) => {
     setBusy(true)
     try {
-      data(await offerLinkApi.decline(token, phone4, reason, note.trim()))
+      data(await offerLinkApi.decline(token, phone4, reason, values.note.trim()))
       setLetter((l) => (l ? { ...l, status: '已拒绝', candidate_decided_at: new Date().toISOString() } : l))
       setReadonly(true)
       setScreen('doneDecline')
@@ -218,17 +206,17 @@ export function OfferPublicPage() {
     return (
       <Shell company={company}>
         <Card>
-          {stop.kind === 'invalid' && <Notice icon={<ErrorIcon fontSize="inherit" />} title={t('recruit.label.offerLink.invalidTitle')} text={t('recruit.label.offerLink.invalidText')} />}
-          {stop.kind === 'expired' && <Notice icon={<ExpiredIcon fontSize="inherit" />} title={t('recruit.label.offerLink.expiredTitle')} text={t('recruit.label.offerLink.expiredText')} />}
+          {stop.kind === 'invalid' && <NoticeScreen status="error" title={t('recruit.label.offerLink.invalidTitle')} text={t('recruit.label.offerLink.invalidText')} />}
+          {stop.kind === 'expired' && <NoticeScreen status="warning" title={t('recruit.label.offerLink.expiredTitle')} text={t('recruit.label.offerLink.expiredText')} />}
           {stop.kind === 'locked' && (
-            <Notice
-              icon={<LockedIcon fontSize="inherit" />}
+            <NoticeScreen
+              status="warning"
               title={t('recruit.label.offerLink.lockedTitle')}
               text={t('recruit.message.offerLinkLocked')}
-              extra={hr ? <Typography variant="body2" sx={{ mt: 1.5 }}>{t('recruit.label.offerLink.hrPhone', { phone: hr })}</Typography> : undefined}
+              extra={hr ? <Text variant="body2">{t('recruit.label.offerLink.hrPhone', { phone: hr })}</Text> : undefined}
             />
           )}
-          {stop.kind === 'notice' && <Notice icon={<InfoIcon fontSize="inherit" />} title={t('recruit.label.offerLink.noticeTitle')} text={stop.message} />}
+          {stop.kind === 'notice' && <NoticeScreen status="info" title={t('recruit.label.offerLink.noticeTitle')} text={stop.message} />}
         </Card>
       </Shell>
     )
@@ -239,24 +227,25 @@ export function OfferPublicPage() {
     const masked = meta?.masked_phone ?? ''
     const prefix = masked.length === 11 ? masked.slice(0, 3) : '***'
     const suffix = masked.length === 11 ? masked.slice(7) : '****'
+    const verifyText = busy ? t('recruit.label.offerLink.verifying') : t('recruit.action.offerLinkView')
     return (
       <Shell company={company}>
         <Card>
           <Box sx={{ textAlign: 'center', mb: 3 }}>
-            <Typography variant="h6" component="h2" sx={{ fontWeight: 700 }}>{t('recruit.label.offerLink.verifyTitle')}</Typography>
-            <Typography variant="body2" color="text.secondary">{t('recruit.label.offerLink.verifyHint')}</Typography>
+            <Text variant="h6" component="h2" sx={{ fontWeight: 700 }}>{t('recruit.label.offerLink.verifyTitle')}</Text>
+            <Text variant="body2" color="text.secondary">{t('recruit.label.offerLink.verifyHint')}</Text>
           </Box>
-          <Box sx={{ bgcolor: 'grey.50', borderRadius: 3, px: 1.5, py: 2, mb: 2 }}>
-            <Typography variant="caption" color="text.secondary" component="p" sx={{ textAlign: 'center', mb: 1.5 }}>{t('recruit.label.offerLink.yourPhone')}</Typography>
+          <Box sx={{ bgcolor: 'grey.50', borderRadius: 2, px: 1.5, py: 2, mb: 2 }}>
+            <Text variant="caption" color="text.secondary" component="p" sx={{ textAlign: 'center', mb: 1.5 }}>{t('recruit.label.offerLink.yourPhone')}</Text>
             <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 0.75, fontFamily: 'monospace', cursor: 'text' }} onClick={() => input.current?.focus()}>
-              <Typography component="span" sx={{ fontSize: 20, fontWeight: 600 }}>{prefix}</Typography>
+              <Text component="span" sx={{ fontSize: 20, fontWeight: 600 }}>{prefix}</Text>
               <Box sx={{ display: 'flex', gap: 0.75, position: 'relative' }}>
                 {[0, 1, 2, 3].map((i) => (
                   <Box
                     key={i}
                     aria-hidden
                     sx={{
-                      width: 40, height: 48, borderRadius: 1.5, border: 2, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 20, fontWeight: 700,
+                      width: 40, height: 48, borderRadius: 1.5, border: '2px solid', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 20, fontWeight: 700,
                       borderColor: verifyError ? 'error.main' : i < phone4.length ? 'primary.main' : i === phone4.length ? 'primary.light' : 'divider',
                       bgcolor: 'background.paper',
                     }}
@@ -279,12 +268,20 @@ export function OfferPublicPage() {
                   style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0, cursor: 'pointer' }}
                 />
               </Box>
-              <Typography component="span" sx={{ fontSize: 20, fontWeight: 600 }}>{suffix}</Typography>
+              <Text component="span" sx={{ fontSize: 20, fontWeight: 600 }}>{suffix}</Text>
             </Box>
-            {verifyError && <Typography color="error" variant="body2" role="alert" sx={{ textAlign: 'center', mt: 1.5 }}>{verifyError}</Typography>}
+            {verifyError && <Text color="error.main" variant="body2" role="alert" sx={{ textAlign: 'center', mt: 1.5 }}>{verifyError}</Text>}
           </Box>
-          <Button fullWidth size="large" variant="contained" disabled={busy || phone4.length !== 4} onClick={verify} startIcon={busy ? <CircularProgress size={18} color="inherit" /> : undefined}>
-            {busy ? t('recruit.label.offerLink.verifying') : t('recruit.action.offerLinkView')}
+          <Button
+            block
+            size="large"
+            type="primary"
+            aria-label={verifyText}
+            loading={busy}
+            disabled={busy || phone4.length !== 4}
+            onClick={verify}
+          >
+            {verifyText}
           </Button>
         </Card>
       </Shell>
@@ -297,35 +294,41 @@ export function OfferPublicPage() {
       <Shell company={company}>
         <Card>
           <Box sx={{ textAlign: 'center', mb: 3 }}>
-            <Typography variant="h6" component="h2" sx={{ fontWeight: 600 }}>{t('recruit.label.offerLink.declineTitle')}</Typography>
-            <Typography variant="body2" color="text.secondary">{t('recruit.label.offerLink.declineHint')}</Typography>
+            <Text variant="h6" component="h2" sx={{ fontWeight: 600 }}>{t('recruit.label.offerLink.declineTitle')}</Text>
+            <Text variant="body2" color="text.secondary">{t('recruit.label.offerLink.declineHint')}</Text>
           </Box>
-          <Typography variant="subtitle2" sx={{ mb: 1 }}>{t('recruit.label.offerLink.declineReason')} <Box component="span" sx={{ color: 'error.main' }}>*</Box></Typography>
-          <ToggleButtonGroup
-            exclusive
-            fullWidth
-            value={reason}
-            onChange={(_, v: string | null) => setReason(v ?? '')}
-            aria-label={t('recruit.label.offerLink.declineReason')}
-            sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1, '& .MuiToggleButton-root': { border: 1, borderColor: 'divider', borderRadius: 2, '&:not(:first-of-type)': { borderLeft: 1, ml: 0 } } }}
-          >
-            {OFFER_DECLINE_REASONS.map((r) => <ToggleButton key={r} value={r} color="error">{offerReasonLabel(t, r)}</ToggleButton>)}
-          </ToggleButtonGroup>
-          <TextField
-            fullWidth
-            multiline
-            minRows={3}
-            sx={{ mt: 2.5 }}
-            label={t('recruit.label.offerLink.declineNote')}
-            placeholder={t('recruit.placeholder.offerDeclineNote')}
-            value={note}
-            slotProps={{ htmlInput: { maxLength: 500 } }}
-            onChange={(e) => setNote(e.target.value)}
-          />
-          <Button fullWidth size="large" variant="contained" color="error" sx={{ mt: 2.5 }} disabled={busy || !reason} onClick={decline}>
-            {busy ? t('recruit.label.offerLink.submitting') : t('recruit.action.offerLinkDecline')}
-          </Button>
-          <Button fullWidth sx={{ mt: 1 }} color="inherit" onClick={() => setScreen('offer')}>{t('recruit.action.offerLinkBack')}</Button>
+          <Text variant="subtitle2" sx={{ mb: 1 }}>{t('recruit.label.offerLink.declineReason')} <Box component="span" sx={{ color: 'error.main' }}>*</Box></Text>
+          <Box role="group" aria-label={t('recruit.label.offerLink.declineReason')} sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1 }}>
+            {OFFER_DECLINE_REASONS.map((r) => (
+              <Button
+                key={r}
+                type={reason === r ? 'primary' : 'default'}
+                danger={reason === r}
+                aria-pressed={reason === r}
+                onClick={() => setReason(r)}
+              >
+                {offerReasonLabel(t, r)}
+              </Button>
+            ))}
+          </Box>
+          <Form form={declineForm} onFinish={decline} initialValues={{ note: '' }}>
+            <Form.Item
+              name="note"
+              label={t('recruit.label.offerLink.declineNote')}
+              // The field's own spacing above the note and below it, as the box that held it had.
+              style={{ marginTop: 20, marginBottom: 0 }}
+            >
+              <Input.TextArea
+                autoSize={{ minRows: 3 }}
+                maxLength={500}
+                placeholder={t('recruit.placeholder.offerDeclineNote')}
+              />
+            </Form.Item>
+            <Button block size="large" type="primary" danger style={{ marginTop: 20 }} disabled={busy || !reason} onClick={() => declineForm.submit()}>
+              {busy ? t('recruit.label.offerLink.submitting') : t('recruit.action.offerLinkDecline')}
+            </Button>
+            <Button block type="text" style={{ marginTop: 8 }} onClick={() => setScreen('offer')}>{t('recruit.action.offerLinkBack')}</Button>
+          </Form>
         </Card>
       </Shell>
     )
@@ -338,23 +341,23 @@ export function OfferPublicPage() {
       <Shell company={company}>
         <Card>
           <Box sx={{ textAlign: 'center', py: 2 }}>
-            <DoneIcon color={accepted ? 'success' : 'disabled'} sx={{ fontSize: 64, mb: 1.5 }} />
-            <Typography variant="h6" component="h2" sx={{ fontWeight: 700, mb: 1 }}>
+            <DoneIcon aria-hidden style={{ fontSize: 64, color: accepted ? palette.success.main : palette.text.disabled, marginBottom: 12 }} />
+            <Text variant="h6" component="h2" sx={{ fontWeight: 700, mb: 1 }}>
               {accepted ? t('recruit.label.offerLink.doneAcceptTitle') : t('recruit.label.offerLink.doneDeclineTitle')}
-            </Typography>
-            <Typography color="text.secondary" sx={{ mb: 1 }}>
+            </Text>
+            <Text color="text.secondary" sx={{ mb: 1 }}>
               {accepted ? t('recruit.label.offerLink.doneAcceptThanks', { company: company || t('recruit.label.offerLink.us') }) : t('recruit.label.offerLink.doneDeclineThanks')}
-            </Typography>
-            <Typography variant="body2" color="text.secondary">
+            </Text>
+            <Text variant="body2" color="text.secondary">
               {accepted ? t('recruit.label.offerLink.doneAcceptNext') : t('recruit.label.offerLink.doneDeclineNext')}
-            </Typography>
+            </Text>
             {accepted && letter?.onboard_date && (
-              <Alert severity="success" icon={false} sx={{ mt: 2, display: 'inline-flex' }}>
-                {t('recruit.label.offerLink.onboardDate', { date: letter.onboard_date })}
-              </Alert>
+              <Box sx={{ mt: 2 }}>
+                <Alert type="success" showIcon={false} title={t('recruit.label.offerLink.onboardDate', { date: letter.onboard_date })} />
+              </Box>
             )}
           </Box>
-          <Button fullWidth variant="outlined" startIcon={<PrintIcon />} onClick={() => setScreen('offer')}>{t('recruit.action.offerLinkReread')}</Button>
+          <Button block icon={<PrintIcon aria-hidden />} onClick={() => setScreen('offer')}>{t('recruit.action.offerLinkReread')}</Button>
         </Card>
       </Shell>
     )
@@ -365,23 +368,30 @@ export function OfferPublicPage() {
   return (
     <Shell company={company} wide>
       {readonly && (
-        <Alert className="no-print" severity={letter.status === '已接受' ? 'success' : 'info'} sx={{ mb: 2 }}>
-          {readonlyNote(t, letter)}
-        </Alert>
+        <Box sx={{ mb: 2, ...NO_PRINT }}>
+          <Alert type={letter.status === '已接受' ? 'success' : 'info'} title={readonlyNote(t, letter)} />
+        </Box>
       )}
-      <Paper variant="outlined" className="print-card" sx={{ p: { xs: 2.5, sm: 4 }, borderRadius: 3 }}>
+      <Box sx={{ p: { xs: 2.5, sm: 4 }, borderRadius: 2, border: '1px solid', borderColor: 'divider', ...PRINT_CARD }}>
         <OfferLetter data={letter} />
-      </Paper>
-      <Box className="no-print" sx={{ mt: 2, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+      </Box>
+      <Box sx={{ mt: 2, display: 'flex', flexDirection: 'column', gap: 1.5, ...NO_PRINT }}>
         {!readonly && (
           <>
-            <Button fullWidth size="large" variant="contained" color="success" startIcon={<SignIcon />} onClick={() => setSigning(true)} disabled={busy}>
+            <Button
+              block
+              size="large"
+              icon={<SignIcon aria-hidden />}
+              style={{ backgroundColor: palette.success.main, borderColor: palette.success.main, color: palette.success.contrastText }}
+              onClick={() => setSigning(true)}
+              disabled={busy}
+            >
               {t('recruit.action.offerLinkSign')}
             </Button>
-            <Button fullWidth color="inherit" onClick={() => setScreen('decline')} disabled={busy}>{t('recruit.action.offerLinkDeclineStart')}</Button>
+            <Button block type="text" onClick={() => setScreen('decline')} disabled={busy}>{t('recruit.action.offerLinkDeclineStart')}</Button>
           </>
         )}
-        <Button fullWidth variant="outlined" startIcon={<PrintIcon />} onClick={print}>{t('recruit.action.offerLinkPrint')}</Button>
+        <Button block icon={<PrintIcon aria-hidden />} onClick={print}>{t('recruit.action.offerLinkPrint')}</Button>
       </Box>
       {signing && <SignaturePad busy={busy} onSave={accept} onCancel={() => setSigning(false)} />}
     </Shell>

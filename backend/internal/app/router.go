@@ -8,8 +8,8 @@ import (
 	"github.com/dgt-saas/backend/internal/modules/assignmentlog"
 	"github.com/dgt-saas/backend/internal/modules/auditlog"
 	"github.com/dgt-saas/backend/internal/modules/auth"
-	"github.com/dgt-saas/backend/internal/modules/basecity"
 	"github.com/dgt-saas/backend/internal/modules/company"
+	"github.com/dgt-saas/backend/internal/modules/district"
 	"github.com/dgt-saas/backend/internal/modules/employee"
 	"github.com/dgt-saas/backend/internal/modules/invoice"
 	"github.com/dgt-saas/backend/internal/modules/organization"
@@ -57,7 +57,7 @@ func NewRouter(
 	assetHandler *asset.Handler,
 	companyHandler *company.Handler,
 	workplaceHandler *workplace.Handler,
-	baseCityHandler *basecity.Handler,
+	districtHandler *district.Handler,
 	settlementHandler *settlement.Handler,
 	reportHandler *report.Handler,
 	invoiceHandler *invoice.Handler,
@@ -177,12 +177,13 @@ func NewRouter(
 				companyHandler.RegisterRoutes(protected, rbacMiddleware)
 			}
 
-			// Workplace and base city configuration routes
+			// Workplace configuration routes
 			if workplaceHandler != nil {
 				workplaceHandler.RegisterRoutes(protected, rbacMiddleware)
 			}
-			if baseCityHandler != nil {
-				baseCityHandler.RegisterRoutes(protected, rbacMiddleware)
+			// The province/city dictionary: read by any signed-in user (the Base地 pickers cache it).
+			if districtHandler != nil {
+				districtHandler.RegisterRoutes(protected, rbacMiddleware)
 			}
 
 			// Internal settlement routes

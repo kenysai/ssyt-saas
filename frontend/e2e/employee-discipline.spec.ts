@@ -63,7 +63,10 @@ test.describe('employee drawer: rewards and penalties', () => {
     expect((await download).suggestedFilename()).toBe('通报.pdf')
 
     await row.getByRole('button', { name: t('common.action.delete'), exact: true }).first().click()
-    await page.getByRole('dialog').getByRole('button', { name: t('common.action.delete') }).click()
+    await page
+      .getByRole('dialog', { name: t('employee.discipline.deleteTitle') })
+      .getByRole('button', { name: t('common.action.delete') })
+      .click()
     await expect(drawer.getByText('E2E 迟到')).toHaveCount(0)
   })
 

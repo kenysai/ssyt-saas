@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Box, Container } from '@mui/material'
+import { Box } from '@/ui'
 import { BrandLogo } from '@/components/BrandLogo'
 
 interface PublicLayoutProps {
@@ -14,12 +14,12 @@ interface PublicLayoutProps {
 export function PublicLayout({ children, width = 672 }: PublicLayoutProps) {
   return (
     <Box sx={{ minHeight: '100vh', bgcolor: 'background.default', py: { xs: 2, sm: 4 } }}>
-      <Container maxWidth={false} disableGutters sx={{ maxWidth: width, px: { xs: 1.5, sm: 2 } }}>
+      <Box sx={{ maxWidth: width, mx: 'auto', px: { xs: 1.5, sm: 2 } }}>
         <Box sx={{ display: 'flex', justifyContent: 'center', mb: 3 }}>
           <BrandLogo height={40} />
         </Box>
         {children}
-      </Container>
+      </Box>
     </Box>
   )
 }

@@ -2,7 +2,7 @@ import { expect, request, test, type Browser } from '@playwright/test'
 import * as XLSX from 'xlsx'
 import { WEB_ORIGIN } from './env'
 import { fakeAI } from './fake-ai'
-import { Api, BACKEND_URL, gridRow, t, toast, uniq } from './helpers'
+import { Api, BACKEND_URL, gridRow, pickOption, t, toast, uniq } from './helpers'
 
 // The historical resume library: an administrator imports a sheet of old interview records and chooses which of its
 // columns recruiters may see; a recruiter who then uploads a resume with the same phone number sees only those columns
@@ -74,7 +74,7 @@ test.describe('historical resume library', () => {
     const dialog = page.getByRole('dialog')
     await dialog.getByLabel(t('recruit.intake.upload.fileInput')).setInputFiles(txt(shortName(), tel))
     await dialog.getByRole('combobox', { name: /目标职位/ }).click()
-    await page.getByRole('option', { name: `${team.name} - ${job.title}` }).click()
+    await pickOption(page, `${team.name} - ${job.title}`)
     await dialog.getByRole('button', { name: t('recruit.intake.upload.submit') }).click()
     await expect(dialog.getByText(t('recruit.intake.archive.title', { count: 1 }))).toBeVisible()
     return { page, dialog, context }
@@ -147,7 +147,7 @@ test.describe('historical resume library', () => {
 
     // deleting the batch asks first, names the file and the rows, and the hit is gone
     await batchRow.getByRole('button', { name: `${t('common.action.delete')} ${file.name}` }).click()
-    const confirm = page.getByRole('dialog')
+    const confirm = page.getByRole('dialog', { name: t('recruit.archiveLib.batch.deleteTitle') })
     await expect(confirm).toContainText(t('recruit.archiveLib.batch.deleteConfirm', { file: file.name, count: 1 }))
     await confirm.getByRole('button', { name: t('common.action.delete') }).click()
     await expect(toast(page, t('recruit.archiveLib.batch.deleted', { count: 1 }))).toBeVisible()

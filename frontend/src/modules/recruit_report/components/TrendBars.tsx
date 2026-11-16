@@ -1,4 +1,4 @@
-import { Box, Typography } from '@mui/material'
+import { Box, Text } from '@/ui'
 import { useTranslation } from 'react-i18next'
 import type { TrendDay } from '../api'
 import { barWidth } from '../utils'
@@ -14,14 +14,14 @@ export function TrendBars({ trend, today }: { trend: TrendDay[]; today: string }
         const weekday = (new Date(`${d.date}T00:00:00Z`).getUTCDay() + 6) % 7
         return (
           <Box key={d.date} sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-            <Typography variant="caption" sx={{ fontWeight: 600, height: 18 }} color={d.count > 0 ? 'text.primary' : 'text.disabled'}>{d.count}</Typography>
+            <Text variant="caption" sx={{ fontWeight: 600, height: 18 }} color={d.count > 0 ? 'text.primary' : 'text.disabled'}>{d.count}</Text>
             <Box sx={{ position: 'relative', width: '100%', height: 120, bgcolor: 'action.hover', borderRadius: 1.5, overflow: 'hidden' }}>
               <Box sx={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: `${d.count > 0 ? Math.max(barWidth(d.count, max), 6) : 3}%`, bgcolor: d.count > 0 ? 'primary.main' : 'grey.300' }} />
             </Box>
-            <Typography variant="caption" sx={{ mt: 0.5, fontWeight: 500 }} color={d.date === today ? 'primary.main' : 'text.secondary'}>
+            <Text variant="caption" sx={{ mt: 0.5, fontWeight: 500 }} color={d.date === today ? 'primary.main' : 'text.secondary'}>
               {t(`recruitReport.label.weekday_${weekday}`)}
-            </Typography>
-            <Typography variant="caption" color="text.disabled" sx={{ fontFamily: 'monospace', fontSize: 10 }}>{d.date.slice(5).replace('-', '/')}</Typography>
+            </Text>
+            <Text variant="caption" color="text.disabled" sx={{ fontFamily: 'monospace', fontSize: 10 }}>{d.date.slice(5).replace('-', '/')}</Text>
           </Box>
         )
       })}

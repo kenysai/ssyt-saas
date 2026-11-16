@@ -1,17 +1,19 @@
 import { useState } from 'react'
-import { Box, IconButton, ListItemIcon, ListItemText, Menu, MenuItem, Typography } from '@mui/material'
+import { Button, Dropdown } from 'antd'
 import {
-  Add as AddIcon,
-  ChevronRight as ChevronRightIcon,
-  Delete as DeleteIcon,
-  DragIndicator as DragIndicatorIcon,
-  Edit as EditIcon,
-  ExpandMore as ExpandMoreIcon,
-  MoreVert as MoreVertIcon,
-  VisibilityOff as HiddenIcon,
-} from '@mui/icons-material'
+  DeleteOutlined as DeleteIcon,
+  DownOutlined as ExpandMoreIcon,
+  EditOutlined as EditIcon,
+  EyeInvisibleOutlined as HiddenIcon,
+  HolderOutlined as DragIndicatorIcon,
+  MoreOutlined as MoreVertIcon,
+  PlusOutlined as AddIcon,
+  RightOutlined as ChevronRightIcon,
+} from '@ant-design/icons'
 import { useDraggable, useDroppable } from '@dnd-kit/core'
 import { useTranslation } from 'react-i18next'
+import { Box, Text } from '@/ui'
+import palette from '@/theme/palette'
 import type { Department } from '../api'
 import { subtreeCount, type DropZone } from '../deptTree'
 
@@ -31,6 +33,10 @@ interface DepartmentTreeRowProps {
   onDelete: (dept: Department) => void
 }
 
+// The two neutral fills of the MUI palette's `action` group, which the app's palette has no entry for.
+const SELECTED = 'rgba(0, 0, 0, 0.08)'
+const HOVER = 'rgba(0, 0, 0, 0.04)'
+
 // One department in the tree: pick it to see its people on the right. With the edit right its row can be picked up by
 // the handle and dropped on any other row (the top quarter puts it in front, the bottom quarter behind, the middle
 // inside: see deptTree.ts), and the buttons that add a sub-department, edit and delete appear under the pointer.
@@ -43,10 +49,8 @@ export function DepartmentTreeRow(props: DepartmentTreeRowProps) {
   const selected = dept.id === selectedId
   const hasChildren = !!dept.children?.length
   const open = !collapsed.has(dept.id)
-  const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null)
-  const menuOpen = Boolean(menuAnchor)
+  const [menuOpen, setMenuOpen] = useState(false)
   const stop = (e: React.SyntheticEvent) => e.stopPropagation()
-  const closeMenu = () => setMenuAnchor(null)
 
   return (
     <Box>
@@ -78,14 +82,15 @@ export function DepartmentTreeRow(props: DepartmentTreeRowProps) {
           ml: `${depth * 16}px`,
           borderRadius: '8px',
           cursor: 'pointer',
-          bgcolor: zone === 'inside' ? 'action.selected' : selected ? 'primary.light' : 'transparent',
+          bgcolor: zone === 'inside' ? SELECTED : selected ? 'primary.light' : 'transparent',
           outline: zone === 'inside' ? '1px solid' : 'none',
           outlineColor: 'primary.main',
           opacity: isDragging ? 0.4 : 1,
           // the line shows where it would go; a shadow, so that nothing shifts while dragging
-          boxShadow: (theme) =>
-            zone === 'before' ? `0 -3px 0 0 ${theme.palette.primary.main}` : zone === 'after' ? `0 3px 0 0 ${theme.palette.primary.main}` : 'none',
-          '&:hover': { bgcolor: selected ? 'primary.light' : 'action.hover' },
+          boxShadow: zone === 'before'
+            ? `0 -3px 0 0 ${palette.primary.main}`
+            : zone === 'after' ? `0 3px 0 0 ${palette.primary.main}` : 'none',
+          '&:hover': { bgcolor: selected ? 'primary.light' : HOVER },
           '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main' },
           '&:hover .dept-row-actions, &:focus-within .dept-row-actions': { opacity: 1 },
           ...(selected || menuOpen ? { '& .dept-row-actions': { opacity: 1 } } : {}),
@@ -93,67 +98,71 @@ export function DepartmentTreeRow(props: DepartmentTreeRowProps) {
       >
         <Box sx={{ width: 20, display: 'flex', justifyContent: 'center', flexShrink: 0 }}>
           {hasChildren && (
-            <IconButton
+            <Button
               size="small"
-              sx={{ p: 0 }}
+              type="text"
+              style={{ padding: 0, width: 20, height: 20 }}
               onClick={(e) => { stop(e); onToggle(dept.id) }}
+              icon={open ? <ExpandMoreIcon aria-hidden style={{ fontSize: 18 }} /> : <ChevronRightIcon aria-hidden style={{ fontSize: 18 }} />}
               aria-label={t(open ? 'org.tree.collapse' : 'org.tree.expand', { name: dept.name })}
-            >
-              {open ? <ExpandMoreIcon sx={{ fontSize: 18 }} /> : <ChevronRightIcon sx={{ fontSize: 18 }} />}
-            </IconButton>
+            />
           )}
         </Box>
 
         {canEdit && (
-          <IconButton
+          <Button
             ref={setActivatorNodeRef}
             {...attributes}
             {...listeners}
             size="small"
+            type="text"
             onClick={stop}
-            sx={{ p: 0.25, cursor: 'grab', touchAction: 'none', color: 'text.disabled' }}
+            style={{ padding: 2, height: 20, cursor: 'grab', touchAction: 'none', color: palette.text.disabled }}
+            icon={<DragIndicatorIcon aria-hidden style={{ fontSize: 16 }} />}
             aria-label={t('deptSettings.action.drag', { name: dept.name })}
             title={dragHint}
-          >
-            <DragIndicatorIcon sx={{ fontSize: 16 }} />
-          </IconButton>
+          />
         )}
 
-        <Typography noWrap sx={{ flex: 1, minWidth: 0, fontSize: '0.875rem', fontWeight: selected ? 600 : depth === 0 ? 500 : 400 }}>
+        <Text noWrap sx={{ flex: 1, minWidth: 0, fontSize: '0.875rem', fontWeight: selected ? 600 : depth === 0 ? 500 : 400 }}>
           {dept.name}
-        </Typography>
-        {dept.hide_dept && <HiddenIcon sx={{ fontSize: 14, color: 'text.disabled' }} titleAccess={t('deptSettings.hidden')} />}
-        <Typography variant="caption" color="text.secondary" sx={{ minWidth: 20, textAlign: 'right' }}>
+        </Text>
+        {dept.hide_dept && <HiddenIcon aria-hidden style={{ fontSize: 14, color: palette.text.disabled }} title={t('deptSettings.hidden')} />}
+        <Text variant="caption" color="text.secondary" sx={{ minWidth: 20, textAlign: 'right' }}>
           {subtreeCount(dept)}
-        </Typography>
+        </Text>
 
         {canEdit && (
           <Box className="dept-row-actions" sx={{ display: 'flex', opacity: 0, transition: 'opacity 120ms' }} onClick={stop}>
-            <IconButton
-              size="small"
-              sx={{ p: 0.25 }}
-              onClick={(e) => setMenuAnchor(e.currentTarget)}
-              title={t('common.label.actions')}
-              aria-label={`${t('common.label.actions')} ${dept.name}`}
-              aria-haspopup="menu"
-              aria-expanded={menuOpen ? 'true' : undefined}
+            <Dropdown
+              trigger={['click']}
+              open={menuOpen}
+              onOpenChange={setMenuOpen}
+              menu={{
+                items: [
+                  { key: 'add', icon: <AddIcon aria-hidden />, label: t('deptSettings.action.addChild') },
+                  { key: 'edit', icon: <EditIcon aria-hidden />, label: t('common.action.edit') },
+                  { key: 'delete', danger: true, icon: <DeleteIcon aria-hidden />, label: t('common.action.delete') },
+                ],
+                onClick: ({ key }) => {
+                  setMenuOpen(false)
+                  if (key === 'add') onAdd(dept.id)
+                  else if (key === 'edit') onEdit(dept)
+                  else onDelete(dept)
+                },
+              }}
             >
-              <MoreVertIcon sx={{ fontSize: 16 }} />
-            </IconButton>
-            <Menu anchorEl={menuAnchor} open={menuOpen} onClose={closeMenu} onClick={stop}>
-              <MenuItem onClick={() => { closeMenu(); onAdd(dept.id) }}>
-                <ListItemIcon><AddIcon fontSize="small" /></ListItemIcon>
-                <ListItemText>{t('deptSettings.action.addChild')}</ListItemText>
-              </MenuItem>
-              <MenuItem onClick={() => { closeMenu(); onEdit(dept) }}>
-                <ListItemIcon><EditIcon fontSize="small" /></ListItemIcon>
-                <ListItemText>{t('common.action.edit')}</ListItemText>
-              </MenuItem>
-              <MenuItem onClick={() => { closeMenu(); onDelete(dept) }} sx={{ color: 'error.main' }}>
-                <ListItemIcon><DeleteIcon fontSize="small" color="error" /></ListItemIcon>
-                <ListItemText>{t('common.action.delete')}</ListItemText>
-              </MenuItem>
-            </Menu>
+              <Button
+                size="small"
+                type="text"
+                style={{ padding: 2 }}
+                icon={<MoreVertIcon aria-hidden style={{ fontSize: 16 }} />}
+                title={t('common.label.actions')}
+                aria-label={`${t('common.label.actions')} ${dept.name}`}
+                aria-haspopup="menu"
+                aria-expanded={menuOpen || undefined}
+              />
+            </Dropdown>
           </Box>
         )}
       </Box>

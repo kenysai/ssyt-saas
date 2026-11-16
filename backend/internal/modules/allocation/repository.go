@@ -54,16 +54,16 @@ func (r *Repository) CreateAssignment(ctx context.Context, assignment *ProjectAs
 
 func (r *Repository) insertAssignment(ctx context.Context, q rowQuerier, assignment *ProjectAssignment) error {
 	query := `
-		INSERT INTO project_assignments (employee_id, project_id, role, status, join_date,
+		INSERT INTO project_assignments (employee_id, project_id, role, is_tl, status, join_date,
 			planned_leave, allocation_pct, project_level, external_employee_no, business_domain,
 			client_contact, mentor_name, notes, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $14)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $15)
 		RETURNING id, created_at, updated_at
 	`
 
 	now := time.Now()
 	err := q.QueryRow(ctx, query,
-		assignment.EmployeeID, assignment.ProjectID, assignment.Role, assignment.Status,
+		assignment.EmployeeID, assignment.ProjectID, assignment.Role, assignment.IsTL, assignment.Status,
 		assignment.JoinDate, assignment.PlannedLeave, assignment.AllocationPct,
 		assignment.ProjectLevel, assignment.ExternalEmployeeNo, assignment.BusinessDomain,
 		assignment.ClientContact, assignment.MentorName, assignment.Notes, now,
@@ -77,7 +77,7 @@ func (r *Repository) insertAssignment(ctx context.Context, q rowQuerier, assignm
 
 func (r *Repository) GetAssignmentByID(ctx context.Context, id int) (*ProjectAssignment, error) {
 	query := `
-		SELECT a.id, a.employee_id, a.project_id, a.role, a.status, a.join_date, a.leave_date, a.planned_leave,
+		SELECT a.id, a.employee_id, a.project_id, a.role, a.is_tl, a.status, a.join_date, a.leave_date, a.planned_leave,
 			a.allocation_pct, a.project_level, a.external_employee_no, a.business_domain,
 			a.client_contact, a.mentor_name, a.notes, a.created_at, a.updated_at, a.deleted_at,
 			COALESCE(tn.cnt, 0), tn.latest_content, COALESCE(tn.has_pinned, FALSE)
@@ -96,7 +96,7 @@ func (r *Repository) GetAssignmentByID(ctx context.Context, id int) (*ProjectAss
 
 	assignment := &ProjectAssignment{}
 	err := r.pool.QueryRow(ctx, query, id).Scan(
-		&assignment.ID, &assignment.EmployeeID, &assignment.ProjectID, &assignment.Role,
+		&assignment.ID, &assignment.EmployeeID, &assignment.ProjectID, &assignment.Role, &assignment.IsTL,
 		&assignment.Status, &assignment.JoinDate, &assignment.LeaveDate, &assignment.PlannedLeave,
 		&assignment.AllocationPct, &assignment.ProjectLevel, &assignment.ExternalEmployeeNo,
 		&assignment.BusinessDomain, &assignment.ClientContact, &assignment.MentorName,
@@ -199,7 +199,7 @@ func (r *Repository) ListAssignments(ctx context.Context, filter *AssignmentFilt
 	args = append(args, pageSize, offset)
 
 	listQuery := fmt.Sprintf(`
-		SELECT a.id, a.employee_id, a.project_id, a.role, a.status, a.join_date, a.leave_date,
+		SELECT a.id, a.employee_id, a.project_id, a.role, a.is_tl, a.status, a.join_date, a.leave_date,
 			a.planned_leave, a.allocation_pct, a.project_level, a.external_employee_no, a.business_domain,
 			a.client_contact, a.mentor_name, a.notes, a.created_at, a.updated_at, a.deleted_at,
 			COALESCE(tn.cnt, 0), tn.latest_content, COALESCE(tn.has_pinned, FALSE)
@@ -226,7 +226,7 @@ func (r *Repository) ListAssignments(ctx context.Context, filter *AssignmentFilt
 	for rows.Next() {
 		a := &ProjectAssignment{}
 		err := rows.Scan(
-			&a.ID, &a.EmployeeID, &a.ProjectID, &a.Role, &a.Status,
+			&a.ID, &a.EmployeeID, &a.ProjectID, &a.Role, &a.IsTL, &a.Status,
 			&a.JoinDate, &a.LeaveDate, &a.PlannedLeave, &a.AllocationPct, &a.ProjectLevel,
 			&a.ExternalEmployeeNo, &a.BusinessDomain, &a.ClientContact, &a.MentorName,
 			&a.Notes, &a.CreatedAt, &a.UpdatedAt, &a.DeletedAt,
@@ -379,13 +379,13 @@ func (r *Repository) RebalanceAssignments(ctx context.Context, employeeID int, s
 func (r *Repository) splitShareTx(ctx context.Context, tx pgx.Tx, employeeID int, s AssignmentShare, from time.Time, lc logContext) error {
 	old := &ProjectAssignment{}
 	err := tx.QueryRow(ctx, `
-		SELECT project_id, role, planned_leave, project_level, external_employee_no, business_domain,
+		SELECT project_id, role, is_tl, planned_leave, project_level, external_employee_no, business_domain,
 			client_contact, mentor_name, notes, allocation_pct
 		FROM project_assignments
 		WHERE id = $1 AND employee_id = $2 AND status <> $3 AND deleted_at IS NULL
 		FOR UPDATE
 	`, s.AssignmentID, employeeID, AssignmentStatusLeft).Scan(
-		&old.ProjectID, &old.Role, &old.PlannedLeave, &old.ProjectLevel, &old.ExternalEmployeeNo,
+		&old.ProjectID, &old.Role, &old.IsTL, &old.PlannedLeave, &old.ProjectLevel, &old.ExternalEmployeeNo,
 		&old.BusinessDomain, &old.ClientContact, &old.MentorName, &old.Notes, &old.AllocationPct,
 	)
 	if err != nil {
@@ -513,11 +513,11 @@ func (r *Repository) UpdateAssignment(ctx context.Context, assignment *ProjectAs
 
 	old := &ProjectAssignment{}
 	err = tx.QueryRow(ctx, `
-		SELECT role, allocation_pct, planned_leave, project_level, external_employee_no, business_domain,
+		SELECT role, is_tl, allocation_pct, planned_leave, project_level, external_employee_no, business_domain,
 			client_contact, mentor_name, notes
 		FROM project_assignments WHERE id = $1 AND deleted_at IS NULL FOR UPDATE
 	`, assignment.ID).Scan(
-		&old.Role, &old.AllocationPct, &old.PlannedLeave, &old.ProjectLevel,
+		&old.Role, &old.IsTL, &old.AllocationPct, &old.PlannedLeave, &old.ProjectLevel,
 		&old.ExternalEmployeeNo, &old.BusinessDomain, &old.ClientContact, &old.MentorName,
 		&old.Notes,
 	)
@@ -532,12 +532,12 @@ func (r *Repository) UpdateAssignment(ctx context.Context, assignment *ProjectAs
 	if _, err := tx.Exec(ctx, `
 		UPDATE project_assignments SET role = $2, allocation_pct = $3, planned_leave = $4,
 			project_level = $5, external_employee_no = $6, business_domain = $7,
-			client_contact = $8, mentor_name = $9, notes = $10, updated_at = $11
+			client_contact = $8, mentor_name = $9, notes = $10, is_tl = $12, updated_at = $11
 		WHERE id = $1 AND deleted_at IS NULL
 	`, assignment.ID, assignment.Role, assignment.AllocationPct,
 		assignment.PlannedLeave, assignment.ProjectLevel, assignment.ExternalEmployeeNo,
 		assignment.BusinessDomain, assignment.ClientContact, assignment.MentorName,
-		assignment.Notes, now); err != nil {
+		assignment.Notes, now, assignment.IsTL); err != nil {
 		return fmt.Errorf("failed to update assignment: %w", err)
 	}
 
@@ -685,10 +685,10 @@ func (r *Repository) WithdrawAssignment(ctx context.Context, id int, reason, by 
 }
 
 func (r *Repository) GetEmployeeInfo(ctx context.Context, employeeID int) (*EmployeeInfo, error) {
-	query := `SELECT id, name, employee_no FROM employees WHERE id = $1 AND deleted_at IS NULL`
+	query := `SELECT id, name, employee_no, COALESCE(position, '') FROM employees WHERE id = $1 AND deleted_at IS NULL`
 
 	info := &EmployeeInfo{}
-	err := r.pool.QueryRow(ctx, query, employeeID).Scan(&info.ID, &info.Name, &info.EmployeeNo)
+	err := r.pool.QueryRow(ctx, query, employeeID).Scan(&info.ID, &info.Name, &info.EmployeeNo, &info.Position)
 	if err != nil {
 		if err == pgx.ErrNoRows {
 			return nil, nil
@@ -700,14 +700,16 @@ func (r *Repository) GetEmployeeInfo(ctx context.Context, employeeID int) (*Empl
 
 func (r *Repository) GetProjectInfo(ctx context.Context, projectID int) (*ProjectInfo, error) {
 	query := `
-		SELECT p.id, p.name, COALESCE(p.code, ''), COALESCE(p.client_id, 0), COALESCE(c.name, '')
+		SELECT p.id, p.name, COALESCE(p.code, ''), COALESCE(p.client_id, 0), COALESCE(c.name, ''),
+			COALESCE(c.short_name, '')
 		FROM projects p
 		LEFT JOIN clients c ON c.id = p.client_id AND c.deleted_at IS NULL
 		WHERE p.id = $1 AND p.deleted_at IS NULL
 	`
 
 	info := &ProjectInfo{}
-	err := r.pool.QueryRow(ctx, query, projectID).Scan(&info.ID, &info.Name, &info.Code, &info.ClientID, &info.ClientName)
+	err := r.pool.QueryRow(ctx, query, projectID).Scan(&info.ID, &info.Name, &info.Code, &info.ClientID, &info.ClientName,
+		&info.ClientShortName)
 	if err != nil {
 		if err == pgx.ErrNoRows {
 			return nil, nil

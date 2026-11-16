@@ -1,14 +1,17 @@
 import { useState } from 'react'
-import { Alert, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, TextField, Tooltip, Typography } from '@mui/material'
+import { Alert, Button, Form, Input, Modal, Spin, Tooltip } from 'antd'
 import {
-  CheckCircleOutlined as DoneIcon, ContentCopy as CopyIcon, ErrorOutlined as WarnIcon, Autorenew as RecycleIcon, Schedule as ClockIcon, Send as SendIcon, ChatBubbleOutlineOutlined as WecomIcon,
-} from '@mui/icons-material'
+  CheckCircleOutlined as DoneIcon, ClockCircleOutlined as ClockIcon, CopyOutlined as CopyIcon, ExclamationCircleOutlined as WarnIcon,
+  SendOutlined as SendIcon, SyncOutlined as RecycleIcon, WechatOutlined as WecomIcon,
+} from '@ant-design/icons'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useToast } from '@/components'
 import { employeeApi } from '@/modules/employee/api'
 import { wecomApi } from '@/modules/wecom/api'
 import { apiErrorMessage } from '@/utils/apiError'
+import { Box, Field, Loading, Text } from '@/ui'
+import palette from '@/theme/palette'
 import { interviewApi, type FeedbackToken, type Interview } from '../api'
 import { buildFeedbackCopyText, feedbackLinkState, pickBlessing } from '../interviewUtils'
 import { errorMessage, formatDateTime } from '../utils'
@@ -21,6 +24,13 @@ interface FeedbackLinkSectionProps {
   canEdit: boolean
 }
 
+interface WecomPushValues {
+  wecom_user_ids: string
+}
+
+// The recipients as they were typed: a comma (either kind), a bar or a space stands between them.
+const wecomTokens = (raw: string) => raw.split(/[,，|\s]+/).map((s) => s.trim()).filter(Boolean)
+
 // The interviewer's feedback link of one interview: make it, copy the message that carries it, make a new one (the
 // old one stops working), or see that the answer came. The address is never shown: only the message to paste.
 export function FeedbackLinkSection({ candidateId, candidateName, jobTitle, interview, canEdit }: FeedbackLinkSectionProps) {
@@ -30,7 +40,10 @@ export function FeedbackLinkSection({ candidateId, candidateName, jobTitle, inte
   const [copied, setCopied] = useState(false)
   const [manual, setManual] = useState<string | null>(null) // the message, when the browser would not copy it
   const [wecomDialogOpen, setWecomDialogOpen] = useState(false)
-  const [wecomUserIds, setWecomUserIds] = useState('')
+  // The recipients live in the form of the push dialog: it holds them, refuses an empty list under the box and hands
+  // over only what was typed.
+  const [wecomForm] = Form.useForm<WecomPushValues>()
+  const wecomUserIds = Form.useWatch('wecom_user_ids', wecomForm) ?? ''
   const [wecomTargetName, setWecomTargetName] = useState('')
   const [wecomMatching, setWecomMatching] = useState(false)
   const [wecomMatchState, setWecomMatchState] = useState<'idle' | 'matched' | 'unmatched'>('idle')
@@ -41,7 +54,7 @@ export function FeedbackLinkSection({ candidateId, candidateName, jobTitle, inte
     const targetName = rawName.trim()
     if (isAutoInit) setWecomTargetName(targetName || interview.interviewer_name)
     if (!targetName) {
-      if (isAutoInit) setWecomUserIds('')
+      if (isAutoInit) wecomForm.setFieldValue('wecom_user_ids', '')
       setWecomMatchState('unmatched')
       return
     }
@@ -55,10 +68,10 @@ export function FeedbackLinkSection({ candidateId, candidateName, jobTitle, inte
       const exactWithWecom = exactAll.filter((emp) => Boolean(emp.wecom_userid?.trim()))
       if (exactWithWecom.length === 1 && exactWithWecom[0].wecom_userid) {
         setWecomTargetName(targetName)
-        setWecomUserIds(exactWithWecom[0].wecom_userid.trim())
+        wecomForm.setFieldValue('wecom_user_ids', exactWithWecom[0].wecom_userid.trim())
         setWecomMatchState('matched')
       } else if (isAutoInit) {
-        setWecomUserIds('')
+        wecomForm.setFieldValue('wecom_user_ids', '')
         setWecomMatchState('unmatched')
       } else if (exactAll.length > 0) {
         setWecomTargetName(targetName)
@@ -66,7 +79,7 @@ export function FeedbackLinkSection({ candidateId, candidateName, jobTitle, inte
       }
     } catch {
       if (isAutoInit) {
-        setWecomUserIds('')
+        wecomForm.setFieldValue('wecom_user_ids', '')
         setWecomMatchState('unmatched')
       }
     } finally {
@@ -99,19 +112,13 @@ export function FeedbackLinkSection({ candidateId, candidateName, jobTitle, inte
     return resolved
   }
 
-  const handlePushWecom = async () => {
-    const rawTokens = wecomUserIds
-      .split(/[,，|\s]+/)
-      .map((s) => s.trim())
-      .filter(Boolean)
-    if (rawTokens.length === 0) {
-      toast.error(t('projectLink.wecomUserIdRequired'))
-      return
-    }
+  const handlePushWecom = async (raw: string) => {
+    // The rule of the box has already answered: there is at least one recipient to resolve.
+    const rawTokens = wecomTokens(raw)
     setWecomSending(true)
     try {
       const ids = await resolveTokensToUserIds(rawTokens)
-      setWecomUserIds(ids.join(' | '))
+      wecomForm.setFieldValue('wecom_user_ids', ids.join(' | '))
       const tokenRes = await interviewApi.feedbackToken(candidateId, interview.id, false)
       await queryClient.invalidateQueries({ queryKey: ['interviews'] })
       const linkUrl = tokenRes.success && tokenRes.data ? window.location.origin + tokenRes.data.link : ''
@@ -170,32 +177,37 @@ export function FeedbackLinkSection({ candidateId, candidateName, jobTitle, inte
   })
 
   const busy = issue.isPending
-  const spinner = <CircularProgress size={14} color="inherit" />
+  const spinner = <Spin size="small" />
 
   return (
-    <Box sx={{ mt: 1.5, pt: 1, borderTop: 1, borderColor: 'divider' }}>
+    <Box sx={{ mt: 1.5, pt: 1, borderTop: '1px solid', borderColor: 'divider' }}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }}>
         {state === 'none' && canEdit && (
-          <Button size="small" startIcon={busy ? spinner : <SendIcon />} disabled={busy} onClick={() => issue.mutate(false)}>
+          <Button size="small" icon={busy ? spinner : <SendIcon aria-hidden />} disabled={busy} onClick={() => issue.mutate(false)}>
             {t('recruit.action.generateFeedbackLink')}
           </Button>
         )}
         {state === 'waiting' && (
           <>
-            <Typography variant="caption" color="warning.main" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-              <ClockIcon sx={{ fontSize: 14 }} /> {t('recruit.label.feedbackWaiting')}
-            </Typography>
+            <Text variant="caption" color="warning.main" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+              <ClockIcon aria-hidden style={{ fontSize: 14 }} /> {t('recruit.label.feedbackWaiting')}
+            </Text>
             {canEdit && (
               <>
-                <Button size="small" startIcon={busy ? spinner : copied ? <DoneIcon color="success" /> : <CopyIcon />} disabled={busy} onClick={() => issue.mutate(false)}>
+                <Button
+                  size="small"
+                  icon={busy ? spinner : copied ? <DoneIcon aria-hidden style={{ color: palette.success.main }} /> : <CopyIcon aria-hidden />}
+                  disabled={busy}
+                  onClick={() => issue.mutate(false)}
+                >
                   {t(copied ? 'recruit.action.copied' : 'recruit.action.copyLink')}
                 </Button>
-                <Button size="small" color="secondary" startIcon={<WecomIcon />} disabled={busy} onClick={() => void handleOpenWecomDialog()}>
+                <Button size="small" color="purple" variant="solid" icon={<WecomIcon aria-hidden />} disabled={busy} onClick={() => void handleOpenWecomDialog()}>
                   {t('projectLink.wecomPush')}
                 </Button>
                 <Tooltip title={t('recruit.label.feedbackRotateHint')}>
                   <span>
-                    <Button size="small" color="inherit" startIcon={<RecycleIcon />} disabled={busy} onClick={() => issue.mutate(true)}>
+                    <Button size="small" icon={<RecycleIcon aria-hidden />} disabled={busy} onClick={() => issue.mutate(true)}>
                       {t('recruit.action.regenerate')}
                     </Button>
                   </span>
@@ -205,20 +217,20 @@ export function FeedbackLinkSection({ candidateId, candidateName, jobTitle, inte
           </>
         )}
         {state === 'submitted' && (
-          <Typography variant="caption" color="success.main" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-            <DoneIcon sx={{ fontSize: 14 }} /> {t('recruit.label.feedbackSubmitted')}
+          <Text variant="caption" color="success.main" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+            <DoneIcon aria-hidden style={{ fontSize: 14 }} /> {t('recruit.label.feedbackSubmitted')}
             {interview.feedback_submitted_at && (
-              <Typography component="span" variant="caption" color="text.secondary">({formatDateTime(interview.feedback_submitted_at)})</Typography>
+              <Text component="span" variant="caption" color="text.secondary">({formatDateTime(interview.feedback_submitted_at)})</Text>
             )}
-          </Typography>
+          </Text>
         )}
         {state === 'expired' && (
           <>
-            <Typography variant="caption" color="text.secondary" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-              <WarnIcon sx={{ fontSize: 14 }} /> {t('recruit.label.feedbackExpired')}
-            </Typography>
+            <Text variant="caption" color="text.secondary" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+              <WarnIcon aria-hidden style={{ fontSize: 14 }} /> {t('recruit.label.feedbackExpired')}
+            </Text>
             {canEdit && (
-              <Button size="small" startIcon={busy ? spinner : <RecycleIcon />} disabled={busy} onClick={() => issue.mutate(true)}>
+              <Button size="small" icon={busy ? spinner : <RecycleIcon aria-hidden />} disabled={busy} onClick={() => issue.mutate(true)}>
                 {t('recruit.action.regenerate')}
               </Button>
             )}
@@ -226,59 +238,69 @@ export function FeedbackLinkSection({ candidateId, candidateName, jobTitle, inte
         )}
       </Box>
       {manual !== null && (
-        <TextField
-          fullWidth
-          multiline
-          size="small"
-          sx={{ mt: 1 }}
-          value={manual}
-          label={t('recruit.toast.copyFailed')}
-          slotProps={{ htmlInput: { readOnly: true, onFocus: (e: React.FocusEvent<HTMLTextAreaElement>) => e.target.select() } }}
-        />
+        <Field label={t('recruit.toast.copyFailed')} sx={{ mt: 1 }}>
+          <Input.TextArea
+            value={manual}
+            readOnly
+            autoSize={{ minRows: 2 }}
+            onFocus={(e) => e.target.select()}
+          />
+        </Field>
       )}
-      <Dialog open={wecomDialogOpen} onClose={() => setWecomDialogOpen(false)} maxWidth="xs" fullWidth>
-        <DialogTitle>{t('projectLink.wecomPushTitle')}</DialogTitle>
-        <DialogContent>
+      <Modal
+        open={wecomDialogOpen}
+        title={t('projectLink.wecomPushTitle')}
+        width={360}
+        onCancel={() => setWecomDialogOpen(false)}
+        footer={[
+          <Button key="cancel" onClick={() => setWecomDialogOpen(false)}>{t('common.action.cancel')}</Button>,
+          <Button key="ok" type="primary" disabled={wecomSending || wecomMatching} onClick={() => wecomForm.submit()}>
+            {t('projectLink.wecomSendBtn')}
+          </Button>,
+        ]}
+      >
+        <Form form={wecomForm} layout="vertical" onFinish={(values) => void handlePushWecom(values.wecom_user_ids)}>
           <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
             {wecomMatching && (
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                <CircularProgress size={16} />
-                <Typography variant="caption" color="text.secondary">{t('common.message.loading')}</Typography>
-              </Box>
+              <Loading size="small" sx={{ justifyContent: 'flex-start' }} />
             )}
             {!wecomMatching && wecomMatchState === 'matched' && (
-              <Alert severity="success" sx={{ py: 0.5 }}>
-                {t('projectLink.wecomMatchedInfo', { name: wecomTargetName || interview.interviewer_name, userid: wecomUserIds })}
-              </Alert>
+              <Alert
+                type="success"
+                showIcon
+                style={{ paddingTop: 4, paddingBottom: 4 }}
+                title={t('projectLink.wecomMatchedInfo', { name: wecomTargetName || interview.interviewer_name, userid: wecomUserIds })}
+              />
             )}
             {!wecomMatching && wecomMatchState === 'unmatched' && (
-              <Alert severity="warning" sx={{ py: 0.5 }}>
-                {t('projectLink.wecomNoMatchWarn', { name: wecomTargetName || interview.interviewer_name })}
-              </Alert>
+              <Alert
+                type="warning"
+                showIcon
+                style={{ paddingTop: 4, paddingBottom: 4 }}
+                title={t('projectLink.wecomNoMatchWarn', { name: wecomTargetName || interview.interviewer_name })}
+              />
             )}
-            <TextField
-              fullWidth
-              size="small"
+            <Form.Item
+              name="wecom_user_ids"
               label={t('projectLink.wecomUserIdLabel')}
-              placeholder={t('projectLink.wecomUserIdPlaceholder')}
-              value={wecomUserIds}
-              onChange={(e) => setWecomUserIds(e.target.value)}
-              onBlur={() => {
-                const trimmed = wecomUserIds.trim()
-                if (trimmed && !/[,，|\s]/.test(trimmed)) {
-                  void matchWecomByName(trimmed, false)
-                }
-              }}
-            />
+              rules={[{
+                validator: (_, value: string) =>
+                  (wecomTokens(String(value ?? '')).length > 0 ? Promise.resolve() : Promise.reject(new Error(t('projectLink.wecomUserIdRequired')))),
+              }]}
+            >
+              <Input
+                placeholder={t('projectLink.wecomUserIdPlaceholder')}
+                onBlur={() => {
+                  const trimmed = wecomUserIds.trim()
+                  if (trimmed && !/[,，|\s]/.test(trimmed)) {
+                    void matchWecomByName(trimmed, false)
+                  }
+                }}
+              />
+            </Form.Item>
           </Box>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setWecomDialogOpen(false)}>{t('common.action.cancel')}</Button>
-          <Button variant="contained" disabled={wecomSending || wecomMatching} onClick={handlePushWecom}>
-            {t('projectLink.wecomSendBtn')}
-          </Button>
-        </DialogActions>
-      </Dialog>
+        </Form>
+      </Modal>
     </Box>
   )
 }

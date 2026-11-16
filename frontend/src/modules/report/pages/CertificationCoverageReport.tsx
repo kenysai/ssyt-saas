@@ -1,12 +1,14 @@
-import { Chip, MenuItem, Select, FormControl, InputLabel } from '@mui/material'
-import type { GridColDef } from '@mui/x-data-grid'
+import { Tag } from 'antd'
+import { FilterSelect } from '@/components/antd/FilterControls'
+import type { ColumnDef } from '@/components/table/types'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { DataTable, PageStats, DEFAULT_PAGE_SIZE } from '@/components'
+import { DataTable, PageStats, DEFAULT_PAGE_SIZE, ClientName, clientLabel } from '@/components'
 import { ReportLayout } from '../components/ReportLayout'
 import { useExport } from '../components/useExport'
 import { reportApi } from '../api'
+import { listJoin } from '@/utils/list'
 
 interface UncertifiedMember {
   employee_id: number
@@ -17,6 +19,7 @@ interface UncertifiedMember {
 interface CertificationCoverageItem {
   client_id: number | null
   client_name: string | null
+  client_short_name: string | null
   project_id: number
   project_name: string
   project_code: string | null
@@ -29,12 +32,12 @@ interface CertificationCoverageItem {
   uncertified_members: UncertifiedMember[]
 }
 
-const STATUS_COLOR: Record<string, 'default' | 'primary' | 'secondary' | 'error' | 'info' | 'success' | 'warning'> = {
+const STATUS_COLOR: Record<string, string | undefined> = {
   pending: 'warning',
   active: 'success',
-  completed: 'info',
+  completed: 'blue',
   cancelled: 'error',
-  on_hold: 'default',
+  on_hold: undefined,
 }
 
 export function CertificationCoverageReport() {
@@ -55,12 +58,13 @@ export function CertificationCoverageReport() {
     queryFn: () => reportApi.getAllPages<CertificationCoverageItem>('/certification-coverage', queryParams),
   })
 
-  const columns: GridColDef<CertificationCoverageItem>[] = useMemo(() => [
+  const columns: ColumnDef<CertificationCoverageItem>[] = useMemo(() => [
     {
       field: 'client_name',
       headerName: t('report.certCoverage.col.clientName'),
       width: 150,
-      valueGetter: (value: string | null) => value || '-',
+      valueGetter: (_, row) => clientLabel(row.client_short_name, row.client_name),
+      renderCell: ({ row }) => <ClientName shortName={row.client_short_name} name={row.client_name} />,
     },
     {
       field: 'project_code',
@@ -74,11 +78,7 @@ export function CertificationCoverageReport() {
       headerName: t('report.certCoverage.col.status'),
       width: 100,
       renderCell: (params) => (
-        <Chip
-          label={t(`report.project.statusOption.${params.value}`)}
-          color={STATUS_COLOR[String(params.value)] || 'default'}
-          size="small"
-        />
+        <Tag color={STATUS_COLOR[String(params.value)] || 'default'}>{t(`report.project.statusOption.${params.value}`)}</Tag>
       ),
     },
     {
@@ -86,7 +86,7 @@ export function CertificationCoverageReport() {
       headerName: t('report.certCoverage.col.requiredLevels'),
       width: 150,
       valueGetter: (value: string[] | undefined) =>
-        value && value.length > 0 ? value.join(', ') : t('report.certCoverage.anyLevel'),
+        value && value.length > 0 ? listJoin(value) : t('report.certCoverage.anyLevel'),
     },
     { field: 'active_member_count', headerName: t('report.certCoverage.col.activeMembers'), width: 95 },
     { field: 'certified_count', headerName: t('report.certCoverage.col.certifiedCount'), width: 90 },
@@ -99,12 +99,9 @@ export function CertificationCoverageReport() {
         if (params.row.active_member_count === 0) return '-'
         const v = Number(params.value || 0)
         return (
-          <Chip
-            label={`${v.toFixed(1)}%`}
-            size="small"
-            color={v >= 80 ? 'success' : v >= 50 ? 'warning' : 'error'}
-            variant="outlined"
-          />
+          <Tag variant="outlined" color={v >= 80 ? 'success' : v >= 50 ? 'warning' : 'error'}>
+            {`${v.toFixed(1)}%`}
+          </Tag>
         )
       },
     },
@@ -117,9 +114,9 @@ export function CertificationCoverageReport() {
         if (params.row.active_member_count === 0) return '-'
         const list = (params.value as UncertifiedMember[] | undefined) ?? []
         if (list.length === 0) {
-          return <Chip label={t('report.certCoverage.allCertified')} size="small" color="success" variant="outlined" />
+          return <Tag variant="outlined" color="success">{t('report.certCoverage.allCertified')}</Tag>
         }
-        return list.map((m) => `${m.employee_name} (${m.employee_no})`).join(', ')
+        return listJoin(list.map((m) => `${m.employee_name} (${m.employee_no})`))
       },
     },
   ], [t])
@@ -131,16 +128,19 @@ export function CertificationCoverageReport() {
   return (
     <ReportLayout
       filters={
-        <FormControl size="small" sx={{ width: 120 }}>
-          <InputLabel>{t('report.certCoverage.filter.status')}</InputLabel>
-          <Select value={status} label={t('report.certCoverage.filter.status')} onChange={(e) => setStatus(e.target.value)}>
-            <MenuItem value="">{t('report.project.statusOption.all')}</MenuItem>
-            <MenuItem value="active">{t('report.project.statusOption.active')}</MenuItem>
-            <MenuItem value="pending">{t('report.project.statusOption.pending')}</MenuItem>
-            <MenuItem value="completed">{t('report.project.statusOption.completed')}</MenuItem>
-            <MenuItem value="on_hold">{t('report.project.statusOption.on_hold')}</MenuItem>
-          </Select>
-        </FormControl>
+        <FilterSelect
+          label={t('report.certCoverage.filter.status')}
+          value={status}
+          onChange={(v: string) => setStatus(v)}
+          options={[
+            { value: '', label: t('report.project.statusOption.all') },
+            { value: 'active', label: t('report.project.statusOption.active') },
+            { value: 'pending', label: t('report.project.statusOption.pending') },
+            { value: 'completed', label: t('report.project.statusOption.completed') },
+            { value: 'on_hold', label: t('report.project.statusOption.on_hold') },
+          ]}
+          style={{ width: 120 }}
+        />
       }
       onRefresh={() => queryClient.invalidateQueries({ queryKey: ['reports', 'certification-coverage'] })}
       onExport={() => exportReport('certification_coverage', format, queryParams, true)}
@@ -153,8 +153,8 @@ export function CertificationCoverageReport() {
           items={[
             { label: t('report.certCoverage.stat.totalProjects'), value: items.length },
             { label: t('report.certCoverage.stat.totalActiveMembers'), value: totalMembers },
-            { label: t('report.certCoverage.stat.totalCertified'), value: totalCertified, color: 'green' },
-            { label: t('report.certCoverage.stat.overallCoverage'), value: `${overallCoverage}%`, color: 'blue' },
+            { label: t('report.certCoverage.stat.totalCertified'), value: totalCertified, color: 'success' },
+            { label: t('report.certCoverage.stat.overallCoverage'), value: `${overallCoverage}%`, color: 'info' },
           ]}
         />
       }

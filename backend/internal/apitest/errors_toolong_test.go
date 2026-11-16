@@ -140,17 +140,18 @@ func TestImportRowsSayWhichCellIsTooLong(t *testing.T) {
 }
 
 // The data restore refuses a text longer than its column, naming the table, the column and the limit, and restores
-// nothing.
+// nothing. (The list of kept base cities used to be the vehicle here; it is gone, so the companies table's name
+// column -- 100 characters -- takes its place.)
 func TestAdminImportRefusesATextLongerThanItsColumn(t *testing.T) {
 	env := testutil.New(t)
 	r := env.Do(t, testutil.Admin, "POST", "/api/admin/import", map[string]any{"data": map[string]any{
-		"base_cities": []map[string]any{{"name": "好城市"}, {"name": strings.Repeat("长", 51)}},
+		"companies": []map[string]any{{"name": "好公司"}, {"name": strings.Repeat("长", 101)}},
 	}})
 	wantErr(t, r, 400, "ADMIN_IMPORT_VALUE_TOO_LONG")
-	if d := errDetails(t, r); d["table"] != "base_cities" || d["column"] != "name" || d["max"] != float64(50) {
+	if d := errDetails(t, r); d["table"] != "companies" || d["column"] != "name" || d["max"] != float64(100) {
 		t.Fatalf("details %v", d)
 	}
-	if n := env.QueryInt(t, `SELECT count(*) FROM base_cities WHERE name = '好城市'`); n != 0 {
+	if n := env.QueryInt(t, `SELECT count(*) FROM companies WHERE name = '好公司'`); n != 0 {
 		t.Fatal("part of the refused import was stored")
 	}
 }

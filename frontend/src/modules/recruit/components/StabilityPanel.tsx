@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
-import { Alert, Box, Button, Paper, TextField, Typography } from '@mui/material'
-import { Check as CheckIcon, ContentCopy as CopyIcon, Edit as EditIcon } from '@mui/icons-material'
+import { Alert, Button, Input } from 'antd'
+import { CheckOutlined as CheckIcon, CopyOutlined as CopyIcon, EditOutlined as EditIcon } from '@ant-design/icons'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useToast } from '@/components'
+import { Box, Text } from '@/ui'
+import palette from '@/theme/palette'
 import { candidateApi, type CandidateDetail } from '../api'
 import { alignStabilityQA, buildStabilityCopyText, errorMessage } from '../utils'
 
@@ -65,28 +67,31 @@ export function StabilityPanel({ candidate, canEdit }: StabilityPanelProps) {
 
   const setAnswer = (i: number, answer: string) => setQa((rows) => rows.map((row, j) => (j === i ? { ...row, answer } : row)))
 
+  const copyText = t(copied ? 'recruit.action.copied' : 'recruit.action.copy')
+  const editText = t(hasAnyAnswer ? 'common.action.edit' : 'recruit.action.startQA')
+
   return (
-    <Paper variant="outlined" sx={{ p: 2 }}>
+    <Box sx={{ p: 2, border: '1px solid', borderColor: 'divider', borderRadius: 1 }}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', mb: 1.5 }}>
-        <Typography variant="subtitle2">{t('recruit.drawer.stability')}</Typography>
-        <Typography variant="caption" color="text.secondary" sx={{ flex: 1 }}>
+        <Text variant="subtitle2">{t('recruit.drawer.stability')}</Text>
+        <Text variant="caption" color="text.secondary" sx={{ flex: 1 }}>
           {hasTemplate
             ? t('recruit.label.stabilityByTemplate', { team: candidate.project_team_name || t('recruit.label.projectTeam') })
             : t('recruit.label.stabilityFreeHint')}
-        </Typography>
+        </Text>
         <Button
           size="small"
-          variant="outlined"
-          startIcon={copied ? <CheckIcon /> : <CopyIcon />}
-          color={copied ? 'success' : 'primary'}
+          icon={copied ? <CheckIcon aria-hidden /> : <CopyIcon aria-hidden />}
+          aria-label={copyText}
+          style={copied ? { color: palette.success.main, borderColor: palette.success.main } : undefined}
           onClick={copy}
           disabled={!hasAnyAnswer && !hasTemplate}
         >
-          {t(copied ? 'recruit.action.copied' : 'recruit.action.copy')}
+          {copyText}
         </Button>
         {canEdit && !editing && (
-          <Button size="small" variant="contained" startIcon={<EditIcon />} onClick={() => setEditing(true)}>
-            {t(hasAnyAnswer ? 'common.action.edit' : 'recruit.action.startQA')}
+          <Button size="small" type="primary" icon={<EditIcon aria-hidden />} aria-label={editText} onClick={() => setEditing(true)}>
+            {editText}
           </Button>
         )}
       </Box>
@@ -94,23 +99,23 @@ export function StabilityPanel({ candidate, canEdit }: StabilityPanelProps) {
       {!editing && hasTemplate && hasAnyAnswer && (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
           {qa.map((row, i) => (
-            <Paper key={row.question} variant="outlined" sx={{ p: 1.25 }}>
-              <Typography variant="caption" sx={{ fontWeight: 600 }}>{`${i + 1}. ${row.question}`}</Typography>
-              <Typography variant="body2" color={row.answer.trim() ? 'text.primary' : 'text.secondary'} sx={{ mt: 0.5, whiteSpace: 'pre-wrap' }}>
+            <Box key={row.question} sx={{ p: 1.25, border: '1px solid', borderColor: 'divider', borderRadius: 1 }}>
+              <Text variant="caption" sx={{ fontWeight: 600 }}>{`${i + 1}. ${row.question}`}</Text>
+              <Text variant="body2" color={row.answer.trim() ? 'text.primary' : 'text.secondary'} sx={{ mt: 0.5, whiteSpace: 'pre-wrap' }}>
                 {row.answer.trim() || t('recruit.label.unanswered')}
-              </Typography>
-            </Paper>
+              </Text>
+            </Box>
           ))}
         </Box>
       )}
       {!editing && hasTemplate && !hasAnyAnswer && (
-        <Typography variant="body2" color="text.secondary">{t('recruit.message.stabilityTemplateReady', { count: template.length })}</Typography>
+        <Text variant="body2" color="text.secondary">{t('recruit.message.stabilityTemplateReady', { count: template.length })}</Text>
       )}
       {!editing && !hasTemplate && (
         freeText ? (
-          <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>{freeText}</Typography>
+          <Text variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>{freeText}</Text>
         ) : (
-          <Typography variant="body2" color="text.secondary">{t('recruit.message.stabilityNoTemplate')}</Typography>
+          <Text variant="body2" color="text.secondary">{t('recruit.message.stabilityNoTemplate')}</Text>
         )
       )}
 
@@ -118,14 +123,11 @@ export function StabilityPanel({ candidate, canEdit }: StabilityPanelProps) {
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
           {qa.map((row, i) => (
             <Box key={row.question}>
-              <Typography variant="caption" sx={{ fontWeight: 600 }}>{`${i + 1}. ${row.question}`}</Typography>
-              <TextField
-                multiline
-                minRows={2}
-                fullWidth
-                size="small"
+              <Text variant="caption" sx={{ fontWeight: 600 }}>{`${i + 1}. ${row.question}`}</Text>
+              <Input.TextArea
+                autoSize={{ minRows: 2 }}
                 placeholder={t('recruit.placeholder.answer')}
-                slotProps={{ htmlInput: { 'aria-label': row.question } }}
+                aria-label={row.question}
                 value={row.answer}
                 onChange={(e) => setAnswer(i, e.target.value)}
               />
@@ -135,13 +137,11 @@ export function StabilityPanel({ candidate, canEdit }: StabilityPanelProps) {
       )}
       {editing && !hasTemplate && (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-          <Alert severity="info">{t('recruit.message.stabilityNoTemplateEditing')}</Alert>
-          <TextField
-            multiline
-            minRows={6}
-            fullWidth
+          <Alert type="info" title={t('recruit.message.stabilityNoTemplateEditing')} />
+          <Input.TextArea
+            autoSize={{ minRows: 6 }}
             placeholder={t('recruit.placeholder.stabilityFree')}
-            slotProps={{ htmlInput: { 'aria-label': t('recruit.drawer.stability') } }}
+            aria-label={t('recruit.drawer.stability')}
             value={freeText}
             onChange={(e) => setFreeText(e.target.value)}
           />
@@ -150,9 +150,9 @@ export function StabilityPanel({ candidate, canEdit }: StabilityPanelProps) {
       {editing && (
         <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1, mt: 1.5 }}>
           <Button onClick={() => setEditing(false)} disabled={save.isPending}>{t('common.action.cancel')}</Button>
-          <Button variant="contained" onClick={() => save.mutate()} disabled={save.isPending}>{t('common.action.save')}</Button>
+          <Button type="primary" onClick={() => save.mutate()} disabled={save.isPending}>{t('common.action.save')}</Button>
         </Box>
       )}
-    </Paper>
+    </Box>
   )
 }

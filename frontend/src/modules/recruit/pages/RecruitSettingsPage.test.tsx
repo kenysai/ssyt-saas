@@ -98,16 +98,19 @@ describe('RecruitSettingsPage', () => {
 })
 
 describe('RecruitSettingsPage model pickers', () => {
+  // antd keeps a hidden listbox (role="option") for screen readers and draws the items that take the click next to
+  // it; an item carries its text as the title. So the list is read from the items, and chosen by title.
+  const optionTitles = () => Array.from(document.querySelectorAll('.ant-select-item-option')).map((o) => o.getAttribute('title'))
+
   it('offers the gateway models in a searchable list and saves the chosen one once', async () => {
     const set = vi.spyOn(recruitSettingsApi, 'set').mockResolvedValue(ok(settings({ values: { ...settings().values, ai_clean_model: 'deepseek-v4-flash' }, overridden: ['ai_analyze_model', 'ai_clean_model'] })))
     renderWithProviders(<RecruitSettingsPage />)
     const box = await screen.findByLabelText('清洗大师模型')
     await userEvent.click(box)
-    expect(await screen.findByRole('option', { name: 'claude-sonnet-5' })).toBeInTheDocument()
-    expect(screen.getAllByRole('option')).toHaveLength(3)
+    await waitFor(() => expect(optionTitles()).toEqual(['claude-sonnet-5', 'deepseek-v4-flash', 'qwen3.6-plus']))
     await userEvent.type(box, 'deep') // searching narrows the list
-    expect(screen.getAllByRole('option')).toHaveLength(1)
-    await userEvent.click(screen.getByRole('option', { name: 'deepseek-v4-flash' }))
+    await waitFor(() => expect(optionTitles()).toEqual(['deepseek-v4-flash']))
+    await userEvent.click(screen.getByTitle('deepseek-v4-flash'))
     await waitFor(() => expect(set).toHaveBeenCalledWith('ai_clean_model', 'deepseek-v4-flash'))
     await userEvent.tab() // leaving the box does not save it a second time
     expect(set).toHaveBeenCalledTimes(1)

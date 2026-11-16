@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
+	"github.com/dgt-saas/backend/internal/modules/district"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -13,7 +15,7 @@ import (
 func jobSelect(ctx context.Context, a *sqlArgs) string {
 	cand := where("c.job_id = j.id", NotDeleted("c"), PipelineOnly("c"), ownerCond(ctx, "c", a))
 	return `
-	SELECT j.id, j.title, j.department, j.project_team_id, t.name, j.base_location, j.job_description, j.status,
+	SELECT j.id, j.title, j.department, j.project_team_id, t.name, COALESCE(j.base_location, ''), j.district_code, j.job_description, j.status,
 		j.headcount, j.salary_min, j.salary_max,
 		(SELECT count(*) FROM candidates c` + cand + `),
 		(SELECT count(*) FROM candidates c` + cand + ` AND c.current_status = ` + a.Add(string(StatusOnboarded)) + `),
@@ -23,10 +25,38 @@ func jobSelect(ctx context.Context, a *sqlArgs) string {
 
 func scanJob(row pgx.Row) (*Job, error) {
 	j := &Job{}
-	err := row.Scan(&j.ID, &j.Title, &j.Department, &j.ProjectTeamID, &j.ProjectTeamName, &j.BaseLocation,
+	err := row.Scan(&j.ID, &j.Title, &j.Department, &j.ProjectTeamID, &j.ProjectTeamName, &j.BaseLocation, &j.DistrictCode,
 		&j.JobDescription, &j.Status, &j.Headcount, &j.SalaryMin, &j.SalaryMax, &j.CandidateCount,
 		&j.OnboardedCount, &j.CreatedAt, &j.UpdatedAt)
 	return j, err
+}
+
+// loadJobDistricts fills DistrictName on the given vacancies with one query, through the district package, so a
+// vacancy and a candidate word a stored code the same way. A vacancy without a code is left alone.
+func (r *Repository) loadJobDistricts(ctx context.Context, jobs ...*Job) error {
+	codes := make([]string, 0, len(jobs))
+	for _, j := range jobs {
+		if j.DistrictCode != nil {
+			codes = append(codes, *j.DistrictCode)
+		}
+	}
+	if len(codes) == 0 {
+		return nil
+	}
+	names, err := district.DisplayNames(ctx, r.pool, codes)
+	if err != nil {
+		return err
+	}
+	for _, j := range jobs {
+		if j.DistrictCode == nil {
+			continue
+		}
+		if name, ok := names[*j.DistrictCode]; ok {
+			n := name
+			j.DistrictName = &n
+		}
+	}
+	return nil
 }
 
 // ListJobs lists vacancies, newest first.
@@ -43,6 +73,11 @@ func (r *Repository) ListJobs(ctx context.Context, f *JobFilter) ([]Job, error) 
 	if f.BaseLocation != "" {
 		conds = append(conds, "j.base_location = "+a.Add(f.BaseLocation))
 	}
+	// A code answers for itself and, when it is a province, for every city under it.
+	if code := strings.TrimSpace(f.DistrictCode); code != "" {
+		p := a.Add(code)
+		conds = append(conds, "(j.district_code = "+p+" OR j.district_code IN (SELECT d.code FROM districts d WHERE d.parent_code = "+p+"))")
+	}
 	rows, err := r.pool.Query(ctx, sql+where(conds...)+" ORDER BY j.created_at DESC, j.id DESC", a.vals...)
 	if err != nil {
 		return nil, fmt.Errorf("list jobs: %w", err)
@@ -56,7 +91,17 @@ func (r *Repository) ListJobs(ctx context.Context, f *JobFilter) ([]Job, error) 
 		}
 		out = append(out, *j)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	ptrs := make([]*Job, len(out))
+	for i := range out {
+		ptrs[i] = &out[i]
+	}
+	if err := r.loadJobDistricts(ctx, ptrs...); err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 // GetJob reads one vacancy.
@@ -69,6 +114,9 @@ func (r *Repository) GetJob(ctx context.Context, id int) (*Job, error) {
 	}
 	if err != nil {
 		return nil, fmt.Errorf("get job: %w", err)
+	}
+	if err := r.loadJobDistricts(ctx, j); err != nil {
+		return nil, err
 	}
 	return j, nil
 }
@@ -87,11 +135,14 @@ func (r *Repository) TeamExists(ctx context.Context, id int) (bool, error) {
 func (r *Repository) InsertJob(ctx context.Context, req *CreateJobRequest, headcount int) (int, error) {
 	var id int
 	err := r.pool.QueryRow(ctx, `
-		INSERT INTO job_vacancies (title, department, project_team_id, base_location, job_description, status,
+		INSERT INTO job_vacancies (title, department, project_team_id, base_location, district_code, job_description, status,
 			headcount, salary_min, salary_max)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
-		req.Title, req.Department, req.ProjectTeamID, req.BaseLocation, req.JobDescription, string(req.Status),
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
+		req.Title, req.Department, req.ProjectTeamID, nullable(req.BaseLocation), req.DistrictCode, req.JobDescription, string(req.Status),
 		headcount, req.SalaryMin, req.SalaryMax).Scan(&id)
+	if e := jobDistrictError(err); e != nil {
+		return 0, e
+	}
 	if err != nil {
 		return 0, fmt.Errorf("insert job: %w", err)
 	}
@@ -115,6 +166,9 @@ func (r *Repository) UpdateJobColumns(ctx context.Context, id int, sets []colVal
 		parts += s.Col + " = " + a.Add(s.Val) + ", "
 	}
 	tag, err := r.pool.Exec(ctx, "UPDATE job_vacancies SET "+parts+"updated_at = now() WHERE id = "+a.Add(id), a.vals...)
+	if e := jobDistrictError(err); e != nil {
+		return e
+	}
 	if err != nil {
 		return fmt.Errorf("update job: %w", err)
 	}

@@ -86,7 +86,9 @@ describe('ResumeArchivePage', () => {
     renderWithProviders(<ResumeArchivePage />)
     await userEvent.click(await screen.findByRole('button', { name: /查看该批记录 2023面试记录.xlsx/ }))
     await waitFor(() => expect(lastList()).toMatchObject({ batch_id: batch().batch_id }))
-    await userEvent.click(within(screen.getByText(/批次：2023面试记录.xlsx/).closest('.MuiChip-root') as HTMLElement).getByTestId('CancelIcon'))
+    // the chip of the batch browsed: antd's tag keeps the same closable mark, its own close icon
+    const chip = screen.getByText(/批次：2023面试记录.xlsx/).closest('.ant-tag') as HTMLElement
+    await userEvent.click(chip.querySelector('.ant-tag-close-icon') as HTMLElement)
     await waitFor(() => expect(lastList().batch_id).toBe(''))
   })
 
@@ -193,7 +195,8 @@ describe('ResumeArchivePage', () => {
       const update = vi.spyOn(archiveApi, 'updateBatch').mockResolvedValue(ok(batch()))
       const dialog = await openSettings()
       await userEvent.click(within(dialog).getByRole('combobox', { name: '保留期限' }))
-      await userEvent.click(await screen.findByRole('option', { name: '长期保留' }))
+      // the clickable option is the one the popup draws, titled with its label (the role="option" copy takes no click)
+      await userEvent.click(await screen.findByTitle('长期保留'))
       await userEvent.click(within(dialog).getByRole('button', { name: '保存' }))
       await waitFor(() => expect(update).toHaveBeenCalledWith(batch().batch_id, { retention_days: null }))
     })
@@ -210,6 +213,17 @@ describe('ResumeArchivePage', () => {
 })
 
 describe('importing a file', () => {
+  // antd keeps the clickable option in the popup and a hidden copy in the combobox's own listbox, so the option is
+  // taken the way the conventions describe: by the title the popup draws it with.
+  const pickOption = async (label: string) => {
+    const item = await waitFor(() => {
+      const node = document.querySelector(`.ant-select-item-option[title="${label}"]`)
+      if (!node) throw new Error(`option ${label} not open`)
+      return node as HTMLElement
+    })
+    await userEvent.click(item)
+  }
+
   const xlsx = () => new File(['x'], '新表.xlsx', { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
   const result = {
     batch_id: 'newbatchnewbatchnewbatchnewbatch', filename: '新表.xlsx', imported: 98, skipped_no_phone: 2, truncated_cells: 1, headers: ['日期', '姓名', '电话', '岗位', '面试评价'],
@@ -236,7 +250,7 @@ describe('importing a file', () => {
     const importFile = vi.spyOn(archiveApi, 'import').mockResolvedValue(ok(result))
     const dialog = await openDialog()
     await userEvent.click(within(dialog).getByRole('combobox', { name: '保留期限' }))
-    await userEvent.click(await screen.findByRole('option', { name: '长期保留' }))
+    await pickOption('长期保留')
     await userEvent.upload(within(dialog).getByLabelText('选择历史简历文件'), xlsx())
     await userEvent.click(within(dialog).getByRole('button', { name: '开始导入' }))
     await waitFor(() => expect(importFile).toHaveBeenCalledWith(expect.anything(), 0))

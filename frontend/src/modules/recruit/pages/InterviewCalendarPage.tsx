@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react'
-import { Box, Button, IconButton, ToggleButton, ToggleButtonGroup, Tooltip, Typography } from '@mui/material'
-import { ChevronLeft as PrevIcon, ChevronRight as NextIcon, Refresh as RefreshIcon } from '@mui/icons-material'
+import { Button, Tooltip } from 'antd'
+import { LeftOutlined as PrevIcon, RightOutlined as NextIcon, ReloadOutlined as RefreshIcon } from '@ant-design/icons'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ListPageShell } from '@/components'
+import { Box, Text } from '@/ui'
 import { useAuthStore } from '@/store/authStore'
 import { interviewApi, type CalendarItem } from '../api'
 import { CandidateDetailDrawer } from '../components/CandidateDetailDrawer'
@@ -49,33 +50,58 @@ export function InterviewCalendarPage() {
         <>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
             <Tooltip title={t('recruit.action.calPrev')}>
-              <IconButton size="small" aria-label={t('recruit.action.calPrev')} onClick={() => setCursor((c) => shiftCursor(view, c, -1))}><PrevIcon /></IconButton>
+              <Button
+                size="small"
+                icon={<PrevIcon aria-hidden />}
+                aria-label={t('recruit.action.calPrev')}
+                onClick={() => setCursor((c) => shiftCursor(view, c, -1))}
+              />
             </Tooltip>
-            <Button size="small" variant="outlined" onClick={() => setCursor(new Date())}>{t('recruit.action.today')}</Button>
+            <Button size="small" onClick={() => setCursor(new Date())}>{t('recruit.action.today')}</Button>
             <Tooltip title={t('recruit.action.calNext')}>
-              <IconButton size="small" aria-label={t('recruit.action.calNext')} onClick={() => setCursor((c) => shiftCursor(view, c, 1))}><NextIcon /></IconButton>
+              <Button
+                size="small"
+                icon={<NextIcon aria-hidden />}
+                aria-label={t('recruit.action.calNext')}
+                onClick={() => setCursor((c) => shiftCursor(view, c, 1))}
+              />
             </Tooltip>
           </Box>
-          <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 600 }}>{calendarTitle(t, view, cursor)}</Typography>
+          <Text variant="subtitle1" component="h2" sx={{ fontWeight: 600 }}>{calendarTitle(t, view, cursor)}</Text>
           <CreatorFilter value={creatorIds} onChange={setCreatorIds} />
         </>
       }
       actions={
         <>
-          <ToggleButtonGroup exclusive size="small" value={view} aria-label={t('recruit.label.calView')} onChange={(_, v: CalendarView | null) => v && setView(v)}>
-            {VIEWS.map((v) => <ToggleButton key={v} value={v} sx={{ px: 2 }}>{t(`recruit.label.${VIEW_KEYS[v]}`)}</ToggleButton>)}
-          </ToggleButtonGroup>
+          <Box role="group" aria-label={t('recruit.label.calView')} sx={{ display: 'flex', gap: 0.5 }}>
+            {VIEWS.map((v) => (
+              <Button
+                key={v}
+                size="small"
+                type={view === v ? 'primary' : 'default'}
+                aria-pressed={view === v}
+                style={{ paddingInline: 16 }}
+                onClick={() => setView(v)}
+              >
+                {t(`recruit.label.${VIEW_KEYS[v]}`)}
+              </Button>
+            ))}
+          </Box>
           <Tooltip title={t('common.action.refresh')}>
-            <IconButton size="small" onClick={refresh} aria-label={t('common.action.refresh')}>
-              <RefreshIcon fontSize="small" />
-            </IconButton>
+            <Button
+              size="small"
+              type="text"
+              icon={<RefreshIcon aria-hidden />}
+              aria-label={t('common.action.refresh')}
+              onClick={refresh}
+            />
           </Tooltip>
         </>
       }
     >
       <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column', gap: 1 }}>
         {loadFailed && !isLoading && <LoadErrorAlert onRetry={refresh} />}
-        <Box sx={{ flex: 1, minHeight: 0, overflow: 'auto', border: 1, borderColor: 'divider', borderRadius: 1 }}>
+        <Box sx={{ flex: 1, minHeight: 0, overflow: 'auto', border: '1px solid', borderColor: 'divider', borderRadius: 1 }}>
           {!loadFailed && <InterviewCalendarBody view={view} cursor={cursor} events={events} onPick={pick} />}
         </Box>
       </Box>

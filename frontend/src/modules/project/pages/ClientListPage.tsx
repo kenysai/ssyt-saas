@@ -1,29 +1,32 @@
 import { useState, useMemo, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Button, Form, Input, Modal, Tooltip } from 'antd'
 import {
-  Box,
-  Button,
-  Card,
-  TextField,
-  IconButton,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
-  InputAdornment,
-  Grid,
-  Tooltip,
-} from '@mui/material'
-import { Add as AddIcon, Edit as EditIcon, Delete as DeleteIcon, Search as SearchIcon, Upload as UploadIcon, Download as DownloadIcon, Refresh as RefreshIcon } from '@mui/icons-material'
-import { GridColDef, type GridSortModel } from '@mui/x-data-grid'
+  PlusOutlined as AddIcon,
+  EditOutlined as EditIcon,
+  DeleteOutlined as DeleteIcon,
+  UploadOutlined as UploadIcon,
+  DownloadOutlined as DownloadIcon,
+  ReloadOutlined as RefreshIcon,
+} from '@ant-design/icons'
+import type { ColumnDef, SortModel } from '@/components/table/types'
+import { Box } from '@/ui'
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import { clientApi, type Client, type CreateClientRequest, type ImportClientRow, type ImportClientResult, type ImportClientResultRow } from '../api'
-import { useToast, ConfirmDialog, ImportDialog, PageToolbar, DataTable, ListPageShell, DEFAULT_PAGE_SIZE } from '@/components'
+import { useToast, ConfirmDialog, ImportDialog, DataTable, ListPageShell, DEFAULT_PAGE_SIZE } from '@/components'
+import { FilterBar } from '@/components/antd/FilterBar'
+import { FilterInput } from '@/components/antd/FilterControls'
 import { useAuthStore } from '@/store/authStore'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { parseTableFile, cleanText, exportToExcel } from '@/utils/importFile'
 import { apiErrorMessage } from '@/utils/apiError'
 import { sortParams } from '@/utils/tableSort'
+
+// Two fields to a row from `sm` up, one below it; the address and the notes take a whole row.
+const FORM_GRID = { pt: 2, display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 1fr)' }, gap: 2 }
+// The grid spaces its rows itself, so a form item inside one adds no margin of its own.
+const NO_ITEM_MARGIN = { marginBottom: 0 }
+const FORM_WIDE = { gridColumn: '1 / -1' }
 
 const EMPTY_CLIENT_FORM = {
   name: '',
@@ -40,12 +43,14 @@ export function ClientListPage({ embedded = false }: { embedded?: boolean }) {
   const { t } = useTranslation()
   const [search, setSearch] = useState('')
   const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: DEFAULT_PAGE_SIZE })
-  const [sortModel, setSortModel] = useState<GridSortModel>([])
+  const [sortModel, setSortModel] = useState<SortModel>([])
   const debouncedSearch = useDebouncedValue(search)
   const [modalOpen, setModalOpen] = useState(false)
   const [editingClient, setEditingClient] = useState<Client | null>(null)
   const [deleteConfirm, setDeleteConfirm] = useState<Client | null>(null)
-  const [formData, setFormData] = useState(EMPTY_CLIENT_FORM)
+  // The dialog's values live in the form: it holds them, marks the name when it is empty, and hands over only a
+  // filled form.
+  const [form] = Form.useForm<typeof EMPTY_CLIENT_FORM>()
   const toast = useToast()
   const queryClient = useQueryClient()
   const hasPermission = useAuthStore(s => s.hasPermission)
@@ -107,7 +112,6 @@ export function ClientListPage({ embedded = false }: { embedded?: boolean }) {
       toast.success(t('project.client.toast.createSuccess'))
       invalidateClients()
       setModalOpen(false)
-      resetForm()
     },
     onError: (e: unknown) => toast.error(apiErrorMessage(e, t('project.client.toast.createFailed'))),
   })
@@ -119,7 +123,6 @@ export function ClientListPage({ embedded = false }: { embedded?: boolean }) {
       invalidateClients()
       setModalOpen(false)
       setEditingClient(null)
-      resetForm()
     },
     onError: (e: unknown) => toast.error(apiErrorMessage(e, t('project.client.toast.updateFailed'))),
   })
@@ -134,37 +137,30 @@ export function ClientListPage({ embedded = false }: { embedded?: boolean }) {
     onError: (e: unknown) => toast.error(apiErrorMessage(e, t('project.client.toast.deleteFailed'))),
   })
 
-  const resetForm = () => setFormData(EMPTY_CLIENT_FORM)
-
   const handleOpenModal = useCallback((client?: Client) => {
-    if (client) {
-      setEditingClient(client)
-      setFormData({
-        name: client.name || '',
-        short_name: client.short_name || '',
-        industry: client.industry || '',
-        contact_person: client.contact_person || '',
-        contact_email: client.contact_email || '',
-        contact_phone: client.contact_phone || '',
-        address: client.address || '',
-        notes: client.notes || '',
-      })
-    } else {
-      setEditingClient(null)
-      setFormData(EMPTY_CLIENT_FORM)
-    }
+    if (client) setEditingClient(client)
+    else setEditingClient(null)
+    // Every opening starts from the row being edited, or from an empty client.
+    form.setFieldsValue(client
+      ? {
+          name: client.name || '',
+          short_name: client.short_name || '',
+          industry: client.industry || '',
+          contact_person: client.contact_person || '',
+          contact_email: client.contact_email || '',
+          contact_phone: client.contact_phone || '',
+          address: client.address || '',
+          notes: client.notes || '',
+        }
+      : EMPTY_CLIENT_FORM)
     setModalOpen(true)
-  }, [])
+  }, [form])
 
-  const handleSubmit = () => {
-    if (!formData.name) {
-      toast.error(t('project.client.toast.nameRequired'))
-      return
-    }
+  const handleSubmit = (values: typeof EMPTY_CLIENT_FORM) => {
     if (editingClient) {
-      updateMutation.mutate({ id: editingClient.id, data: formData })
+      updateMutation.mutate({ id: editingClient.id, data: values })
     } else {
-      createMutation.mutate(formData)
+      createMutation.mutate(values)
     }
   }
 
@@ -226,7 +222,7 @@ export function ClientListPage({ embedded = false }: { embedded?: boolean }) {
     }
   }
 
-  const columns: GridColDef[] = useMemo(() => [
+  const columns: ColumnDef[] = useMemo(() => [
     { field: 'name', headerName: t('project.client.column.name'), flex: 1.2, minWidth: 160 },
     { field: 'short_name', headerName: t('project.client.column.shortName'), width: 100 },
     { field: 'industry', headerName: t('project.client.column.industry'), width: 110 },
@@ -242,14 +238,23 @@ export function ClientListPage({ embedded = false }: { embedded?: boolean }) {
       renderCell: (params) => (
         <Box>
           {canEdit && (
-            <IconButton size="small" onClick={() => handleOpenModal(params.row)}>
-              <EditIcon fontSize="small" />
-            </IconButton>
+            <Button
+              type="text"
+              size="small"
+              aria-label={t('common.action.edit')}
+              icon={<EditIcon aria-hidden />}
+              onClick={() => handleOpenModal(params.row)}
+            />
           )}
           {canDelete && (
-            <IconButton size="small" color="error" onClick={() => setDeleteConfirm(params.row)}>
-              <DeleteIcon fontSize="small" />
-            </IconButton>
+            <Button
+              type="text"
+              size="small"
+              danger
+              aria-label={t('common.action.delete')}
+              icon={<DeleteIcon aria-hidden />}
+              onClick={() => setDeleteConfirm(params.row)}
+            />
           )}
         </Box>
       ),
@@ -259,28 +264,31 @@ export function ClientListPage({ embedded = false }: { embedded?: boolean }) {
   const actions = (
     <>
       <Tooltip title={t('common.action.refresh')}>
-        <IconButton size="small" onClick={invalidateClients} aria-label={t('common.action.refresh')}>
-          <RefreshIcon fontSize="small" />
-        </IconButton>
+        <Button
+          type="text"
+          size="small"
+          onClick={invalidateClients}
+          aria-label={t('common.action.refresh')}
+          icon={<RefreshIcon aria-hidden />}
+        />
       </Tooltip>
-      <Button variant="outlined" startIcon={<DownloadIcon />} onClick={handleExport} disabled={exporting}>{t('common.action.export')}</Button>
+      <Button icon={<DownloadIcon aria-hidden />} onClick={handleExport} disabled={exporting}>{t('common.action.export')}</Button>
       {canCreate && (
         <>
-          <Button variant="outlined" startIcon={<UploadIcon />} onClick={openImport}>{t('project.client.action.import')}</Button>
-          <Button variant="contained" startIcon={<AddIcon />} onClick={() => handleOpenModal()}>{t('project.client.action.add')}</Button>
+          <Button icon={<UploadIcon aria-hidden />} onClick={openImport}>{t('project.client.action.import')}</Button>
+          <Button type="primary" icon={<AddIcon aria-hidden />} onClick={() => handleOpenModal()}>{t('project.client.action.add')}</Button>
         </>
       )}
     </>
   )
 
   const filterNode = (
-    <TextField
-      placeholder={t('project.client.filter.search')}
+    <FilterInput
+      label={t('project.client.filter.search')}
       size="small"
       value={search}
       onChange={(e) => { setSearch(e.target.value); resetPage() }}
-      sx={{ width: 200 }}
-      slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon /></InputAdornment> } }}
+      style={{ width: 200 }}
     />
   )
 
@@ -288,11 +296,11 @@ export function ClientListPage({ embedded = false }: { embedded?: boolean }) {
     <>
       {embedded ? (
         <Box>
-          <PageToolbar
+          <FilterBar
             filters={filterNode}
             actions={actions}
           />
-          <Card sx={{ border: 'none', boxShadow: 'none' }}>
+          <Box>
             <Box sx={{ height: 480 }}>
               <DataTable
                 rows={clients}
@@ -307,7 +315,7 @@ export function ClientListPage({ embedded = false }: { embedded?: boolean }) {
                 loading={loading}
               />
             </Box>
-          </Card>
+          </Box>
         </Box>
       ) : (
         <ListPageShell filters={filterNode} actions={actions}>
@@ -326,89 +334,56 @@ export function ClientListPage({ embedded = false }: { embedded?: boolean }) {
         </ListPageShell>
       )}
 
-      <Dialog open={modalOpen} onClose={() => setModalOpen(false)} maxWidth="md" fullWidth>
-        <DialogTitle>{editingClient ? t('project.client.dialog.edit') : t('project.client.dialog.add')}</DialogTitle>
-        <DialogContent>
-          <Box sx={{ pt: 2 }}>
-            <Grid container spacing={2}>
-              <Grid size={{ xs: 12, sm: 6 }}>
-                <TextField
-                  label={t('project.client.field.name')}
-                  required
-                  value={formData.name}
-                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                  fullWidth
-                />
-              </Grid>
-              <Grid size={{ xs: 12, sm: 6 }}>
-                <TextField
-                  label={t('project.client.field.shortName')}
-                  value={formData.short_name}
-                  onChange={(e) => setFormData({ ...formData, short_name: e.target.value })}
-                  fullWidth
-                />
-              </Grid>
-              <Grid size={{ xs: 12, sm: 6 }}>
-                <TextField
-                  label={t('project.client.field.industry')}
-                  value={formData.industry}
-                  onChange={(e) => setFormData({ ...formData, industry: e.target.value })}
-                  fullWidth
-                />
-              </Grid>
-              <Grid size={{ xs: 12, sm: 6 }}>
-                <TextField
-                  label={t('project.client.field.contact')}
-                  value={formData.contact_person}
-                  onChange={(e) => setFormData({ ...formData, contact_person: e.target.value })}
-                  fullWidth
-                />
-              </Grid>
-              <Grid size={{ xs: 12, sm: 6 }}>
-                <TextField
-                  label={t('project.client.field.email')}
-                  type="email"
-                  value={formData.contact_email}
-                  onChange={(e) => setFormData({ ...formData, contact_email: e.target.value })}
-                  fullWidth
-                />
-              </Grid>
-              <Grid size={{ xs: 12, sm: 6 }}>
-                <TextField
-                  label={t('project.client.field.phone')}
-                  value={formData.contact_phone}
-                  onChange={(e) => setFormData({ ...formData, contact_phone: e.target.value })}
-                  fullWidth
-                />
-              </Grid>
-              <Grid size={{ xs: 12 }}>
-                <TextField
-                  label={t('project.client.field.address')}
-                  value={formData.address}
-                  onChange={(e) => setFormData({ ...formData, address: e.target.value })}
-                  fullWidth
-                />
-              </Grid>
-              <Grid size={{ xs: 12 }}>
-                <TextField
-                  label={t('project.client.field.notes')}
-                  multiline
-                  rows={2}
-                  value={formData.notes}
-                  onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
-                  fullWidth
-                />
-              </Grid>
-            </Grid>
-          </Box>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setModalOpen(false)}>{t('common.action.cancel')}</Button>
-          <Button variant="contained" onClick={handleSubmit} disabled={createMutation.isPending || updateMutation.isPending}>
+      <Modal
+        open={modalOpen}
+        title={editingClient ? t('project.client.dialog.edit') : t('project.client.dialog.add')}
+        width={800}
+        onCancel={() => setModalOpen(false)}
+        footer={[
+          <Button key="cancel" onClick={() => setModalOpen(false)}>{t('common.action.cancel')}</Button>,
+          <Button key="ok" type="primary" onClick={() => form.submit()} disabled={createMutation.isPending || updateMutation.isPending}>
             {editingClient ? t('project.client.dialog.update') : t('common.action.create')}
-          </Button>
-        </DialogActions>
-      </Dialog>
+          </Button>,
+        ]}
+      >
+        <Form form={form} layout="vertical" onFinish={handleSubmit} initialValues={EMPTY_CLIENT_FORM}>
+          <Box sx={FORM_GRID}>
+            <Form.Item
+              name="name"
+              label={t('project.client.field.name')}
+              style={NO_ITEM_MARGIN}
+              rules={[{ required: true, message: t('project.client.toast.nameRequired') }]}
+            >
+              <Input />
+            </Form.Item>
+            <Form.Item name="short_name" label={t('project.client.field.shortName')} style={NO_ITEM_MARGIN}>
+              <Input />
+            </Form.Item>
+            <Form.Item name="industry" label={t('project.client.field.industry')} style={NO_ITEM_MARGIN}>
+              <Input />
+            </Form.Item>
+            <Form.Item name="contact_person" label={t('project.client.field.contact')} style={NO_ITEM_MARGIN}>
+              <Input />
+            </Form.Item>
+            <Form.Item name="contact_email" label={t('project.client.field.email')} style={NO_ITEM_MARGIN}>
+              <Input type="email" />
+            </Form.Item>
+            <Form.Item name="contact_phone" label={t('project.client.field.phone')} style={NO_ITEM_MARGIN}>
+              <Input />
+            </Form.Item>
+            <Box sx={FORM_WIDE}>
+              <Form.Item name="address" label={t('project.client.field.address')} style={NO_ITEM_MARGIN}>
+                <Input />
+              </Form.Item>
+            </Box>
+            <Box sx={FORM_WIDE}>
+              <Form.Item name="notes" label={t('project.client.field.notes')} style={NO_ITEM_MARGIN}>
+                <Input.TextArea autoSize={{ minRows: 2 }} />
+              </Form.Item>
+            </Box>
+          </Box>
+        </Form>
+      </Modal>
 
       <ConfirmDialog
         open={!!deleteConfirm}

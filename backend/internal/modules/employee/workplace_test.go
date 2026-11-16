@@ -2,7 +2,6 @@ package employee
 
 import (
 	"errors"
-	"reflect"
 	"strings"
 	"testing"
 
@@ -82,6 +81,55 @@ func TestSameInt(t *testing.T) {
 	}
 }
 
+func TestSelectCity(t *testing.T) {
+	cases := []struct {
+		name        string
+		code, text  *string
+		wantCode    *string
+		wantText    *string
+		wantChanged bool
+		wantErr     error
+	}{
+		{"neither channel is mentioned: the Base地 stays as it is", nil, nil, nil, nil, false, nil},
+		{"a code", strp("330100"), nil, strp("330100"), nil, true, nil},
+		{"a code is trimmed", strp(" 330100 "), nil, strp("330100"), nil, true, nil},
+		{"a text", nil, strp("  杭州 "), nil, strp("杭州"), true, nil},
+		{"a text of spaces is none", nil, strp("  "), nil, nil, true, nil},
+		{"an empty code clears both", strp(""), nil, nil, nil, true, nil},
+		{"an empty code with a text stores the text", strp(""), strp("杭州"), nil, strp("杭州"), true, nil},
+		{"both channels carrying a value is refused", strp("330100"), strp("杭州"), nil, nil, false, ErrEmployeeCityConflict},
+		{"a blank text beside a code is not a second channel", strp("330100"), strp("   "), strp("330100"), nil, true, nil},
+		{"a text that is too long is refused before anything else", nil, strp(strings.Repeat("城", 51)), nil, nil, false, ErrBaseCityTooLong},
+	}
+	for _, c := range cases {
+		got, changed, err := selectCity(c.code, c.text)
+		if !errors.Is(err, c.wantErr) || (err == nil) != (c.wantErr == nil) {
+			t.Errorf("%s: err = %v, want %v", c.name, err, c.wantErr)
+			continue
+		}
+		if changed != c.wantChanged || !sameString(got.code, c.wantCode) || !sameString(got.text, c.wantText) {
+			t.Errorf("%s: got code=%v text=%v changed=%v, want code=%v text=%v changed=%v",
+				c.name, deref(got.code), deref(got.text), changed, deref(c.wantCode), deref(c.wantText), c.wantChanged)
+		}
+	}
+	// the result never aliases the request, so a caller changing it later cannot change the employee
+	req := strp("330100")
+	got, _, err := selectCity(req, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	*req = "330200"
+	if *got.code != "330100" {
+		t.Fatal("selectCity returned the request's pointer")
+	}
+}
+
+func TestSameString(t *testing.T) {
+	if !sameString(nil, nil) || !sameString(strp("a"), strp("a")) || sameString(strp("a"), nil) || sameString(nil, strp("a")) || sameString(strp("a"), strp("b")) {
+		t.Fatal("sameString is wrong")
+	}
+}
+
 func TestCheckWorkplace(t *testing.T) {
 	active := &workplaceRef{ID: 1, Name: "A", IsActive: true}
 	inactive := &workplaceRef{ID: 2, Name: "B", IsActive: false}
@@ -102,61 +150,6 @@ func TestCheckWorkplace(t *testing.T) {
 		if got := checkWorkplace(c.ref, c.newlyChosen); !errors.Is(got, c.want) || (got == nil) != (c.want == nil) {
 			t.Errorf("%s: got %v, want %v", c.name, got, c.want)
 		}
-	}
-}
-
-func TestMergeBaseCitySuggestions(t *testing.T) {
-	s := func(v string, n int, listed bool) BaseCitySuggestion {
-		return BaseCitySuggestion{Value: v, Count: n, Listed: listed}
-	}
-	cases := []struct {
-		name   string
-		listed []string
-		used   []BaseCitySuggestion
-		want   []BaseCitySuggestion
-	}{
-		{"nothing", nil, nil, []BaseCitySuggestion{}},
-		{
-			"listed cities keep the list order and are offered with no employee",
-			[]string{"北京", "上海"}, nil,
-			[]BaseCitySuggestion{s("北京", 0, true), s("上海", 0, true)},
-		},
-		{
-			"used texts of a listed city are counted together under the listed spelling",
-			[]string{"北京", "Shanghai"},
-			[]BaseCitySuggestion{s("北 京", 2, false), s("北京", 3, false), s("shanghai", 1, false), s("SHANG HAI", 4, false)},
-			[]BaseCitySuggestion{s("北京", 5, true), s("Shanghai", 5, true)},
-		},
-		{
-			"unlisted texts follow, most used first, then by text",
-			[]string{"北京"},
-			[]BaseCitySuggestion{s("杭州", 1, false), s("成都", 3, false), s("武汉", 1, false), s("北京", 1, false)},
-			[]BaseCitySuggestion{s("北京", 1, true), s("成都", 3, false), s("杭州", 1, false), s("武汉", 1, false)},
-		},
-		{
-			"an unlisted city written several ways is shown as its most used form, with the total",
-			nil,
-			[]BaseCitySuggestion{s("new york", 1, false), s("New York", 3, false), s("NEWYORK", 2, false)},
-			[]BaseCitySuggestion{s("New York", 6, false)},
-		},
-		{
-			"a tie between forms picks the smaller text, so the answer does not depend on the order of rows",
-			nil,
-			[]BaseCitySuggestion{s("b c", 2, false), s("B C", 2, false)},
-			[]BaseCitySuggestion{s("B C", 4, false)},
-		},
-	}
-	for _, c := range cases {
-		got := mergeBaseCitySuggestions(c.listed, c.used)
-		if !reflect.DeepEqual(got, c.want) {
-			t.Errorf("%s:\n got %v\nwant %v", c.name, got, c.want)
-		}
-	}
-	// the tie rule really is order independent
-	a := mergeBaseCitySuggestions(nil, []BaseCitySuggestion{s("b c", 2, false), s("B C", 2, false)})
-	b := mergeBaseCitySuggestions(nil, []BaseCitySuggestion{s("B C", 2, false), s("b c", 2, false)})
-	if !reflect.DeepEqual(a, b) {
-		t.Fatalf("order dependent: %v vs %v", a, b)
 	}
 }
 

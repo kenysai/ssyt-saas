@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/render'
 import { useAuthStore } from '@/store/authStore'
@@ -34,9 +34,21 @@ const show = (assignments: ProjectAssignment[] = []) => {
   renderWithProviders(<JoinProjectDialog employee={{ id: 1, name: '程祥' }} onClose={() => {}} onDone={() => {}} />)
 }
 
+// antd keeps the clickable option in the popup and a hidden copy in the combobox's own listbox, so the option is
+// picked the way the conventions describe: by the title the popup draws it with.
 const pick = async (name: string) => {
   await userEvent.click(screen.getByRole('combobox', { name: /项目/ }))
-  await userEvent.click(await screen.findByRole('option', { name }))
+  await userEvent.click(await screen.findByTitle(name))
+}
+// the projects the popup offers, in its order
+const offeredOptions = async () => {
+  await userEvent.click(screen.getByRole('combobox', { name: /项目/ }))
+  const nodes = await waitFor(() => {
+    const found = Array.from(document.querySelectorAll('.ant-select-item-option'))
+    if (found.length === 0) throw new Error('the project list is not open')
+    return found
+  })
+  return nodes.map((node) => node.getAttribute('title'))
 }
 
 describe('JoinProjectDialog', () => {
@@ -62,8 +74,8 @@ describe('JoinProjectDialog', () => {
     const create = vi.spyOn(allocationApi, 'createAssignment').mockResolvedValue(ok({}) as never)
     show()
     await userEvent.click(screen.getByRole('combobox', { name: /项目/ }))
-    expect(screen.queryByRole('option', { name: /已完项目/ })).not.toBeInTheDocument()
-    await userEvent.click(await screen.findByRole('option', { name: '甲项目 (P-1)' }))
+    expect(screen.queryByTitle('已完项目')).not.toBeInTheDocument()
+    await userEvent.click(await screen.findByTitle('甲项目 (P-1)'))
     expect(screen.getByText('该员工当前没有并行项目，占比默认 100%')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: '确认' }))
     await waitFor(() => expect(create).toHaveBeenCalled())
@@ -75,8 +87,7 @@ describe('JoinProjectDialog', () => {
     as(['allocation:edit'])
     show([current(70, 2, '乙项目', 100)])
     await waitFor(() => expect(allocationApi.listAssignments).toHaveBeenCalled())
-    await userEvent.click(screen.getByRole('combobox', { name: /项目/ }))
-    const offered = (await screen.findAllByRole('option')).map((o) => o.textContent)
+    const offered = await offeredOptions()
     expect(offered).toEqual(['甲项目 (P-1)', '丙项目'])
   })
 
@@ -103,7 +114,8 @@ describe('JoinProjectDialog', () => {
     show()
     await pick('甲项目 (P-1)')
     await userEvent.click(screen.getByRole('button', { name: '确认' }))
-    expect(await screen.findByText(/乙项目/)).toBeInTheDocument()
+    // the message is the toast's: the project list behind the dialog still holds the name too
+    expect(await within(await screen.findByTestId('toast-region')).findByText(/乙项目/)).toBeInTheDocument()
   })
 
   it('cannot be submitted before a project is chosen', async () => {

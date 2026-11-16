@@ -1,11 +1,13 @@
-import { Alert, Box, Button, Chip, CircularProgress, IconButton, Tooltip, Typography } from '@mui/material'
-import { ContentCopy as CopyIcon } from '@mui/icons-material'
+import { Alert, Button, Tag, Tooltip } from 'antd'
+import { CopyOutlined as CopyIcon } from '@ant-design/icons'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { DetailDrawer, DetailField, DetailSection, useToast } from '@/components'
+import { Box, Loading, Text } from '@/ui'
 import { auditApi, type AuditEvent } from '../api'
 import { useAuditLabels } from '../labels'
 import { formatAuditTime, outcomeColor } from '../utils'
+import { listJoin } from '@/utils/list'
 
 // One event in full. The columns of the row are known at once; the rest (who, with what roles, from which
 // browser, the details) is read from the event itself.
@@ -41,10 +43,10 @@ export function AuditEventDrawer({ event, onClose }: { event: AuditEvent | null;
             <DetailField label={t('audit.drawer.time')}>{formatAuditTime(e.occurred_at)}</DetailField>
             <DetailField label={t('audit.column.category')}>{labels.category(e.category)}</DetailField>
             <DetailField label={t('audit.column.action')}>
-              {labels.action(e.action)} <Typography component="span" variant="caption" color="text.secondary">({e.action})</Typography>
+              {labels.action(e.action)} <Text component="span" variant="caption" color="text.secondary">({e.action})</Text>
             </DetailField>
             <DetailField label={t('audit.column.outcome')}>
-              <Chip size="small" color={outcomeColor(e.outcome)} label={labels.outcome(e.outcome)} />
+              <Tag color={outcomeColor(e.outcome)}>{labels.outcome(e.outcome)}</Tag>
             </DetailField>
             <DetailField label={t('audit.drawer.status')}>{e.status ? String(e.status) : none}</DetailField>
             {e.repeat_count > 1 && <DetailField label={t('audit.drawer.summary')}>{t('audit.repeat', { count: e.repeat_count })}</DetailField>}
@@ -58,7 +60,7 @@ export function AuditEventDrawer({ event, onClose }: { event: AuditEvent | null;
             {full && (
               <>
                 {full.employee_id != null && <DetailField label={t('audit.drawer.employeeId')}>{String(full.employee_id)}</DetailField>}
-                {full.roles && full.roles.length > 0 && <DetailField label={t('audit.drawer.roles')}>{full.roles.join(', ')}</DetailField>}
+                {full.roles && full.roles.length > 0 && <DetailField label={t('audit.drawer.roles')}>{listJoin(full.roles)}</DetailField>}
                 {full.data_scope && <DetailField label={t('audit.drawer.dataScope')}>{full.data_scope}</DetailField>}
                 {full.user_agent && <DetailField label={t('audit.drawer.userAgent')}>{full.user_agent}</DetailField>}
               </>
@@ -75,20 +77,22 @@ export function AuditEventDrawer({ event, onClose }: { event: AuditEvent | null;
             <DetailField label={t('audit.drawer.requestId')}>
               {e.request_id ? (
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                  <Typography variant="body2" sx={{ fontFamily: 'monospace' }}>{e.request_id}</Typography>
+                  <Text variant="body2" sx={{ fontFamily: 'monospace' }}>{e.request_id}</Text>
                   <Tooltip title={t('common.action.copy')}>
-                    <IconButton size="small" aria-label={t('common.action.copy')} onClick={copyRequestId}><CopyIcon fontSize="inherit" /></IconButton>
+                    <Button type="text" size="small" aria-label={t('common.action.copy')} icon={<CopyIcon aria-hidden />} onClick={copyRequestId} />
                   </Tooltip>
                 </Box>
               ) : none}
             </DetailField>
           </DetailSection>
 
-          {isLoading && <Box sx={{ display: 'flex', justifyContent: 'center', py: 2 }}><CircularProgress size={24} /></Box>}
+          {isLoading && <Loading size="small" sx={{ py: 2 }} />}
           {isError && (
-            <Alert severity="error" action={<Button color="inherit" size="small" onClick={() => refetch()}>{t('common.action.reload')}</Button>}>
-              {t('audit.drawer.loadFailed')}
-            </Alert>
+            <Alert
+              type="error"
+              title={t('audit.drawer.loadFailed')}
+              action={<Button size="small" onClick={() => refetch()}>{t('common.action.reload')}</Button>}
+            />
           )}
           {full && (
             <DetailSection title={t('audit.drawer.details')}>
@@ -96,12 +100,12 @@ export function AuditEventDrawer({ event, onClose }: { event: AuditEvent | null;
                 <Box
                   component="pre"
                   aria-label={t('audit.drawer.details')}
-                  sx={{ m: 0, p: 1.5, bgcolor: 'grey.50', border: '1px solid', borderColor: 'divider', borderRadius: '10px', fontSize: '0.8125rem', whiteSpace: 'pre-wrap', wordBreak: 'break-all', maxHeight: 320, overflow: 'auto' }}
+                  sx={{ m: 0, p: 1.5, bgcolor: 'grey.50', border: '1px solid', borderColor: 'divider', borderRadius: '12px', fontSize: '0.8125rem', whiteSpace: 'pre-wrap', wordBreak: 'break-all', maxHeight: 320, overflow: 'auto' }}
                 >
                   {JSON.stringify(full.details, null, 2)}
                 </Box>
               ) : (
-                <Typography variant="body2" color="text.secondary">{t('audit.drawer.noDetails')}</Typography>
+                <Text variant="body2" color="text.secondary">{t('audit.drawer.noDetails')}</Text>
               )}
             </DetailSection>
           )}

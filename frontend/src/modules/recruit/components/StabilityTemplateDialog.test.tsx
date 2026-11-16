@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/render'
 import { SAMPLE_STABILITY_TEMPLATE, teamApi, type ProjectTeam } from '../api'
@@ -40,7 +40,9 @@ describe('StabilityTemplateDialog', () => {
   it('keeps the questions when the overwrite is declined', async () => {
     renderWithProviders(<StabilityTemplateDialog team={team(['Mine'])} onClose={() => {}} />)
     await userEvent.click(screen.getByRole('button', { name: '填入示例模板' }))
-    await userEvent.click(screen.getByRole('button', { name: '取消', hidden: false }))
+    // the confirm is the top layer, drawn over the template dialog which has a 取消 of its own
+    const confirm = screen.getAllByRole('dialog').at(-1) as HTMLElement
+    await userEvent.click(within(confirm).getByRole('button', { name: '取消' }))
     expect(questionValues()).toEqual(['Mine'])
   })
 })

@@ -41,7 +41,8 @@ describe('RecruitReportPage', () => {
 
   it('opens on the overview and offers the tabs, without the efficiency tab to who may not see it', async () => {
     renderWithProviders(<RecruitReportPage />, { route: '/hr/overview' })
-    const tabs = screen.getByRole('tablist', { name: '招聘报表页签' })
+    // antd names the tab strip's wrapper and draws the tablist inside it
+    const tabs = within(screen.getByLabelText('招聘报表页签')).getByRole('tablist')
     expect(within(tabs).getAllByRole('tab').map((x) => x.textContent)).toEqual(['概览', '日报', '周报', '月报', '分析'])
     expect(within(tabs).getByRole('tab', { name: '概览', selected: true })).toBeInTheDocument()
     expect(await screen.findByTestId('kpi-open-jobs')).toBeInTheDocument()

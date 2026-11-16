@@ -1,10 +1,10 @@
-import { useState } from 'react'
-import { Box, Chip, LinearProgress, Paper, Popper, Typography } from '@mui/material'
+import { Popover, Progress, Tag } from 'antd'
 import { useTranslation } from 'react-i18next'
 import type { CandidateListItem } from '../api'
 import { readMandatory, readScore } from '../analysis'
 import { scoreTone } from '../utils'
 import { AnalysisStateChip } from './AnalysisStateChip'
+import { Box, Text } from '@/ui'
 
 type Candidate = Pick<
   CandidateListItem,
@@ -17,14 +17,20 @@ interface AIScoreHoverCardProps {
   retrying?: boolean
 }
 
+// The tone of the score as a tag colour: antd has no `info`, only `processing`.
+const SCORE_TAG_COLORS: Record<string, string> = { success: 'success', info: 'processing', warning: 'warning', error: 'error', default: 'default' }
+
+// The assessment is read, not clicked: it never takes the pointer, so it closes as soon as the pointer leaves the score.
+const PANEL_STYLES = { container: { padding: 0, pointerEvents: 'none' as const } }
+
 function Dimension({ label, value }: { label: string; value: number | null }) {
   return (
     <Box sx={{ flex: 1, bgcolor: 'action.hover', borderRadius: 1, px: 1, py: 0.75 }}>
       <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
-        <Typography variant="caption" color="text.secondary">{label}</Typography>
-        <Typography variant="caption" sx={{ fontWeight: 600 }}>{value ?? '-'}</Typography>
+        <Text variant="caption" color="text.secondary">{label}</Text>
+        <Text variant="caption" sx={{ fontWeight: 600 }}>{value ?? '-'}</Text>
       </Box>
-      <LinearProgress variant="determinate" value={value ?? 0} sx={{ mt: 0.5, height: 4, borderRadius: 2 }} />
+      <Progress percent={value ?? 0} size="small" showInfo={false} style={{ marginTop: 4 }} />
     </Box>
   )
 }
@@ -33,8 +39,8 @@ function Bullets({ title, color, items }: { title: string; color: string; items:
   if (items.length === 0) return null
   return (
     <Box>
-      <Typography variant="caption" sx={{ fontWeight: 600, color }}>{title}</Typography>
-      <Box component="ul" sx={{ m: 0, pl: 2.25, typography: 'caption' }}>
+      <Text variant="caption" sx={{ fontWeight: 600, color }}>{title}</Text>
+      <Box component="ul" sx={{ m: 0, pl: 2.25, fontSize: 12, lineHeight: 1.4 }}>
         {items.map((x, i) => <li key={i}>{x}</li>)}
       </Box>
     </Box>
@@ -46,7 +52,6 @@ function Bullets({ title, color, items }: { title: string; color: string; items:
 // the interview advice. Nothing in it is read without a guard (the stored JSON can be empty or of an older shape).
 export function AIScoreHoverCard({ candidate, onRetry, retrying }: AIScoreHoverCardProps) {
   const { t } = useTranslation()
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null)
 
   if (candidate.analysis_status !== 'done') {
     return (
@@ -65,29 +70,19 @@ export function AIScoreHoverCard({ candidate, onRetry, retrying }: AIScoreHoverC
   const ai = readScore(candidate.ai_parsed_info)
   const mandatory = readMandatory(candidate.ai_mandatory_check)
   const unmet = mandatory.items.filter((i) => !i.met)
-  const open = (e: React.SyntheticEvent<HTMLElement>) => setAnchor(e.currentTarget)
-  const close = () => setAnchor(null)
 
   return (
-    <>
-      <Chip
-        size="small"
-        variant="outlined"
-        color={scoreTone(score)}
-        label={score}
-        onMouseEnter={open}
-        onMouseLeave={close}
-        onFocus={open}
-        onBlur={close}
-        tabIndex={0}
-        sx={{ cursor: 'help' }}
-      />
-      <Popper open={!!anchor} anchorEl={anchor} placement="bottom" sx={{ zIndex: (th) => th.zIndex.tooltip, pointerEvents: 'none' }}
-        modifiers={[{ name: 'flip', enabled: true }, { name: 'preventOverflow', options: { padding: 8 } }, { name: 'offset', options: { offset: [0, 8] } }]}>
-        <Paper elevation={8} sx={{ width: 420, maxWidth: '92vw', maxHeight: '80vh', overflow: 'auto', p: 2, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+    <Popover
+      trigger={['hover', 'focus']}
+      placement="bottom"
+      destroyOnHidden
+      mouseLeaveDelay={0}
+      styles={PANEL_STYLES}
+      content={(
+        <Box sx={{ width: 420, maxWidth: '92vw', maxHeight: '80vh', overflow: 'auto', p: 2, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
           <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <Typography variant="subtitle2">{t('recruit.intake.hover.title', { name: candidate.name })}</Typography>
-            <Chip size="small" variant="outlined" color={scoreTone(score)} label={t('recruit.intake.hover.overall', { score })} />
+            <Text variant="subtitle2">{t('recruit.intake.hover.title', { name: candidate.name })}</Text>
+            <Tag color={SCORE_TAG_COLORS[scoreTone(score)]}>{t('recruit.intake.hover.overall', { score })}</Tag>
           </Box>
           {ai ? (
             <>
@@ -101,30 +96,32 @@ export function AIScoreHoverCard({ candidate, onRetry, retrying }: AIScoreHoverC
               {unmet.length > 0 && (
                 <Box>
                   <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <Typography variant="caption" sx={{ fontWeight: 600 }} color="error.main">{t('recruit.intake.hover.unmetTitle')}</Typography>
-                    <Typography variant="caption" color="error.main">{t('recruit.intake.hover.unmetCount', { count: unmet.length })}</Typography>
+                    <Text variant="caption" sx={{ fontWeight: 600 }} color="error.main">{t('recruit.intake.hover.unmetTitle')}</Text>
+                    <Text variant="caption" color="error.main">{t('recruit.intake.hover.unmetCount', { count: unmet.length })}</Text>
                   </Box>
                   {unmet.slice(0, 4).map((it, i) => (
                     <Box key={i} sx={{ border: 1, borderColor: 'error.light', borderRadius: 1, px: 1, py: 0.5, mt: 0.5 }}>
-                      <Typography variant="caption" component="div">{it.requirement}</Typography>
-                      {it.evidence && <Typography variant="caption" color="text.secondary" component="div">{t('recruit.intake.mandatory.evidence', { text: it.evidence })}</Typography>}
+                      <Text variant="caption" component="div">{it.requirement}</Text>
+                      {it.evidence && <Text variant="caption" color="text.secondary" component="div">{t('recruit.intake.mandatory.evidence', { text: it.evidence })}</Text>}
                     </Box>
                   ))}
-                  {mandatory.summary && <Typography variant="caption" color="error.main" component="div" sx={{ mt: 0.5 }}>{mandatory.summary}</Typography>}
+                  {mandatory.summary && <Text variant="caption" color="error.main" component="div" sx={{ mt: 0.5 }}>{mandatory.summary}</Text>}
                 </Box>
               )}
               {ai.interview_suggestions && (
                 <Box>
-                  <Typography variant="caption" sx={{ fontWeight: 600 }} color="secondary.main">{t('recruit.intake.eval.suggestions')}</Typography>
-                  <Typography variant="caption" component="div" sx={{ whiteSpace: 'pre-wrap', maxHeight: 176, overflow: 'auto' }}>{ai.interview_suggestions}</Typography>
+                  <Text variant="caption" sx={{ fontWeight: 600 }} color="secondary.main">{t('recruit.intake.eval.suggestions')}</Text>
+                  <Text variant="caption" component="div" sx={{ whiteSpace: 'pre-wrap', maxHeight: 176, overflow: 'auto' }}>{ai.interview_suggestions}</Text>
                 </Box>
               )}
             </>
           ) : (
-            <Typography variant="caption" color="text.secondary">{t('recruit.intake.hover.empty')}</Typography>
+            <Text variant="caption" color="text.secondary">{t('recruit.intake.hover.empty')}</Text>
           )}
-        </Paper>
-      </Popper>
-    </>
+        </Box>
+      )}
+    >
+      <Tag color={SCORE_TAG_COLORS[scoreTone(score)]} tabIndex={0} style={{ cursor: 'help' }}>{score}</Tag>
+    </Popover>
   )
 }

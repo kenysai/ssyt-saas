@@ -107,21 +107,6 @@ func TestWorkplaceCountsTodayWhileDeleteGuardCountsEveryRecord(t *testing.T) {
 	want(t, env.Do(t, testutil.Admin, "DELETE", "/api/workplaces/"+itoa(wid), nil), 204)
 }
 
-// A Base地 in the list counts the people employed today who work from it.
-func TestBaseCityCountsToday(t *testing.T) {
-	env := testutil.New(t)
-	emptyBaseCities(t, env)
-	createCity(t, env, map[string]any{"name": "T-City-Count"})
-	current, left := env.Employee(t, "City-Current"), env.Employee(t, "City-Left")
-	env.Exec(t, `UPDATE employees SET base_city = 'T-City-Count', hire_date = business_today() - 400 WHERE id = $1`, current)
-	env.Exec(t, `UPDATE employees SET base_city = 'T-City-Count', hire_date = business_today() - 400, status = 'resigned',
-		resign_date = business_today() - 30 WHERE id = $1`, left)
-
-	if got := listCities(t, env, testutil.Admin, "")[0]["employee_count"]; got != float64(1) {
-		t.Fatalf("employee_count = %v, want 1 (the person employed today)", got)
-	}
-}
-
 // The department tree says how many people are in a department today; the usage the delete dialog shows counts
 // every record, because deleting the department moves all of them.
 func TestDepartmentCountsTodayWhileUsageCountsEveryRecord(t *testing.T) {

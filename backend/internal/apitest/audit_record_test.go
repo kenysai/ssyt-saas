@@ -73,7 +73,7 @@ func TestAuditReadsAreRecordedMergedAndNoiseIsSkipped(t *testing.T) {
 	want(t, env.Do(t, testutil.Admin, "GET", "/api/clients/"+strconv.Itoa(id), nil), 200)
 	for _, noise := range []string{"/api/auth/me/menus", "/api/auth/me/permissions", "/api/auth/me", "/api/departments/tree",
 		"/api/employees/options", "/api/projects/options", "/api/companies", "/api/menus", "/api/permissions", "/health", "/api/ping",
-		"/api/workplaces", "/api/base-cities", "/api/position-configs/active", "/api/no-such-route"} {
+		"/api/workplaces", "/api/position-configs/active", "/api/no-such-route"} {
 		env.Do(t, testutil.Admin, "GET", noise, nil)
 	}
 

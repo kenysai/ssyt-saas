@@ -154,10 +154,28 @@ describe('OfferTab: the preview and the print', () => {
   })
 })
 
+// antd keeps the clickable option in the popup and a hidden copy in the combobox's own listbox, so the option is
+// picked the way the conventions describe: by the title the open popup draws it with.
+const pickOption = async (label: string) => {
+  const item = await waitFor(() => {
+    const node = document.querySelector(`.ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option[title="${label}"]`)
+    if (!node) throw new Error(`option ${label} not open`)
+    return node as HTMLElement
+  })
+  await userEvent.click(item)
+}
+
+// the labels the open popup draws, in the order it draws them
+const openOptionLabels = async () => waitFor(() => {
+  const nodes = [...document.querySelectorAll('.ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option-content')]
+  if (nodes.length === 0) throw new Error('no option is open')
+  return nodes.map((node) => node.textContent)
+})
+
 const fillAndPreview = async () => {
   await userEvent.click(await screen.findByRole('button', { name: '创建 Offer' }))
   await userEvent.click(screen.getByRole('combobox', { name: /签发公司/ }))
-  await userEvent.click(await screen.findByRole('option', { name: '甲科技 · 甲有限公司' }))
+  await pickOption('甲科技 · 甲有限公司')
   await userEvent.type(screen.getByLabelText(/月薪/), '18000')
   await userEvent.type(screen.getByLabelText(/入职时间/), '2026-11-16')
   await userEvent.click(screen.getByRole('button', { name: '预览' }))
@@ -303,10 +321,14 @@ describe('OfferTab: actions on an offer', () => {
     const confirm = within(panel).getByRole('button', { name: '确认拒绝' })
     await userEvent.click(within(panel).getByRole('checkbox'))
     expect(confirm).toBeDisabled() // moving the candidate to rejected needs a reason
-    expect(within(panel).getByText('勾选「移入淘汰」时必须填写拒绝原因')).toBeInTheDocument()
+    // the wording is the reason's own rule now, so it comes with the form's validation, a frame after the tick
+    expect(await within(panel).findByText('勾选「移入淘汰」时必须填写拒绝原因')).toBeInTheDocument()
+    expect(reject).not.toHaveBeenCalled() // and nothing was recorded on the way
     await userEvent.click(within(panel).getByRole('combobox'))
-    expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual(['请选择', '薪资差距', '竞争对手', '个人原因', '地点', '岗位不匹配', '其他'])
-    await userEvent.click(screen.getByRole('option', { name: '竞争对手' }))
+    // antd's pickable options are the popup's own items; its role="option" nodes are hidden copies of the three
+    // around the active one, so the list is read where it is drawn.
+    expect(await openOptionLabels()).toEqual(['请选择', '薪资差距', '竞争对手', '个人原因', '地点', '岗位不匹配', '其他'])
+    await pickOption('竞争对手')
     await userEvent.type(within(panel).getByLabelText('备注'), '  去了别家  ')
     expect(confirm).toBeEnabled()
     await userEvent.click(confirm)
@@ -335,7 +357,8 @@ describe('OfferTab: actions on an offer', () => {
     vi.spyOn(companyApi, 'listActive').mockResolvedValue(ok([]))
     show([offer(1, '草稿', { company_id: 5, company_name: '已停用公司' })])
     await userEvent.click(within(await card('草稿')).getByRole('button', { name: '编辑' }))
-    expect(await screen.findByRole('combobox', { name: /签发公司/ })).toHaveTextContent('已停用公司')
+    // antd draws the chosen label beside the combobox input, not in it
+    expect((await screen.findByRole('combobox', { name: /签发公司/ })).closest('.ant-select')).toHaveTextContent('已停用公司')
   })
 
   it('generates an offer email template with the confirmation link and opens the review dialog', async () => {

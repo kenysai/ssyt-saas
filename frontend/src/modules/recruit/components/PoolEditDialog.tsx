@@ -1,11 +1,12 @@
-import { useState } from 'react'
-import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, TextField } from '@mui/material'
+import { Alert, Button, Form, Input, Modal, Select } from 'antd'
+import { Box } from '@/ui'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useToast } from '@/components'
 import { RESERVE_DIRECTIONS, RESERVE_REASONS, poolApi, type CandidateListItem } from '../api'
 import { buildPoolEdit, type PoolFields } from '../poolUtils'
 import { directionLabel, errorMessage, parseTags, reasonLabel } from '../utils'
+import { useFormValues } from '@/hooks/useFormValues'
 
 interface PoolEditDialogProps {
   candidate: Pick<CandidateListItem, 'id' | 'name' | 'reserve_reason' | 'reserve_direction' | 'reserve_tags' | 'reserve_note'>
@@ -13,28 +14,40 @@ interface PoolEditDialogProps {
   onSaved?: () => void
 }
 
+interface PoolEditValues {
+  reason: string
+  direction: string
+  tags: string
+  note: string
+}
+
+// A column of fields spaces its rows with its own gap, so a form item in one adds no margin of its own.
+const NO_ITEM_MARGIN = { marginBottom: 0 }
+
 // Changes the reserve record of a person who is in the talent pool: the direction, the reason, the tags and the note.
 // Only what was changed goes to the server, and when it was put in the pool does not move.
 export function PoolEditDialog({ candidate, onClose, onSaved }: PoolEditDialogProps) {
   const { t } = useTranslation()
   const toast = useToast()
   const queryClient = useQueryClient()
+  // The fields live in the form; `initial` is what the record holds now, and the form starts at it.
+  const [form] = Form.useForm<PoolEditValues>()
   const initial: PoolFields = {
     reason: candidate.reserve_reason ?? '',
     direction: candidate.reserve_direction ?? '',
     tags: Array.isArray(candidate.reserve_tags) ? candidate.reserve_tags : [],
     note: candidate.reserve_note ?? '',
   }
-  const [reason, setReason] = useState(initial.reason)
-  const [direction, setDirection] = useState(initial.direction)
-  const [tags, setTags] = useState(initial.tags.join(', '))
-  const [note, setNote] = useState(initial.note)
+  const initialValues: PoolEditValues = { reason: initial.reason, direction: initial.direction, tags: initial.tags.join(', '), note: initial.note }
+  // What is in the boxes now: the form's own values, told one task late, so the start answers for the first render.
+  const values = useFormValues(form, initialValues)
+  const changed = Object.keys(buildPoolEdit(initial, { reason: values.reason, direction: values.direction, tags: parseTags(values.tags), note: values.note })).length > 0
 
-  const change = buildPoolEdit(initial, { reason, direction, tags: parseTags(tags), note })
-  const changed = Object.keys(change).length > 0
+  const changeOf = (v: PoolEditValues): ReturnType<typeof buildPoolEdit> =>
+    buildPoolEdit(initial, { reason: v.reason, direction: v.direction, tags: parseTags(v.tags), note: v.note })
 
   const mutation = useMutation({
-    mutationFn: () => poolApi.edit(candidate.id, change),
+    mutationFn: (v: PoolEditValues) => poolApi.edit(candidate.id, changeOf(v)),
     onSuccess: () => {
       for (const key of ['candidates', 'candidate-timeline']) queryClient.invalidateQueries({ queryKey: [key] })
       toast.success(t('recruit.pool.edit.saved'))
@@ -45,33 +58,53 @@ export function PoolEditDialog({ candidate, onClose, onSaved }: PoolEditDialogPr
   })
 
   // a value stored by an older version that the pickers do not list stays selectable
-  const reasons: string[] = reason && !(RESERVE_REASONS as readonly string[]).includes(reason) ? [...RESERVE_REASONS, reason] : [...RESERVE_REASONS]
-  const directions: string[] = direction && !(RESERVE_DIRECTIONS as readonly string[]).includes(direction) ? [...RESERVE_DIRECTIONS, direction] : [...RESERVE_DIRECTIONS]
+  const reasons: string[] = values.reason && !(RESERVE_REASONS as readonly string[]).includes(values.reason) ? [...RESERVE_REASONS, values.reason] : [...RESERVE_REASONS]
+  const directions: string[] = values.direction && !(RESERVE_DIRECTIONS as readonly string[]).includes(values.direction) ? [...RESERVE_DIRECTIONS, values.direction] : [...RESERVE_DIRECTIONS]
 
   return (
-    <Dialog open onClose={mutation.isPending ? undefined : onClose} maxWidth="xs" fullWidth>
-      <DialogTitle>{t('recruit.pool.edit.title')}</DialogTitle>
-      <DialogContent>
-        <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <Alert severity="info">{t('recruit.pool.edit.hint', { name: candidate.name })}</Alert>
+    <Modal
+      open
+      title={t('recruit.pool.edit.title')}
+      width={360}
+      onCancel={() => { if (!mutation.isPending) onClose() }}
+      footer={[
+        <Button key="cancel" onClick={onClose} disabled={mutation.isPending}>{t('common.action.cancel')}</Button>,
+        <Button key="submit" type="primary" onClick={() => form.submit()} disabled={!changed || mutation.isPending}>{t('common.action.save')}</Button>,
+      ]}
+    >
+      <Form form={form} layout="vertical" onFinish={(v) => mutation.mutate(v)} initialValues={initialValues}>
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <Alert type="info" title={t('recruit.pool.edit.hint', { name: candidate.name })} />
           <Box sx={{ display: 'flex', gap: 2 }}>
-            <TextField select fullWidth label={t('recruit.field.direction')} value={direction} onChange={(e) => setDirection(e.target.value)}>
-              <MenuItem value="">{t('recruit.label.directionAny')}</MenuItem>
-              {directions.map((d) => <MenuItem key={d} value={d}>{directionLabel(t, d)}</MenuItem>)}
-            </TextField>
-            <TextField select fullWidth label={t('recruit.field.reserveReason')} value={reason} onChange={(e) => setReason(e.target.value)}>
-              <MenuItem value="">{t('recruit.label.reasonUnset')}</MenuItem>
-              {reasons.map((r) => <MenuItem key={r} value={r}>{reasonLabel(t, r)}</MenuItem>)}
-            </TextField>
+            <Box sx={{ flex: 1 }}>
+              <Form.Item name="direction" label={t('recruit.field.direction')} style={NO_ITEM_MARGIN}>
+                <Select
+                  options={[
+                    { value: '', label: t('recruit.label.directionAny') },
+                    ...directions.map((d) => ({ value: d, label: directionLabel(t, d) })),
+                  ]}
+                />
+              </Form.Item>
+            </Box>
+            <Box sx={{ flex: 1 }}>
+              <Form.Item name="reason" label={t('recruit.field.reserveReason')} style={NO_ITEM_MARGIN}>
+                <Select
+                  options={[
+                    { value: '', label: t('recruit.label.reasonUnset') },
+                    ...reasons.map((r) => ({ value: r, label: reasonLabel(t, r) })),
+                  ]}
+                />
+              </Form.Item>
+            </Box>
           </Box>
-          <TextField label={t('recruit.field.tags')} placeholder={t('recruit.placeholder.tags')} fullWidth value={tags} onChange={(e) => setTags(e.target.value)} />
-          <TextField label={t('recruit.field.poolNote')} multiline minRows={2} fullWidth value={note} onChange={(e) => setNote(e.target.value)} />
+          <Form.Item name="tags" label={t('recruit.field.tags')} style={NO_ITEM_MARGIN}>
+            <Input placeholder={t('recruit.placeholder.tags')} />
+          </Form.Item>
+          <Form.Item name="note" label={t('recruit.field.poolNote')} style={NO_ITEM_MARGIN}>
+            <Input.TextArea autoSize={{ minRows: 2, maxRows: 6 }} />
+          </Form.Item>
         </Box>
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={onClose} disabled={mutation.isPending}>{t('common.action.cancel')}</Button>
-        <Button variant="contained" onClick={() => mutation.mutate()} disabled={!changed || mutation.isPending}>{t('common.action.save')}</Button>
-      </DialogActions>
-    </Dialog>
+      </Form>
+    </Modal>
   )
 }

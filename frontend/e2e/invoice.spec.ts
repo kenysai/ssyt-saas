@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { Api, gridRow, muiSelect, t, uniq } from './helpers'
+import { Api, gridRow, selectControl, pickOption, t, uniq } from './helpers'
 
 // Issued invoices are records and cannot be deleted, so the invoices these tests issue stay in the
 // test database (under unique customer names); only the sellers they create are cleaned up.
@@ -41,8 +41,8 @@ test.describe('invoice tool', () => {
     await expect(page).toHaveURL(/\/tools\/invoice$/)
     await expect(page.getByText(t('nav.tools')).first()).toBeVisible() // breadcrumb: toolbox > tool
 
-    await muiSelect(page, t('invoice.field.seller')).click()
-    await page.getByRole('option', { name: seller.name }).click()
+    await selectControl(page, t('invoice.field.seller')).click()
+    await pickOption(page, seller.name)
     await expect(page.getByLabel(t('invoice.field.suffix'), { exact: false })).toHaveValue('QA')
 
     await page.getByLabel(`${t('invoice.label.billTo')} - ${t('invoice.field.name')}`, { exact: false }).fill(customer)
@@ -88,7 +88,8 @@ test.describe('invoice tool', () => {
     await createSeller(uniq('E2ESeller'))
     await page.goto('/tools/invoice')
     await page.getByRole('button', { name: t('invoice.action.generate') }).click()
-    await expect(page.getByRole('alert').filter({ hasText: t('common.toast.requiredFields') })).toBeVisible()
+    // the fields that are missing say so under themselves, and nothing is issued
+    await expect(page.getByText(t('common.toast.requiredFields')).first()).toBeVisible()
   })
 
   test('voiding needs a reason, marks the invoice void and takes the void button away', async ({ page }) => {
@@ -175,7 +176,7 @@ test.describe('invoice tool', () => {
     await page.goto('/tools/invoice')
     const nameBox = page.getByLabel(billName(), { exact: false })
     await nameBox.fill(name.slice(0, 9)) // a part of the name is enough to find it
-    await page.getByRole('option', { name: new RegExp(name) }).click()
+    await pickOption(page, name)
     await expect(nameBox).toHaveValue(name)
     await expect(page.getByLabel(billAddress(), { exact: false })).toHaveValue('Line One\nTax code: 9')
     // it is already saved, so no "save" tick is offered

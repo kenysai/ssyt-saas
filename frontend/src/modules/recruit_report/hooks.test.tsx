@@ -2,9 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, render, renderHook, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
-import { ThemeProvider } from '@mui/material'
 import { ToastProvider } from '@/components/ToastProvider'
-import theme from '@/theme/theme'
 import { recruitReportApi } from './api'
 import { apiError } from './testData'
 import { dataOf, loadFailed, REPORT_KEY, useFreshRefresh, useRecruitExport } from './hooks'
@@ -14,7 +12,7 @@ afterEach(() => vi.restoreAllMocks())
 function wrapper(client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   return ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={client}>
-      <ThemeProvider theme={theme}><ToastProvider>{children}</ToastProvider></ThemeProvider>
+      <ToastProvider>{children}</ToastProvider>
     </QueryClientProvider>
   )
 }

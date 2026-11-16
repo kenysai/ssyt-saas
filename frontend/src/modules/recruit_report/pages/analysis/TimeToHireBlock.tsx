@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { Box } from '@mui/material'
-import type { GridColDef } from '@mui/x-data-grid'
+import type { ColumnDef } from '@/components/table/types'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
+import { Box } from '@/ui'
 import { PageStats } from '@/components'
 import { recruitReportApi, type CycleSegment, type DayStats, type GroupBy } from '../../api'
 import { AnalysisBlock, OptionSelect } from '../../components/AnalysisBlock'
@@ -30,7 +30,7 @@ export function TimeToHireBlock({ range, isFresh, onExport, exporting, onRetry }
   })
   const data = dataOf(res)
 
-  const statColumns = (nameHeader: string): GridColDef<StatRow>[] => [
+  const statColumns = (nameHeader: string): ColumnDef<StatRow>[] => [
     { field: 'name', headerName: nameHeader, flex: 1, minWidth: 180 },
     { field: 'n', headerName: t('recruitReport.column.sample'), width: 100, type: 'number' },
     { field: 'avg_days', headerName: t('recruitReport.column.avgDays'), width: 110, type: 'number', valueFormatter: (v: number, row) => fmtDays(v, row.n) },

@@ -470,32 +470,60 @@ type NewIntakeCandidate struct {
 	Result        *Analysis
 }
 
+// cityOfIntake turns the city text a resume read into the pair of columns a candidate stores: the text stays when it
+// names no district (未知 included), and the dictionary code replaces it when it does. An empty text means neither.
+func (r *Repository) cityOfIntake(ctx context.Context, q Querier, text string) (baseCity, code *string, err error) {
+	if text == "" {
+		return nil, nil, nil
+	}
+	code, err = r.matchDistrict(ctx, q, text)
+	if err != nil {
+		return nil, nil, err
+	}
+	if code != nil {
+		return nil, code, nil
+	}
+	return &text, nil, nil
+}
+
 // InsertIntakeCandidate inserts the candidate; errPhoneUnique when a live candidate holds the phone number.
+//
+// The city a resume read is matched to the dictionary here, at the write: a text that names a district stores the
+// code and leaves the text channel empty (the two are exclusive), a text that names none keeps its text (未知, an
+// overseas city, an alias) -- a resume or a spreadsheet cell that reads a city this data does not carry is not a
+// reason to fail the row. The preview the uploader sees is written before this and still shows the text as read.
 func (r *Repository) InsertIntakeCandidate(ctx context.Context, q Querier, n NewIntakeCandidate) (int, error) {
 	parsed, mandatory, skills, score := []byte(`{}`), []byte(`{}`), []byte(`[]`), 0
 	if n.Result != nil {
 		parsed, mandatory, skills, score = mustJSON(n.Result.Score), mustJSON(n.Result.Mandatory), mustJSON(n.Result.Skills), n.Result.Score.TotalScore
 	}
+	baseCity, code, err := r.cityOfIntake(ctx, q, n.BaseCity)
+	if err != nil {
+		return 0, err
+	}
 	var id int
-	err := q.QueryRow(ctx, `
-		INSERT INTO candidates (name, phone, email, base_city, job_id, source, expected_salary, years_of_experience, age,
+	err = q.QueryRow(ctx, `
+		INSERT INTO candidates (name, phone, email, base_city, district_code, job_id, source, expected_salary, years_of_experience, age,
 			resume_text, resume_file_key, resume_file_name, resume_file_size, education, work_experience, project_experience,
 			ai_parsed_info, ai_match_score, skill_assessment, ai_mandatory_check,
 			analysis_status, analysis_error, analysis_started_at, analysis_finished_at, analysis_generation,
 			candidate_scope, reserve_reason, reserve_direction, reserved_at, reserved_by_user_id, created_by_user_id)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,
+		VALUES ($1,$2,$3,$4,$27,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,
 			$21::varchar, $22, CASE WHEN $21 = 'analyzing' THEN now() END, CASE WHEN $21 IN ('done','failed') THEN now() END,
 			CASE WHEN $21 = 'analyzing' THEN 1 ELSE 0 END,
 			CASE WHEN $23 THEN 'pool' ELSE 'pipeline' END, $24, $25, CASE WHEN $23 THEN now() END, CASE WHEN $23 THEN $26::varchar END, $26)
 		RETURNING id`,
-		n.Name, n.Phone, n.Email, n.BaseCity, n.JobID, n.Source, n.ExpectedSalary, n.Years, n.Age,
+		n.Name, n.Phone, n.Email, baseCity, n.JobID, n.Source, n.ExpectedSalary, n.Years, n.Age,
 		n.ResumeText, nullable(n.FileKey), nullable(n.FileName), nullableSize(n.FileKey, n.FileSize),
 		mustJSON(n.Education), mustJSON(n.Structure.Work), mustJSON(n.Structure.Projects),
 		parsed, score, skills, mandatory,
 		string(n.Analysis), nullable(n.AnalysisError),
-		n.ToPool, n.ReserveReason, n.ReserveDirection, n.CreatedBy).Scan(&id)
+		n.ToPool, n.ReserveReason, n.ReserveDirection, n.CreatedBy, code).Scan(&id)
 	if isUniqueViolation(err, constraintActivePhone) {
 		return 0, errPhoneUnique
+	}
+	if e := candidateDistrictError(err); e != nil {
+		return 0, e
 	}
 	if err != nil {
 		return 0, fmt.Errorf("insert intake candidate: %w", err)
@@ -536,24 +564,38 @@ type ReuploadFields struct {
 // caller then enqueues a new analysis, or not). It returns the key of the file that was replaced.
 func (r *Repository) ApplyReupload(ctx context.Context, tx pgx.Tx, id int, f ReuploadFields) (*ReplacedResume, error) {
 	var old *string
-	if err := tx.QueryRow(ctx, `SELECT resume_file_key FROM candidates WHERE id = $1 AND deleted_at IS NULL`, id).Scan(&old); err != nil {
+	var oldCity, oldCode *string
+	if err := tx.QueryRow(ctx, `SELECT resume_file_key, base_city, district_code FROM candidates WHERE id = $1 AND deleted_at IS NULL`, id).
+		Scan(&old, &oldCity, &oldCode); err != nil {
 		return nil, fmt.Errorf("read old resume: %w", err)
+	}
+	// A re-uploaded resume that reads a city replaces the 城市 of the candidate: the dictionary code when the text
+	// names one (the two channels are exclusive), the text when it does not. A resume that reads none leaves it alone.
+	baseCity, code := oldCity, oldCode
+	if f.BaseCity != "" {
+		var err error
+		if baseCity, code, err = r.cityOfIntake(ctx, tx, f.BaseCity); err != nil {
+			return nil, err
+		}
 	}
 	_, err := tx.Exec(ctx, `
 		UPDATE candidates SET
 			name = COALESCE($2, name), phone = COALESCE($3, phone), email = COALESCE($4, email),
-			base_city = COALESCE($5, base_city), expected_salary = COALESCE($6, expected_salary),
-			years_of_experience = COALESCE($7, years_of_experience), age = COALESCE($8, age),
-			resume_text = $9, resume_file_key = $10, resume_file_name = $11, resume_file_size = $12,
-			education = $13, work_experience = $14, project_experience = $15,
+			base_city = $5, district_code = $6, expected_salary = COALESCE($7, expected_salary),
+			years_of_experience = COALESCE($8, years_of_experience), age = COALESCE($9, age),
+			resume_text = $10, resume_file_key = $11, resume_file_name = $12, resume_file_size = $13,
+			education = $14, work_experience = $15, project_experience = $16,
 			ai_parsed_info = '{}', ai_match_score = 0, skill_assessment = '[]', ai_mandatory_check = '{}',
 			updated_at = now()
 		WHERE id = $1 AND deleted_at IS NULL`,
-		id, nullable(f.Name), nullable(f.Phone), nullable(f.Email), nullable(f.BaseCity), nullable(f.ExpectedSalary),
+		id, nullable(f.Name), nullable(f.Phone), nullable(f.Email), baseCity, code, nullable(f.ExpectedSalary),
 		zeroAsNil(f.Years), zeroAsNil(f.Age), f.ResumeText, f.FileKey, nullable(f.FileName), f.FileSize,
 		mustJSON(f.Education), mustJSON(f.Structure.Work), mustJSON(f.Structure.Projects))
 	if isUniqueViolation(err, constraintActivePhone) {
 		return nil, errPhoneUnique
+	}
+	if e := candidateDistrictError(err); e != nil {
+		return nil, e
 	}
 	if err != nil {
 		return nil, fmt.Errorf("apply reupload: %w", err)

@@ -64,7 +64,6 @@ var overrides = map[string]override{
 	"GET /api/auth/activate/:token":       {Skip: true},
 	"GET /api/departments/tree":           {Skip: true},
 	"GET /api/employees/options":          {Skip: true},
-	"GET /api/employees/base-cities":      {Skip: true},
 	"GET /api/projects/options":           {Skip: true},
 	"GET /api/position-configs/active":    {Skip: true},
 	"GET /api/tech-stack-configs/active":  {Skip: true},
@@ -73,7 +72,7 @@ var overrides = map[string]override{
 	"GET /api/companies":                  {Skip: true},
 	"GET /api/menus":                      {Skip: true},
 	"GET /api/permissions":                {Skip: true},
-	"GET /api/base-cities":                {Skip: true},
+	"GET /api/districts":                  {Skip: true},
 	"GET /api/workplaces":                 {Skip: true},
 	"GET /api/admin/overview":             {Skip: true},
 

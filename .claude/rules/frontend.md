@@ -1,6 +1,6 @@
 # 前端（React）开发规范
 
-MUI 主题/组件用法见 `doc/frontend-guidelines.md`；本文件补充命名、目录结构、状态管理与数据请求约定，基于 `frontend/src` 现有代码提炼。
+组件库（antd）的迁移约定见 `doc/antd-migration-conventions.md`，界面规范见 `doc/frontend-guidelines.md`；本文件补充命名、目录结构、状态管理与数据请求约定，基于 `frontend/src` 现有代码提炼。
 
 ## 模块目录结构
 
@@ -17,12 +17,29 @@ MUI 主题/组件用法见 `doc/frontend-guidelines.md`；本文件补充命名�
 - **统一用具名导出** `export function ComponentName(...)`，一个文件一个组件，不要用 default export。
 - 共享组件通过 `src/components/index.ts` 做 barrel re-export。
 - 大页面组件（如 `EmployeeListPage.tsx`）把弹窗、抽屉、表格列定义都写在同一个文件里是本仓库现有风格，不必主动拆分成多个小文件。
+- **一件事只有一份实现**：同一张屏（403/404、链接失效、列表页外壳、状态标签、选择条……）在多处各画一遍的，合并成一个（`NoAccessPage`、`NotFoundPage`、`NoticeScreen`、`ListPageShell`、`StatusChip`、`SelectionBar`）。发现第二份时先删旧的，再改调用处。
+
+## 城市（Base 地）
+
+**城市一律选字典，不要再新写文本城市字段**：省-市两级来自 `districts`（`GET /api/districts`，GB/T 2260 码），控件用共享的 `CityField`（`@/components`）：
+
+- 值是 `{ code, text }`；`code` 是区划码，`text` 只在没有 code 时才有意义（「其他（手填）」，海外/别名/未知）。提交换城市时用 `cityFields()` 拆成**二选一**的请求参数（有 code 就只发 `district_code`，否则只发文本）。
+- `allowOther={false}` 用于没有手填通道的地方（职场：它的详细地址才是自由的）。`includeNone` 给筛选用（「未填」哨兵 `CITY_NONE`）。
+- 显示城市一律 `district_name || base_city`（后端省份拼接成 `省 / 市`）——不要只看文本列，否则选了字典的人会显示为空。
+- 字典数据集的来源、许可与再生成办法写在 `backend/migrations/000236_districts.up.sql` 头部；不要手改字典，也不要凭记忆加城市码。
+
+## 无障碍
+
+控件必须有名字那条写在下面「筛选控件的名字写在控件里」一节（逐屏由 `frontend/e2e/control-names.spec.ts` 读无障碍树把关），这里只写其余两条：
+
+- **名字要正好等于标签**：Chromium 把 CSS 生成内容（伪元素）算进 label 文本，星号别用 `::before`/`::after` 画（见「表单」一节的 `formConfig`）。
+- **装饰性图标写 `aria-hidden`**：antd 图标渲染成 `role="img" aria-label="reload"`，旁边的文字已经说了它是什么，不写就会被读成「刷新，reload 按钮」——写 `aria-hidden`（**属性写在 `/>` 之前**）。图标是某条信息唯一的载体时（如表格行里的警示图标）反过来：自己带 `aria-label`，并加 `tabIndex={0}`（否则键盘够不到）。
 
 ## 状态管理（Zustand）
 
-只有两个全局 store（`src/store/authStore.ts`、`pageActionsStore.ts`），都用扁平 `create<State>((set, get) => ({...}))`，**不用 `create<T>()(...)` 柯里化写法，不用 `persist`/`devtools` 中间件**——需要持久化时在 action 内手动读写 `localStorage`。
+只有 `authStore` 一个全局 store（`src/store/authStore.ts`），用扁平 `create<State>((set, get) => ({...}))`，**不用 `create<T>()(...)` 柯里化写法，不用 `persist`/`devtools` 中间件**——需要持久化时在 action 内手动读写 `localStorage`。
 
-模块内部的 UI 状态（弹窗开关、表单数据等）用组件内 `useState`，**不要为单个模块新建 zustand store**，除非状态确实需要跨多个页面共享。
+模块内部的 UI 状态（弹窗开关等）用组件内 `useState`，**不要为单个模块新建 zustand store**，除非状态确实需要跨多个页面共享；表单值交给 antd `Form` 管，不另外摆一份 `useState`。
 
 消费时用 selector：`useAuthStore(s => s.hasPermission)`。
 
@@ -68,9 +85,33 @@ const { data } = useQuery({
 
 新增文案前先看 `common.*` 里是否已有可复用的通用 key，避免重复翻译。
 
-## 表单（现状说明，非既有规范）
+**两个文件必须说同样的话**：key 的位置一一对应（英文多出的 `_one`/`_other` 是 i18next 的复数形式，中文不需要），插值名两边一致 —— `src/locales/locales.test.ts` 守着这两条。改语言文件时按行插入，不要用脚本整文件重写（会把无关行的缩进一起洗牌）。
 
-项目里**没有表单库**（`react-hook-form`、`zod` 曾列在依赖里但从未被使用，已移除），所有现有表单都是手写 `useState` + 内联 `onChange` + 手动 if 校验。如果新功能要引入表单库，仓库里没有既有约定可参考，落地前请先和用户确认库的选择、schema 文件放哪、命名规则怎么定，不要凭空捏造"现有规范"。
+**列表用 `listJoin`**（`src/utils/list.ts`）拼名字，不要写死 `、` 或 `, `：英文界面里的 `、` 是错字，中文界面里的 `, ` 是没写完的句子。例外：拼出来还要被解析回去的（人才库标签输入框、导入告警代码）和后端/SQL 标识符（设置页表名）保留普通分隔符。
+
+## 表单（antd `Form`）
+
+弹窗和页面里的可编辑值用 antd `Form` + `Form.Item`，校验写在 `rules` 里，错误信息显示在字段下面：
+
+```tsx
+const [form] = Form.useForm<Values>()
+
+<Modal ... footer={[<Button key="cancel" onClick={onClose} />, <Button key="ok" type="primary" onClick={() => form.submit()}>...]}>
+  <Form form={form} layout="vertical" onFinish={save} initialValues={...}>
+    <Form.Item name="name" label={t('x.field.name')} rules={[{ required: true, message: t('x.message.nameRequired') }]}>
+      <Input />
+    </Form.Item>
+  </Form>
+</Modal>
+```
+
+- **校验写在 `rules` 里，不写手动的 `if (!x) return toast.error(...)`**：提示留在字段下面，比弹一次就消失的 toast 好找；提交按钮走 `form.submit()`，校验通过了才进 `onFinish`。
+- **必填星号只在 `src/theme/formConfig.tsx` 里画一次**（经 `ConfigProvider form` 生效，测试渲染器同样带上）：antd 默认用 `::before` 的生成内容画星号，Chromium 会把生成内容算进 label 文本，字段的可及名会变成 `* 名称`；那里的星号是 `aria-hidden` 的 `span`，名字仍然正好等于标签。
+- **`noStyle` 的 `Form.Item` 不画错误信息**：需要报错的字段不要 `noStyle`；一行并排几个框（如薪资上下限）用 `alignItems: 'flex-start'`，旁的文字和短横按固定控件高度（32）对齐。
+- **读表单的值用 `useFormValues(form, initial)`**（`src/hooks/useFormValues.ts`），不要写 `Form.useWatch([], form) ?? initialValues`：表单在字段挂载完之前是未连接的，弹窗的 body 在浏览器里晚一拍才挂，所以第一次读到的是**空对象**（`??` 接不住），照着读 `values.x.trim()` 就整页崩（e2e 抳到过）。这个 hook 把初值垫在下层。
+- **跨字段规则**用 `dependencies` + `validator`（如「下限不能大于上限」挂在「上限」上）。
+- **`Field` 留给没有 Form 的地方**（筛选行等）；表单控件名字由 `Form.Item label` 写在旁边，它同时把 label 的 `for` 和控件的 `id`、`aria-describedby`/`aria-invalid` 接好。
+- 迁移已完成（弹窗与页面内表单全部换完，仍留 `Field` 的只有筛选行、自动保存的设置、只读展示）；迁移里踩到的两个真坑记在 `doc/antd-migration-conventions.md`（读值用 `useFormValues`；必填星号由 `formConfig` 画）。**新写的表单一律用 `Form`**。
 
 ## 页面高度策略（IMPORTANT）
 
@@ -151,6 +192,8 @@ sx={{
 3. **`ReportLayout`**（报表页）— 基于 `ListPageShell` 封装：`filters` 在左，刷新/导出格式/导出在右，`summary` 放统计行，表格用 `DataTable` 填满剩余高度。页面标题只在 AppBar 面包屑里，页内不再重复渲染标题
 
 **筛选控件（搜索框、下拉筛选）一律放在 `ListPageShell` 的 `filters` prop（或对应内容区头部）**，不要和操作按钮混进同一个 prop；页签（Tabs）、统计行、提示 Alert 不是筛选，放在内容区顶部（固定高度，`flexShrink: 0`），表格容器给 `minHeight`（如 280）并让外层滚动，避免上方内容把表格挤没。表格上方的汇总统计统一用 `PageStats`（一行 "标签: 值"），不要再用大统计卡片。
+
+**筛选控件的名字写在控件里**（`FilterSelect` / `FilterInput` 的必填 `label`，下拉是 `prefix`、搜索框是 `placeholder`）——那几个字既是读者在框里看到的，也是读屏软件读到的；表单控件则把名字写在旁边（`Field label`）。名字放不进框里的（`Segmented`、`TreeSelect`、`Checkbox`）留一行旁标，不要和「名字在框里」的控件混排（`EmployeeListPage` 的筛选行即此例）。**任何控件都必须有名字**，逐屏由 `frontend/e2e/control-names.spec.ts` 读无障碍树把关。
 
 ### 按钮顺序（从左到右）
 

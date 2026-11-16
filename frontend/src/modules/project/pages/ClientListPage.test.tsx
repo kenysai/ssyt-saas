@@ -28,8 +28,8 @@ afterEach(() => {
 
 async function deleteAcme() {
   renderWithProviders(<ClientListPage />)
-  const row = (await screen.findByText('甲公司')).closest('[role="row"]') as HTMLElement
-  await userEvent.click(within(row).getByTestId('DeleteIcon').closest('button')!)
+  const row = (await screen.findByText('甲公司')).closest('tr') as HTMLElement
+  await userEvent.click(within(row).getByRole('button', { name: '删除' }))
   await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '删除' }))
 }
 
@@ -48,6 +48,21 @@ describe('ClientListPage: server sorting', () => {
     // The third click clears the sort, so the server's default order comes back.
     await userEvent.click(nameHeader)
     await waitFor(() => expect(clientApi.list).toHaveBeenLastCalledWith(expect.not.objectContaining({ sort: expect.anything() })))
+  })
+})
+
+describe('ClientListPage: adding a client', () => {
+  it('says the name is missing under the field, and sends nothing', async () => {
+    const create = vi.spyOn(clientApi, 'create').mockResolvedValue({ success: true, data: acme })
+    renderWithProviders(<ClientListPage />)
+    await screen.findByText('甲公司')
+
+    await userEvent.click(screen.getByRole('button', { name: '添加客户' }))
+    const dialog = await screen.findByRole('dialog')
+    await userEvent.click(within(dialog).getByRole('button', { name: '创建' }))
+
+    expect(await within(dialog).findByText('请输入客户名称')).toBeInTheDocument()
+    expect(create).not.toHaveBeenCalled()
   })
 })
 

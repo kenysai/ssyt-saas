@@ -11,7 +11,11 @@ export POSTGRES_USER=dgt_ci
 export POSTGRES_PASSWORD
 POSTGRES_PASSWORD=$(openssl rand -hex 24)
 project="dgt-ci-${BUILD_NUMBER:-$$}"
+# One build, one project: every container is named after it, so two builds on the runner cannot collide. The
+# database and the rate-limit counters are reached at localhost inside the shared namespace (see the compose file),
+# which is why nothing is published on the host; the names are exported because the scripts exec into them.
 export PG_CONTAINER="${project}-postgres"
+export REDIS_CONTAINER="${project}-redis"
 runner="${project}-runner"
 artifacts=".local/ci-artifacts/${project}"
 mkdir -p "$artifacts"

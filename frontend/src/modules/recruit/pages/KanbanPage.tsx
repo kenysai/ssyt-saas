@@ -1,12 +1,14 @@
 import { useMemo, useState } from 'react'
-import { Alert, Box, Button, CircularProgress, IconButton, InputAdornment, MenuItem, TextField, Tooltip } from '@mui/material'
-import { Refresh as RefreshIcon, Search as SearchIcon } from '@mui/icons-material'
+import { Alert, Button, Spin, Tooltip } from 'antd'
+import { ReloadOutlined as RefreshIcon } from '@ant-design/icons'
 import {
   DndContext, DragOverlay, KeyboardSensor, PointerSensor, pointerWithin, rectIntersection, useSensor, useSensors, type Announcements, type CollisionDetection, type DragEndEvent, type DragStartEvent,
 } from '@dnd-kit/core'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ListPageShell, useToast } from '@/components'
+import { FilterInput, FilterSelect } from '@/components/antd/FilterControls'
+import { Box } from '@/ui'
 import { useAuthStore } from '@/store/authStore'
 import { candidateApi, jobApi, teamApi, type CandidateListItem, type CandidateStatus, type Job, type ProjectTeam } from '../api'
 import { CandidateDetailDrawer } from '../components/CandidateDetailDrawer'
@@ -104,47 +106,40 @@ export function KanbanPage() {
     <ListPageShell
       filters={
         <>
-          <TextField
-            select
-            size="small"
-            sx={{ width: 150 }}
+          <FilterSelect style={{ width: 150 }}
             label={t('recruit.filter.team')}
             value={filter.teamId}
-            onChange={(e) => setFilter((f) => ({ ...f, teamId: e.target.value, jobId: '' }))}
-          >
-            <MenuItem value="">{t('recruit.filter.allTeams')}</MenuItem>
-            {teams.map((team) => <MenuItem key={team.id} value={String(team.id)}>{team.name}</MenuItem>)}
-          </TextField>
-          <TextField select size="small" sx={{ width: 150 }} label={t('recruit.filter.job')} value={filter.jobId} onChange={(e) => setFilter((f) => ({ ...f, jobId: e.target.value }))}>
-            <MenuItem value="">{t('recruit.filter.allJobs')}</MenuItem>
-            {jobs.map((j) => <MenuItem key={j.id} value={String(j.id)}>{j.title}</MenuItem>)}
-          </TextField>
-          <TextField
-            size="small"
-            sx={{ width: 190 }}
-            placeholder={t('recruit.filter.searchKeyword')}
+            onChange={(teamId: string) => setFilter((f) => ({ ...f, teamId, jobId: '' }))}
+            options={[{ value: '', label: t('recruit.filter.allTeams') }, ...teams.map((team) => ({ value: String(team.id), label: team.name }))]}
+          />
+          <FilterSelect style={{ width: 150 }}
+            label={t('recruit.filter.job')}
+            value={filter.jobId}
+            onChange={(jobId: string) => setFilter((f) => ({ ...f, jobId }))}
+            options={[{ value: '', label: t('recruit.filter.allJobs') }, ...jobs.map((j) => ({ value: String(j.id), label: j.title }))]}
+          />
+          <FilterInput
+            label={t('recruit.filter.searchKeyword')}
             value={filter.keyword}
             onChange={(e) => setFilter((f) => ({ ...f, keyword: e.target.value }))}
-            slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> }, htmlInput: { 'aria-label': t('recruit.filter.searchKeyword') } }}
+            style={{ width: 190 }}
           />
           <CreatorFilter value={creatorIds} onChange={setCreatorIds} />
-          <Button size="small" variant="outlined" disabled={!filtered} onClick={() => setFilter(EMPTY_BOARD_FILTER)}>{t('recruit.action.clearFilter')}</Button>
+          <Button size="small" disabled={!filtered} onClick={() => setFilter(EMPTY_BOARD_FILTER)}>{t('recruit.action.clearFilter')}</Button>
         </>
       }
       actions={
         <Tooltip title={t('common.action.refresh')}>
-          <IconButton size="small" onClick={refresh} aria-label={t('common.action.refresh')}>
-            <RefreshIcon fontSize="small" />
-          </IconButton>
+          <Button type="text" size="small" onClick={refresh} icon={<RefreshIcon aria-hidden />} aria-label={t('common.action.refresh')} />
         </Tooltip>
       }
     >
       <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column', gap: 1 }}>
         {loadFailed && !isLoading && <LoadErrorAlert onRetry={refresh} />}
-        {!loadFailed && total > KANBAN_PAGE_SIZE && <Alert severity="info" sx={{ flexShrink: 0 }}>{t('recruit.message.kanbanTruncated', { count: KANBAN_PAGE_SIZE })}</Alert>}
+        {!loadFailed && total > KANBAN_PAGE_SIZE && <Alert type="info" style={{ flexShrink: 0 }} title={t('recruit.message.kanbanTruncated', { count: KANBAN_PAGE_SIZE })} />}
         {isLoading ? (
           <Box sx={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 1, color: 'text.secondary' }}>
-            <CircularProgress size={20} /> {t('recruit.message.kanbanLoading')}
+            <Spin size="small" /> {t('recruit.message.kanbanLoading')}
           </Box>
         ) : (
           !loadFailed && (

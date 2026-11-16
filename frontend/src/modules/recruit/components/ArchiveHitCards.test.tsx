@@ -28,7 +28,8 @@ describe('ArchiveHitCards', () => {
       rec({ id: 2, name: null, data: null }),
       rec({ id: 3, data: { 面试结果: { nested: true }, 岗位: 5 } as never }),
     ]} />)
-    expect(screen.getByText('淘汰').closest('.MuiChip-root')).toHaveClass('MuiChip-colorError')
+    // the result is coloured by the tag itself, which carries its tone in a class rather than in the text
+    expect(screen.getByText('淘汰').closest('.ant-tag')).toHaveClass('ant-tag-error')
     expect(screen.getAllByTestId('archive-record')).toHaveLength(3)
     expect(screen.getByText('历史记录')).toBeInTheDocument()
   })

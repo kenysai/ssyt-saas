@@ -51,7 +51,6 @@ var noStringInput = map[string]string{
 	"POST /api/wecom/sync/department-map/employees": "no body",
 	"POST /api/wecom/sync/department-diff":          "ids",
 	"PUT /api/position-configs/reorder":             "ids and orders",
-	"POST /api/base-cities/reorder":                 "ids",
 	"PUT /api/tech-stack-configs/reorder":           "ids and orders",
 	"POST /api/employees/:id/departments":           "ids",
 	"POST /api/allocations/rebalance":               "ids and percentages",
@@ -255,7 +254,6 @@ func overlongCases(t *testing.T, env *testutil.Env) []writeCase {
 	job := env.Job(t, "超长岗位", team)
 	cand := env.Candidate(t, "超长候选人", job, "")
 	job2 := env.Job(t, "超长岗位二", team)
-	city := env.QueryInt(t, `SELECT id FROM base_cities WHERE deleted_at IS NULL ORDER BY id LIMIT 1`)
 	position := env.QueryInt(t, `INSERT INTO position_configs (name, category) VALUES ('test-超长职位', 'tech') RETURNING id`)
 	tech := env.QueryInt(t, `INSERT INTO tech_stack_configs (name) VALUES ('test-超长技术') RETURNING id`)
 	category := env.QueryInt(t, `INSERT INTO asset_categories (name) VALUES ('test-超长类别') RETURNING id`)
@@ -416,7 +414,7 @@ func overlongCases(t *testing.T, env *testutil.Env) []writeCase {
 		// admin
 		{route: "POST /api/admin/import", path: fixed("/api/admin/import"), ok: 200,
 			body: map[string]any{"data": map[string]any{"position_configs": []any{map[string]any{"name": "test-导入职位#N#", "category": "tech"}}}}},
-		// workplaces, companies, cities, positions, tech stacks
+		// workplaces, companies, positions, tech stacks
 		{route: "POST /api/workplaces", path: fixed("/api/workplaces"), ok: 201,
 			body: map[string]any{"company_id": cid, "name": "职场#N#", "type": "own", "address": "地址"}},
 		{route: "PUT /api/workplaces/:id", path: fixed("/api/workplaces/" + itoa(workplace)), ok: 200,
@@ -425,11 +423,9 @@ func overlongCases(t *testing.T, env *testutil.Env) []writeCase {
 			body: map[string]any{"name": "公司#N#", "employee_no_prefix": "C", "employee_no_width": 4, "employee_no_next": 1}},
 		{route: "PUT /api/companies/:id", path: fixed("/api/companies/" + itoa(otherCompany)), ok: 200,
 			body: map[string]any{"name": "公司#N#", "employee_no_prefix": "W", "employee_no_width": 4, "employee_no_next": 1}},
-		{route: "POST /api/base-cities", path: fixed("/api/base-cities"), ok: 201, body: map[string]any{"name": "城市#N#"}},
 		// the level rates: append-only, so the body as it is adds the one row the over-long ones are compared with
 		{route: "POST /api/settlement/rates", path: fixed("/api/settlement/rates"), ok: 201,
 			body: map[string]any{"base_level": "mid", "monthly_rate": 1000, "valid_from": "2026-01-01"}},
-		{route: "PUT /api/base-cities/:id", path: fixed("/api/base-cities/" + itoa(city)), ok: 200, body: map[string]any{"name": "城市#N#", "is_active": true}},
 		{route: "POST /api/position-configs", path: fixed("/api/position-configs"), ok: 201, body: map[string]any{"name": "test-职位#N#", "category": "tech"}},
 		{route: "PUT /api/position-configs/:id", path: fixed("/api/position-configs/" + itoa(position)), ok: 200, body: map[string]any{"name": "test-职位#N#", "category": "tech"}},
 		{route: "POST /api/position-configs/import", path: fixed("/api/position-configs/import"), ok: 200,
