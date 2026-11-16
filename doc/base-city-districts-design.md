@@ -1,11 +1,11 @@
 # Base 地 / 城市：从自由文本迁到「省-市」受控字典
 
-状态：**第 1～3 步已实施**（字典表 + 数据集 + 迁移测试；员工 `district_code` 与 `GET /api/districts`；前端 `CityField` 与员工各屏）；第 4～7 步待做。决策已定：**存 id/code（不是名字）**、**省+市两级**、**保留「其他（手填）」**、**职场一起改成省+市+详细地址**。
+状态：**第 1～5 步已实施**（字典表 + 数据集；员工/候选人/岗位/职场四处 `district_code` 与 `GET /api/districts`；前端 `CityField` 与四处表单、筛选、显示；职场省市 + 员工继承）；第 6～7 步待做。决策已定：**存 id/code（不是名字）**、**省+市两级**、**保留「其他（手填）」**、**职场一起改成省+市+详细地址**。
 
 ## 1. 为什么改
 
 - `base_cities`（migration 000048/000049）是一份**人工维护的建议清单**（115 城），`employees.base_city` 是自由文本且没有外键 —— 列表只喂建议，改名/停用不影响任何员工。
-- 同一个「城市」概念在四处各存一份文本：`employees.base_city`(50)、`candidates.base_city`(64, Excel 导入列「Base 城市」)、`jobs.base_location`、`workplaces.address`（职场只有一行手填地址，没有省市）。
+- 同一个「城市」概念在四处各存一份文本：`employees.base_city`(50)、`candidates.base_city`(64，来自简历录入/滚动导入；本仓库没有候选人表格导入)、`jobs.base_location`、`workplaces.address`（职场只有一行手填地址，没有省市）。
 - 后果：筛选/匹配只能靠文本（`textkey` 忽略大小写与空白后的**精确相等**；人才库匹配用 `includes` 模糊），跨页面口径不统一，也无法按省汇总。
 - 迁移所依赖的仅有的归一化是 `text_key()/text_clean()`（migration 000052），"杭州市" 与 "杭州" 在系统里是两个人。
 
@@ -49,7 +49,7 @@ CREATE UNIQUE INDEX idx_districts_unique ON districts (parent_code, text_key(nam
 
 1. ✅ 建表 + 灌数据集（一条 `INSERT`，可重放；`make migrate-up/down` 可逆，见 §2）。
 2. 把 `base_cities` 的 115 城认到字典里：**先在查询/接口层按 `text_key` 关联**（字典是真相，清单只是“本公司常用”的偏好）；若以后要把关联固化到列上，注意 `reset.sql` 会清空 `base_cities` 并只重放 `*_base_cities_seed.up.sql`，得同时把链接语句做成可重放的文件（现为第 7 步的事）。已验证：我们维护的 115 个城市全部能在字典里找到。
-3. 四处文本列回填：`UPDATE … SET district_code = (SELECT code FROM districts d WHERE d.level = 2 AND text_key(d.name) = text_key(col))`，命中就写 code 并把文本列置 NULL；**未命中的保留文本**（= 其他/海外/别名），并输出一份未命中清单供人工确认。
+3. ✅ 四处文本列回填（员工/候选人/岗位；**职场不回填**——地址是自由文本）：`UPDATE … SET district_code = (SELECT code FROM districts d WHERE d.level = 2 AND text_key(d.name) = text_key(col))`，命中就写 code 并把文本列置 NULL；**未命中的保留文本**（= 其他/海外/别名），并输出一份未命中清单供人工确认。
 4. 「杭州市」这类别名：只做能确定的映射（`杭州`+`市`/`Beijing`→`北京` 之类），其余进未命中清单，不猜。
 
 ## 5. 接口与前端
@@ -81,8 +81,8 @@ CREATE UNIQUE INDEX idx_districts_unique ON districts (parent_code, text_key(nam
 1. ✅ `districts` 表 + 数据集（34 省 + 342 市）+ 重放/回滚测试（`backend/internal/apitest/districts_migration_test.go`，含「每个市都有省、市码与省码同前两位、维护清单的 115 城全部能找到、同名唯一规则忽略大小写与空白」）
 2. ✅ 后端：`GET /api/districts` + 员工 `district_code`（列/互斥约束/回填迁移 000237）+ 按省筛选 + apitest（含回填的 down/up 重放与生产形状数据）
 3. ✅ 前端：`CityField`（省-市 Cascader + 「其他（手填）」+ 「未填」哨兵）+ 员工表单/批量调整/筛选/列显示（组件与页面测试、e2e 已更新并通过）
-4. 候选人（表单/筛选/导入解析）+ 岗位 Base 城市
-5. 职场省市+详细地址 + 员工 Base 地默认继承职场的市
+4. ✅ 候选人（表单/筛选/字典匹配）+ 岗位 Base 城市（同一次提交，与第 5 步共用错误码与文案）
+5. ✅ 职场省市+详细地址 + 员工 Base 地默认继承职场的市
 6. 报表/导出/人才库匹配改用 districts 的显示名与同城判定
 7. 设置页「城市字典」改造 + 文档（`.claude/rules/frontend.md`、`doc/antd-migration-conventions.md`、本文件的「已实施」小节）
 
