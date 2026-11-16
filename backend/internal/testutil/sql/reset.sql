@@ -1,7 +1,7 @@
 SET client_min_messages = warning;
 -- Wipes all business data (CASCADE also clears users/user_roles via employees FK) and
 -- restores the default company. Roles/permissions/role_permissions (from migrations) are kept.
-TRUNCATE TABLE employees, employee_postings, workplaces, base_cities, assignment_change_logs, departments, clients, projects, recruit_project_teams, job_vacancies, candidates, users,
+TRUNCATE TABLE employees, employee_postings, workplaces, assignment_change_logs, departments, clients, projects, recruit_project_teams, job_vacancies, candidates, users,
   wecom_sync_records, wecom_sync_pending_changes, auth_audit_log, audit_events, invoices, invoice_parties, invoice_sellers,
   resume_import_tasks, resume_archive, resume_archive_batches, recruit_report_insights, recruit_report_insight_locks, recruit_settings,
   internal_rate_cards, settlement_periods, settlement_lines

@@ -77,7 +77,6 @@ var domainSpecs = []DomainSpec{
 		Tables: []string{
 			"companies",
 			"workplaces",
-			"base_cities",
 			"position_configs",
 			"tech_stack_configs",
 			"asset_categories",
@@ -163,7 +162,6 @@ var exportableTables = []string{
 	// System config: org & business dictionaries
 	"companies",
 	"workplaces",
-	"base_cities",
 	"position_configs",
 	"tech_stack_configs",
 	"asset_categories",

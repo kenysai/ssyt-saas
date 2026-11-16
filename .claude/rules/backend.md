@@ -64,7 +64,7 @@ HTTP 响应统一走 `internal/pkg/response` 的 helper（`OK`/`Created`/`NotFou
 - 回填迁移的固定写法：`text_key(d.name) = text_key(列)`，**先 level 2（市）再 level 1（省）且不覆盖已填的**，未命中（`未知`、海外、别名）保留文本——不要猜别名，也不要 NULL 掉匹配不上的值。
 - 写入时同样二选一（给码就清文本、给文本就清码），数据库约束的错误码要映射成与预检相同的业务码（`EMPLOYEE_CITY_CONFLICT` / `RECRUIT_CITY_CONFLICT` / …），否则并发下同一种错会说出两种话。
 - 显示名一律走 `district.DisplayNames`（省份拼成 `省 / 市`），查询里用 `COALESCE(base_city, '')` 防 NULL 扫描崩。
-- **新加引用列时，`backend/internal/testutil` 与 `scripts/test-db.sh` 的「重置后重放」机制要一起考虑**：`reset.sql` 会 TRUNCATE 业务表并按文件名重放 `*_seed.up.sql`，所以把 `base_cities` 指向字典的那种「后加列 + 回填」要写成可重放的文件（`000241_base_cities_district.up.sql` 即此例），否则重置后的库会全部退化成「不在字典中」。
+- 参考数据（`districts`）**不进** `reset.sql` 的清空列表：它是字典，测试与 e2e 都假设它一直在（迁移灌进去，之后没人改）。要改字典请写迁移，不要在测试里插入城市。
 
 ## 鉴权
 

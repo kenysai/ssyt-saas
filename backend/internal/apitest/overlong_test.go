@@ -51,8 +51,6 @@ var noStringInput = map[string]string{
 	"POST /api/wecom/sync/department-map/employees": "no body",
 	"POST /api/wecom/sync/department-diff":          "ids",
 	"PUT /api/position-configs/reorder":             "ids and orders",
-	"POST /api/base-cities/reorder":                 "ids",
-	"PUT /api/base-cities/:id":                      "a sort order and a flag",
 	"PUT /api/tech-stack-configs/reorder":           "ids and orders",
 	"POST /api/employees/:id/departments":           "ids",
 	"POST /api/allocations/rebalance":               "ids and percentages",
@@ -416,7 +414,7 @@ func overlongCases(t *testing.T, env *testutil.Env) []writeCase {
 		// admin
 		{route: "POST /api/admin/import", path: fixed("/api/admin/import"), ok: 200,
 			body: map[string]any{"data": map[string]any{"position_configs": []any{map[string]any{"name": "test-导入职位#N#", "category": "tech"}}}}},
-		// workplaces, companies, cities, positions, tech stacks
+		// workplaces, companies, positions, tech stacks
 		{route: "POST /api/workplaces", path: fixed("/api/workplaces"), ok: 201,
 			body: map[string]any{"company_id": cid, "name": "职场#N#", "type": "own", "address": "地址"}},
 		{route: "PUT /api/workplaces/:id", path: fixed("/api/workplaces/" + itoa(workplace)), ok: 200,
@@ -425,7 +423,6 @@ func overlongCases(t *testing.T, env *testutil.Env) []writeCase {
 			body: map[string]any{"name": "公司#N#", "employee_no_prefix": "C", "employee_no_width": 4, "employee_no_next": 1}},
 		{route: "PUT /api/companies/:id", path: fixed("/api/companies/" + itoa(otherCompany)), ok: 200,
 			body: map[string]any{"name": "公司#N#", "employee_no_prefix": "W", "employee_no_width": 4, "employee_no_next": 1}},
-		{route: "POST /api/base-cities", path: fixed("/api/base-cities"), ok: 201, body: map[string]any{"district_code": "130700"}},
 		// the level rates: append-only, so the body as it is adds the one row the over-long ones are compared with
 		{route: "POST /api/settlement/rates", path: fixed("/api/settlement/rates"), ok: 201,
 			body: map[string]any{"base_level": "mid", "monthly_rate": 1000, "valid_from": "2026-01-01"}},

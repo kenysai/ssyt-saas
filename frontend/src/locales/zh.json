@@ -375,7 +375,6 @@
       "roleList": "角色管理",
       "company": "公司",
       "workplace": "职场",
-      "baseCity": "Base地",
       "audit": "审计日志",
       "preferencesGroup": "偏好",
       "accountSecurityGroup": "账号安全",
@@ -4792,53 +4791,6 @@
       "deleteHint": "仍有员工使用的职场不能删除，请改为停用。"
     }
   },
-  "baseCity": {
-    "title": "Base地清单",
-    "intro": "这里维护本公司常用的 Base地 城市，城市来自城市字典：可以调整顺序、启用/停用和删除，城市名只在字典里改。字典里没有的旧行标为「不在字典中」，只能删除。",
-    "column": {
-      "name": "城市",
-      "order": "顺序",
-      "status": "状态",
-      "count": "在职人数"
-    },
-    "field": {
-      "name": "城市名称",
-      "active": "启用"
-    },
-    "action": {
-      "add": "添加城市",
-      "edit": "编辑",
-      "delete": "删除",
-      "moveUp": "上移",
-      "moveDown": "下移"
-    },
-    "dialog": {
-      "create": "添加城市",
-      "edit": "编辑城市",
-      "delete": "删除城市",
-      "confirmDelete": "确定从清单中删除“{{name}}”吗？已填写该城市的员工不受影响。"
-    },
-    "toast": {
-      "createSuccess": "添加成功",
-      "updateSuccess": "更新成功",
-      "deleteSuccess": "删除成功",
-      "createError": "添加失败",
-      "updateError": "更新失败",
-      "deleteError": "删除失败",
-      "reorderError": "调整顺序失败，请刷新后重试",
-      "cityRequired": "请选择城市"
-    },
-    "label": {
-      "notInDictionary": "不在字典中"
-    },
-    "status": {
-      "active": "启用",
-      "inactive": "停用"
-    },
-    "message": {
-      "empty": "暂无城市"
-    }
-  },
   "audit": {
     "title": "审计日志",
     "intro": "记录谁在什么时候做了什么：登录与退出、查看、修改、导出，以及被拒绝的请求。记录只能查看，不能修改或删除。相同的查看请求会合并成一条，最长约 1 分钟后才出现在列表里。",
@@ -5202,11 +5154,6 @@
     "AUTH_WECOM_UNAVAILABLE": "暂时无法连接企业微信，请稍后重试",
     "AUTH_WECOM_USER_NOT_IN_ORG": "该企业微信账号不在本企业通讯录中",
     "AUTH_WECOM_VERIFY_FAILED": "无法验证企业微信身份，请重试",
-    "BASE_CITY_DISTRICT_REQUIRED": "请选择一个城市",
-    "BASE_CITY_DISTRICT_TAKEN": "这个城市已经在常用列表里",
-    "BASE_CITY_DISTRICT_UNKNOWN": "所选城市不存在",
-    "BASE_CITY_NOT_FOUND": "Base地不存在",
-    "BASE_CITY_ORDER_MISMATCH": "排序列表与当前城市不一致，请刷新后重试",
     "CLIENT_HAS_ACTIVE_PROJECTS": "客户下还有进行中的项目，不能删除",
     "CLIENT_NAME_REQUIRED": "客户名称不能为空",
     "CLIENT_NOT_FOUND": "客户不存在",

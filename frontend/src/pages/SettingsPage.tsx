@@ -21,7 +21,6 @@ import { SyncPanel } from '@/modules/wecom/pages/SyncReviewPage'
 import { DepartmentMapPage } from '@/modules/wecom/pages/DepartmentMapPage'
 import { CompanySettings } from '@/modules/company/components/CompanySettings'
 import { WorkplaceSettings } from '@/modules/workplace/components/WorkplaceSettings'
-import { BaseCitySettings } from '@/modules/basecity/components/BaseCitySettings'
 import { RateCardSettings } from '@/modules/settlement/components/RateCardSettings'
 import { AuditLogPanel } from '@/modules/audit/components/AuditLogPanel'
 import { RoleManagement } from '@/modules/user/components/RoleManagement'
@@ -176,7 +175,6 @@ export function SystemSettingsPage() {
       items: [
         { key: 'companies', label: t('settings.nav.company') },
         { key: 'workplaces', label: t('settings.nav.workplace') },
-        { key: 'base-cities', label: t('settings.nav.baseCity') },
         { key: 'positions', label: t('settings.nav.position') },
         { key: 'asset-categories', label: t('settings.nav.assetCategory') },
         { key: 'tech-stacks', label: t('settings.nav.techStack') },
@@ -212,7 +210,6 @@ export function SystemSettingsPage() {
       case 'audit': return hasPermission('audit:view') ? <AuditLogPanel /> : null
       case 'companies': return <CompanySettings />
       case 'workplaces': return <WorkplaceSettings />
-      case 'base-cities': return <BaseCitySettings />
       case 'positions': return <PositionConfigSettings />
       case 'asset-categories': return <AssetCategorySettings />
       case 'tech-stacks': return <TechStackSettings />
@@ -658,7 +655,7 @@ const FALLBACK_DOMAINS: AdminDomainOverview[] = [
   {
     code: 'org_dict',
     category: 'system_config',
-    tables: ['companies', 'workplaces', 'base_cities', 'position_configs', 'tech_stack_configs', 'asset_categories', 'invoice_sellers', 'recruit_settings'],
+    tables: ['companies', 'workplaces', 'position_configs', 'tech_stack_configs', 'asset_categories', 'invoice_sellers', 'recruit_settings'],
     depends_on: [],
     table_rows: {},
     total_rows: 0,

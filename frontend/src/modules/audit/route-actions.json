@@ -45,7 +45,6 @@
   "rebalance",
   "recommend",
   "reject",
-  "reorder",
   "repair_end",
   "repair_start",
   "rescore",

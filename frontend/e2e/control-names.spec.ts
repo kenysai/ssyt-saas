@@ -52,7 +52,6 @@ const PAGES: [name: string, url: string, entryKey?: string][] = [
   ['设置 · 角色管理', '/system-settings', 'settings.nav.roleList'],
   ['设置 · 公司', '/system-settings', 'settings.nav.company'],
   ['设置 · 职场', '/system-settings', 'settings.nav.workplace'],
-  ['设置 · Base地', '/system-settings', 'settings.nav.baseCity'],
   ['设置 · 岗位配置', '/system-settings', 'settings.nav.position'],
   ['设置 · 资产分类', '/system-settings', 'settings.nav.assetCategory'],
   ['设置 · 技术栈配置', '/system-settings', 'settings.nav.techStack'],

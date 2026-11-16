@@ -2,8 +2,6 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 import { Api, gridRow, pickOption, selectBox, t, toast, uniq } from './helpers'
 
 interface WorkplaceRow { id: number; name: string; type: string; company_id: number | null; client_id: number | null; district_code: string | null; district_name?: string | null; address: string; is_active: boolean; employee_count: number }
-interface CityRow { id: number; district_code: string | null; name: string; is_active: boolean }
-interface DistrictRow { code: string; name: string; level: 1 | 2; parent_code: string | null }
 
 // The workplace's 城市: the 省-市 picker (antd Cascader). Picking a district by name: 浙江 opens its cities beside it,
 // 上海 is a municipality and an answer on its own.
@@ -15,7 +13,7 @@ const pickCity = async (page: Page, picker: Locator, ...names: string[]) => {
   for (const name of names) await panel.getByTitle(name, { exact: true }).click()
 }
 
-// 系统设置 → 组织与数据 → 职场 / Base地
+// 系统设置 → 组织与数据 → 职场
 test.describe('workplaces (system settings)', () => {
   let api: Api
   const workplaceIds: number[] = []
@@ -206,158 +204,5 @@ test.describe('workplaces (system settings)', () => {
     await page.getByPlaceholder(t('workplace.filter.search')).fill('zebr')
     await expect(gridRow(page, a.name)).toBeVisible()
     await expect(gridRow(page, b.name)).toHaveCount(0)
-  })
-})
-
-test.describe('base cities (system settings)', () => {
-  let api: Api
-  let original: CityRow[] = []
-  const created: number[] = []
-  test.beforeAll(async () => {
-    api = await Api.create()
-    original = await api.get<CityRow[]>('/api/base-cities')
-  })
-  test.afterAll(async () => {
-    for (const id of created) await api.del(`/api/base-cities/${id}`)
-    // put the order and the status of the seeded list back, so the next run starts from the same list
-    await api.post('/api/base-cities/reorder', { ids: original.map((c) => c.id) }).catch(() => undefined)
-    await api.dispose()
-  })
-
-  async function openCities(page: Page) {
-    await page.goto('/system-settings')
-    await page.getByText(t('settings.nav.baseCity'), { exact: true }).first().click()
-    await expect(page.getByText(t('baseCity.title'), { exact: true })).toBeVisible()
-  }
-
-  // A city the list does not hold yet, with the province it sits under: a row of this list points at a place in the
-  // dictionary, and the picker walks 省 → 市. A name the list already shows (by code or as an old text of its own) and
-  // a city named like a province (吉林 is both) would make the picker or the grid ambiguous, so both are passed over.
-  async function freeCity() {
-    const districts = await api.get<DistrictRow[]>('/api/districts')
-    const listed = await api.get<CityRow[]>('/api/base-cities')
-    const codes = new Set(listed.map((c) => c.district_code))
-    const names = new Set(listed.map((c) => c.name))
-    const provinces = new Set(districts.filter((d) => d.level === 1).map((d) => d.name))
-    const provinceOf = (code: string | null) => districts.find((d) => d.code === code)
-    const city = districts.find((d) => d.level === 2 && !codes.has(d.code) && !names.has(d.name) && !provinces.has(d.name))!
-    return { code: city.code, name: city.name, province: provinceOf(city.parent_code)!.name }
-  }
-
-  // One city of the dictionary added through the API, named the way the panel will name it.
-  async function addCity() {
-    const city = await freeCity()
-    const row = await api.post<CityRow>('/api/base-cities', { district_code: city.code })
-    created.push(row.id)
-    return row
-  }
-
-  // Two cities at the top of the list: what the arrows save is what the assertions read, whatever the seeded list holds.
-  async function twoAtTheTop() {
-    const first = await addCity()
-    const second = await addCity()
-    const rest = (await api.get<CityRow[]>('/api/base-cities')).filter((c) => c.id !== first.id && c.id !== second.id).map((c) => c.id)
-    await api.post('/api/base-cities/reorder', { ids: [first.id, second.id, ...rest] })
-    return [first, second]
-  }
-
-  // The city the dialog adds: the picker of the Base地 field, named by the dialog's own label.
-  const pickCityOf = async (page: Page, dialog: Locator, ...names: string[]) =>
-    pickCity(page, dialog.getByRole('combobox', { name: t('baseCity.field.name') }), ...names)
-
-  test('the seeded list is there and explains what it holds', async ({ page }) => {
-    expect(original.length).toBeGreaterThanOrEqual(90)
-    await openCities(page)
-    await page.getByTestId('info-hint').hover()
-    await expect(page.getByRole('tooltip')).toContainText(t('baseCity.intro'))
-    const [top] = await api.get<CityRow[]>('/api/base-cities')
-    await expect(gridRow(page, top.name).first()).toBeVisible()
-  })
-
-  test('add a city: it is picked from the dictionary, is appended and active, and a second try at it is refused', async ({ page }) => {
-    const city = await freeCity()
-    await openCities(page)
-    await page.getByRole('button', { name: t('baseCity.action.add') }).click()
-    let dialog = page.getByRole('dialog')
-    // the city comes from the dictionary: the dialog holds its picker and no box to type a name into
-    await expect(dialog.getByRole('combobox', { name: t('baseCity.field.name') })).toBeVisible()
-    await pickCityOf(page, dialog, city.province, city.name)
-    await dialog.getByRole('button', { name: t('common.action.save') }).click()
-    await expect(toast(page, t('baseCity.toast.createSuccess'))).toBeVisible()
-    await expect.poll(async () => (await api.get<CityRow[]>('/api/base-cities')).some((c) => c.district_code === city.code)).toBe(true)
-    const added = (await api.get<CityRow[]>('/api/base-cities')).find((c) => c.district_code === city.code)!
-    created.push(added.id)
-    // the name is the dictionary's own, and the row is appended (nothing else moved it)
-    expect(added).toMatchObject({ name: city.name, is_active: true })
-
-    // the same city a second time: the server refuses it with its reason, and the dialog stays open
-    await page.getByRole('button', { name: t('baseCity.action.add') }).click()
-    dialog = page.getByRole('dialog')
-    const answered = page.waitForResponse((r) => r.url().endsWith('/api/base-cities') && r.request().method() === 'POST')
-    await pickCityOf(page, dialog, city.province, city.name)
-    await dialog.getByRole('button', { name: t('common.action.save') }).click()
-    const res = await answered
-    expect(res.status()).toBe(400)
-    const { error } = (await res.json()) as { error: { code: string } }
-    // the page says what the code says
-    await expect(toast(page, t(`errors.${error.code}`))).toBeVisible()
-    await expect(dialog).toBeVisible()
-    await dialog.getByRole('button', { name: t('common.action.cancel') }).click()
-
-    // The employee form no longer reads this list: it offers the province/city dictionary and keeps one free box for
-    // anything else (the picker's own journey is in employees.spec.ts). What the list is for is its own page, which
-    // the assertions above cover.
-  })
-
-  test('move a city down: the new order is saved', async ({ page }) => {
-    const [first, second] = await twoAtTheTop()
-    await openCities(page)
-    await gridRow(page, first.name).first().getByRole('button', { name: t('baseCity.action.moveDown') }).click()
-    await expect.poll(async () => (await api.get<CityRow[]>('/api/base-cities')).slice(0, 2).map((c) => c.id)).toEqual([second.id, first.id])
-    await expect(gridRow(page, first.name).first().getByRole('button', { name: t('baseCity.action.moveUp') })).toBeEnabled()
-  })
-
-  test('an order made on a list that changed meanwhile is refused with its reason, and nothing moves', async ({ page }) => {
-    const [first] = await twoAtTheTop()
-    await openCities(page)
-    await expect(gridRow(page, first.name).first()).toBeVisible()
-    const before = await api.get<CityRow[]>('/api/base-cities')
-    // someone else adds a city: the page's list no longer matches the server's
-    await addCity()
-    const answered = page.waitForResponse((r) => r.url().endsWith('/api/base-cities/reorder') && r.request().method() === 'POST')
-    await gridRow(page, first.name).first().getByRole('button', { name: t('baseCity.action.moveDown') }).click()
-
-    const res = await answered
-    expect(res.status()).toBe(400)
-    expect((await res.json()).error.code).toBe('BASE_CITY_ORDER_MISMATCH')
-    await expect(toast(page, t('errors.BASE_CITY_ORDER_MISMATCH'))).toBeVisible()
-    expect((await api.get<CityRow[]>('/api/base-cities')).slice(0, 2).map((c) => c.id)).toEqual(before.slice(0, 2).map((c) => c.id))
-  })
-
-  test('edit only switches a city off - its name is the dictionary\'s - and then it can be deleted', async ({ page }) => {
-    const city = await addCity()
-    const rest = (await api.get<CityRow[]>('/api/base-cities')).filter((c) => c.id !== city.id).map((c) => c.id)
-    await api.post('/api/base-cities/reorder', { ids: [city.id, ...rest] })
-    await openCities(page)
-    const row = gridRow(page, city.name)
-    await expect(row).toBeVisible()
-    await row.getByRole('button', { name: t('baseCity.action.edit') }).click()
-    const dialog = page.getByRole('dialog')
-    // the name belongs to the dictionary: it is read here, not typed
-    await expect(dialog.getByLabel(t('baseCity.field.name'))).toHaveValue(city.name)
-    await expect(dialog.getByLabel(t('baseCity.field.name'))).toBeDisabled()
-    await dialog.getByRole('switch', { name: t('baseCity.field.active') }).click()
-    await dialog.getByRole('button', { name: t('common.action.save') }).click()
-    await expect(toast(page, t('baseCity.toast.updateSuccess'))).toBeVisible()
-    await expect(row).toContainText(t('baseCity.status.inactive'))
-    // switched off, it is no longer one of the cities the list offers as in use
-    await expect.poll(async () => (await api.get<CityRow[]>('/api/base-cities?active=true')).some((c) => c.id === city.id)).toBe(false)
-
-    await row.getByRole('button', { name: t('baseCity.action.delete') }).click()
-    await expect(page.getByRole('dialog')).toContainText(t('baseCity.dialog.confirmDelete', { name: city.name }))
-    await page.getByRole('dialog').getByRole('button', { name: t('common.action.delete') }).click()
-    await expect(toast(page, t('baseCity.toast.deleteSuccess'))).toBeVisible()
-    await expect(row).toHaveCount(0)
-    await expect.poll(async () => (await api.get<CityRow[]>('/api/base-cities')).some((c) => c.id === city.id)).toBe(false)
   })
 })

@@ -137,7 +137,8 @@ func TestResolveExportTablesAndImportMode(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if len(tables) != 11 || tables[0] != "companies" || tables[len(tables)-1] != "role_permissions" {
+	// 10 tables: the kept base cities (base_cities) left the system-config domains with their table (000242).
+	if len(tables) != 10 || tables[0] != "companies" || tables[len(tables)-1] != "role_permissions" {
 		t.Fatalf("system_config tables = %v", tables)
 	}
 

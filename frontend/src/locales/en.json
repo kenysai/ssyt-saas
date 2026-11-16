@@ -375,7 +375,6 @@
       "roleList": "Roles",
       "company": "Companies",
       "workplace": "Workplaces",
-      "baseCity": "Base cities",
       "audit": "Audit log",
       "preferencesGroup": "Preferences",
       "accountSecurityGroup": "Account security",
@@ -4825,53 +4824,6 @@
       "deleteHint": "A workplace that employees still use cannot be deleted; deactivate it instead."
     }
   },
-  "baseCity": {
-    "title": "Base city list",
-    "intro": "The cities this company keeps to hand for an employee's Base city. They come from the province/city dictionary - a name is changed in the dictionary, not here - and this list keeps their order and whether they are active. A row the dictionary does not hold is marked \"not in the dictionary\" and can only be deleted.",
-    "column": {
-      "name": "City",
-      "order": "Order",
-      "status": "Status",
-      "count": "Employed"
-    },
-    "field": {
-      "name": "City name",
-      "active": "Active"
-    },
-    "action": {
-      "add": "Add city",
-      "edit": "Edit",
-      "delete": "Delete",
-      "moveUp": "Move up",
-      "moveDown": "Move down"
-    },
-    "dialog": {
-      "create": "Add city",
-      "edit": "Edit city",
-      "delete": "Delete city",
-      "confirmDelete": "Remove \"{{name}}\" from the list? Employees who already have this city are not affected."
-    },
-    "toast": {
-      "createSuccess": "Added",
-      "updateSuccess": "Updated",
-      "deleteSuccess": "Deleted",
-      "createError": "Failed to add",
-      "updateError": "Failed to update",
-      "deleteError": "Failed to delete",
-      "reorderError": "Could not change the order; reload and try again",
-      "cityRequired": "Choose a city"
-    },
-    "label": {
-      "notInDictionary": "Not in the dictionary"
-    },
-    "status": {
-      "active": "Active",
-      "inactive": "Inactive"
-    },
-    "message": {
-      "empty": "No cities yet"
-    }
-  },
   "audit": {
     "title": "Audit log",
     "intro": "Who did what and when: sign-ins and sign-outs, views, changes, exports and refused requests. Events can only be viewed, never changed or deleted. Identical views are merged into one row, which shows up in the list up to about a minute later.",
@@ -5235,11 +5187,6 @@
     "AUTH_WECOM_UNAVAILABLE": "WeCom cannot be reached right now. Try again later.",
     "AUTH_WECOM_USER_NOT_IN_ORG": "This WeCom account is not in the organization's address book.",
     "AUTH_WECOM_VERIFY_FAILED": "Could not verify the WeCom identity. Please try again.",
-    "BASE_CITY_DISTRICT_REQUIRED": "Choose a city.",
-    "BASE_CITY_DISTRICT_TAKEN": "This city is already in the list.",
-    "BASE_CITY_DISTRICT_UNKNOWN": "This city does not exist.",
-    "BASE_CITY_NOT_FOUND": "The base city does not exist.",
-    "BASE_CITY_ORDER_MISMATCH": "The order does not match the current cities. Reload and try again.",
     "CLIENT_HAS_ACTIVE_PROJECTS": "The client has active projects and cannot be deleted.",
     "CLIENT_NAME_REQUIRED": "The client name is required.",
     "CLIENT_NOT_FOUND": "The client does not exist.",

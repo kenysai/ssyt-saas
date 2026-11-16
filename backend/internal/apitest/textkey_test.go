@@ -24,20 +24,17 @@ var (
 // such a space found nobody.
 func TestUnicodeSpacesAreWhitespaceEverywhere(t *testing.T) {
 	env := testutil.New(t)
-	emptyBaseCities(t, env)
-	// The list carries dictionary codes now, so the hand-typed names left are the rows of production the dictionary
-	// does not know (district_code NULL) -- and those follow the name rule exactly as before.
-	legacyCity(t, env, "北京", 10)
-
+	// The unique rule this was first seen on wrote the kept city list; that table is gone (000242), so the live name
+	// rule takes its place: a workplace of the same name, differing only by a Unicode space, is the same workplace.
+	cid := env.DefaultCompanyID(t)
+	createWorkplace(t, env, cid, "北京")
 	for _, dup := range []string{"北" + nbsp + "京", "北" + emSpace + "京", nbsp + "北京" + nbsp, "北" + ideoSp + "京"} {
-		if _, err := env.Pool.Exec(t.Context(), `INSERT INTO base_cities (name, sort_order) VALUES ($1, 20)`, dup); err == nil {
-			t.Errorf("a variant with a Unicode space was stored as a new city: %q", dup)
-		}
+		wantCoded(t, env.Do(t, testutil.Admin, "POST", "/api/workplaces", wpBody(cid, dup)), 409, "WORKPLACE_NAME_TAKEN", nil)
 	}
-	if n := env.QueryInt(t, `SELECT count(*) FROM base_cities`); n != 1 {
-		t.Fatalf("a variant with a Unicode space was stored as a new city (%d cities)", n)
+	if n := env.QueryInt(t, `SELECT count(*) FROM workplaces`); n != 1 {
+		t.Fatalf("a variant with a Unicode space was stored as a new workplace (%d workplaces)", n)
 	}
-	legacyCity(t, env, "New York", 20)
+	createWorkplace(t, env, cid, "New York")
 
 	// written values are stored clean: trimmed, any run of whitespace one ASCII space
 	e := createEmp(t, env, map[string]any{"name": "甲", "base_city": nbsp + "北" + emSpace + "京 "})
@@ -58,14 +55,6 @@ func TestUnicodeSpacesAreWhitespaceEverywhere(t *testing.T) {
 	}
 	if got := names(listPage(t, env.Do(t, testutil.Admin, "GET", "/api/employees?base_city="+url.QueryEscape("new"+nbsp+"york"), nil))); len(got) != 1 || got[0] != "甲" {
 		t.Fatalf("filter with NBSP found %v", got)
-	}
-	for _, it := range listCities(t, env, testutil.Admin, "") {
-		if it["name"] == "北京" && it["employee_count"] != float64(1) {
-			t.Fatalf("北京 counts %v employees, want 1 (the NBSP row)", it["employee_count"])
-		}
-		if it["name"] == "New York" && it["employee_count"] != float64(1) {
-			t.Fatalf("New York counts %v employees, want 1", it["employee_count"])
-		}
 	}
 }
 
@@ -111,15 +100,27 @@ func TestSQLTextKeyMatchesGoWhitespace(t *testing.T) {
 	}
 }
 
-// The clean-up part of migration 000052: stored texts become clean, a city that only differed by a Unicode space
-// from an older one is soft-deleted, a Base地 that was only spaces becomes none.
+// The clean-up part of migration 000052: stored texts become clean, and a Base地 that was only spaces becomes none.
+// (The same section also soft-deleted the kept cities that only differed by such a space; that table is gone since
+// 000242, so the statements that touched it are left out -- the dictionary is written by a migration that never went
+// through the free-text channel.)
 func TestTextKeyMigrationCleansStoredTexts(t *testing.T) {
 	env := testutil.New(t)
-	emptyBaseCities(t, env)
 	sql := testutil.ReadMigration(t, "*_text_key.up.sql")
 	start, end := strings.Index(sql, "-- ==== clean ===="), strings.Index(sql, "-- ==== end clean ====")
 	if start < 0 || end < start {
 		t.Fatal("the migration lost its clean markers")
+	}
+	// The section's statements as the migration runs them, minus the ones of the dropped table.
+	var clean []string
+	for _, stmt := range strings.Split(sql[start:end], ";") {
+		if strings.Contains(stmt, "base_cities") || strings.TrimSpace(stmt) == "" {
+			continue
+		}
+		clean = append(clean, stmt)
+	}
+	if len(clean) != 1 || !strings.Contains(clean[0], "UPDATE employees") {
+		t.Fatalf("the migration's clean section no longer holds the one statement this test runs: %q", clean)
 	}
 
 	tx, err := env.Pool.Begin(t.Context())
@@ -133,27 +134,13 @@ func TestTextKeyMigrationCleansStoredTexts(t *testing.T) {
 			t.Fatalf("%s: %v", q, err)
 		}
 	}
-	// the state before the migration: the old index did not see NBSP, so both rows could exist
-	exec(`DROP INDEX idx_base_cities_name_unique`)
-	exec(`INSERT INTO base_cities (id, name, sort_order) VALUES (1, '北京', 10), (2, $1, 20), (3, $2, 30)`,
-		"北"+nbsp+"京", nbsp+"New"+emSpace+" York ")
 	emp := env.Employee(t, "e") // committed: Reset of the next test removes it
 	other := env.Employee(t, "f")
 	exec(`UPDATE employees SET base_city = $1 WHERE id = $2`, " 上"+nbsp+"海"+ideoSp, emp)
 	exec(`UPDATE employees SET base_city = $1 WHERE id = $2`, nbsp+ideoSp, other)
 
-	exec(sql[start:end])
-	exec(`CREATE UNIQUE INDEX idx_base_cities_name_unique ON base_cities (text_key(name)) WHERE deleted_at IS NULL`)
+	exec(strings.Join(clean, ";"))
 
-	var live, deleted string
-	if err := tx.QueryRow(t.Context(), `SELECT
-		string_agg(name, '|' ORDER BY id) FILTER (WHERE deleted_at IS NULL),
-		string_agg(id::text, '|' ORDER BY id) FILTER (WHERE deleted_at IS NOT NULL) FROM base_cities`).Scan(&live, &deleted); err != nil {
-		t.Fatal(err)
-	}
-	if live != "北京|New York" || deleted != "2" {
-		t.Fatalf("live=%q deleted=%q", live, deleted)
-	}
 	var city1 string
 	var city2 *string
 	if err := tx.QueryRow(t.Context(), `SELECT (SELECT base_city FROM employees WHERE id=$1), (SELECT base_city FROM employees WHERE id=$2)`, emp, other).

@@ -72,7 +72,6 @@ var overrides = map[string]override{
 	"GET /api/companies":                  {Skip: true},
 	"GET /api/menus":                      {Skip: true},
 	"GET /api/permissions":                {Skip: true},
-	"GET /api/base-cities":                {Skip: true},
 	"GET /api/districts":                  {Skip: true},
 	"GET /api/workplaces":                 {Skip: true},
 	"GET /api/admin/overview":             {Skip: true},

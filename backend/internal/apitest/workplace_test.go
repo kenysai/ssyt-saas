@@ -462,7 +462,7 @@ func TestCompanyDeleteBlockedByWorkplaces(t *testing.T) {
 	want(t, env.Do(t, testutil.Admin, "DELETE", "/api/companies/"+itoa(cid), nil), 204)
 }
 
-func TestAdminExportIncludesWorkplacesAndBaseCities(t *testing.T) {
+func TestAdminExportIncludesWorkplaces(t *testing.T) {
 	env := testutil.New(t)
 	cid := env.DefaultCompanyID(t)
 	w := createWorkplace(t, env, cid, "Exported")
@@ -475,9 +475,6 @@ func TestAdminExportIncludesWorkplacesAndBaseCities(t *testing.T) {
 	r.Decode(t, &tables)
 	if len(tables["workplaces"]) != 1 || tables["workplaces"][0]["name"] != "Exported" {
 		t.Fatalf("workplaces not exported: %v", tables["workplaces"])
-	}
-	if len(tables["base_cities"]) < 100 {
-		t.Fatalf("base_cities not exported: %d rows", len(tables["base_cities"]))
 	}
 	var found bool
 	for _, e := range tables["employees"] {
