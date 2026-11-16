@@ -177,17 +177,20 @@ describe('Dashboard', () => {
     expect(screen.queryByText('项目状态分布')).not.toBeInTheDocument()
   })
 
-  it('keeps the 事业部 chart to eight bars and adds the smaller units up, rather than drawing thirteen', async () => {
-    const units = Array.from({ length: 10 }, (_, i) => ({ name: `BU${i + 1}`, busy: 100 - i * 10, idle: 1, other: 0 }))
+  it('draws every business unit, rather than hiding the smaller ones behind 「其他」', async () => {
+    const units = Array.from({ length: 12 }, (_, i) => ({ name: `BU${i + 1}`, busy: 100 - i * 5, idle: 1, other: 0 }))
     vi.mocked(reportApi.dashboard).mockResolvedValue(dashboard({}, {
       // a unit with no department name still gets one on the chart
       unit_structure: [...units, { name: '', busy: 3, idle: 2, other: 0 }],
     }))
     setup(['menu:employees'])
-    expect(await screen.findByText(/堆叠图BU1,BU2,BU3,BU4,BU5,BU6,BU7,BU8,其他/)).toBeInTheDocument()
-    // BU9 + BU10 + 未归属部门: 20 + 10 + 3 in busy, 1 + 1 + 2 in idle
-    expect(screen.getByText(/在岗:100\/90\/80\/70\/60\/50\/40\/30\/33/)).toBeInTheDocument()
-    expect(screen.getByText(/空闲:1\/1\/1\/1\/1\/1\/1\/1\/4/)).toBeInTheDocument()
+    // Thirteen units are drawn as thirteen bars: the tail used to be added up as 其他, which read like unclassified
+    // people while it hid real units (BU10 with 26 people, say).
+    expect(await screen.findByText(/堆叠图BU1,BU2,BU3,BU4,BU5,BU6,BU7,BU8,BU9,BU10,BU11,BU12,未归属部门/)).toBeInTheDocument()
+    expect(screen.queryByText(/其他/)).not.toBeInTheDocument()
+    // every unit keeps its own numbers: BU12 is 45/1, the unit-less group 3/2
+    expect(screen.getByText(/在岗:100\/95\/90\/85\/80\/75\/70\/65\/60\/55\/50\/45\/3/)).toBeInTheDocument()
+    expect(screen.getByText(/空闲:1\/1\/1\/1\/1\/1\/1\/1\/1\/1\/1\/1\/2/)).toBeInTheDocument()
   })
 
   it('draws a share of a few parts as a ring, and the long lists as bars', async () => {
