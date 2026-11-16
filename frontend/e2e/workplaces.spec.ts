@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { Api, gridRow, optionItem, pickOption, selectBox, t, toast, uniq } from './helpers'
+import { Api, gridRow, pickOption, selectBox, t, toast, uniq } from './helpers'
 
 interface WorkplaceRow { id: number; name: string; type: string; company_id: number | null; client_id: number | null; address: string; is_active: boolean; employee_count: number }
 interface CityRow { id: number; name: string; is_active: boolean }
@@ -244,12 +244,9 @@ test.describe('base cities (system settings)', () => {
     await expect(toast(page, t('baseCity.toast.duplicate'))).toBeVisible()
     await page.getByRole('dialog').getByRole('button', { name: t('common.action.cancel') }).click()
 
-    // the employee form suggests it
-    await page.goto('/employees')
-    await page.getByRole('button', { name: t('employee.action.add') }).click()
-    const form = page.getByRole('dialog')
-    await form.getByRole('combobox', { name: t('employee.field.baseCity') }).fill(name)
-    await expect(optionItem(page, name)).toBeVisible()
+    // The employee form no longer reads this list: it offers the province/city dictionary and keeps one free box for
+    // anything else (the picker's own journey is in employees.spec.ts). What the list is for is its own page, which
+    // the assertions above cover.
   })
 
   test('move a city down: the new order is saved', async ({ page }) => {

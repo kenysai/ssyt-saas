@@ -55,7 +55,8 @@
     "option": {
       "all": "All",
       "none": "None",
-      "noData": "No data"
+      "noData": "No data",
+      "other": "Other (type it)"
     },
     "message": {
       "loading": "Loading...",
@@ -74,7 +75,9 @@
     },
     "placeholder": {
       "fill": "Please fill in",
-      "select": "Please select"
+      "select": "Please select",
+      "city": "Choose a city or type one",
+      "cityOther": "City (other)"
     },
     "toast": {
       "requiredFields": "Please fill in all required fields",
@@ -843,7 +846,7 @@
       "workplaceHint": "Any active workplace can be chosen, whatever the employee's company",
       "workplaceNoOptions": "No workplace to choose yet. Add one under System settings > Workplaces",
       "workplaceInactive": "{{name}} (inactive)",
-      "baseCityHint": "Pick from the list or type another city (up to 50 characters)",
+      "baseCityHint": "Pick a province and a city, or type a city the list does not have (up to 50 characters)",
       "effectiveDateHint": "The day the department change applies from: not in the future, and a day before the first record counts as the first record.",
       "effectiveDateClosedMonth": "{{month}} is closed: the change is recorded as usual, and the difference is settled in next month's adjustment.",
       "primaryDeptNoDept": "Select a department first"
@@ -5260,6 +5263,7 @@
     "EMPLOYEE_ALREADY_RESIGNED": "The employee has already resigned.",
     "EMPLOYEE_BASE_CITY_TOO_LONG": "The base city cannot exceed 50 characters.",
     "EMPLOYEE_BASE_LEVEL_INVALID": "The base level is not valid",
+    "EMPLOYEE_CITY_CONFLICT": "Set a base city or a typed city, not both",
     "EMPLOYEE_COMPANY_NOT_FOUND": "The selected company does not exist.",
     "EMPLOYEE_COMPANY_REQUIRED": "Choose a company.",
     "EMPLOYEE_DATE_INVALID": "{{field}} must be a date like YYYY-MM-DD",
@@ -5273,6 +5277,7 @@
     "EMPLOYEE_DISCIPLINE_DATE_INVALID": "The date must be YYYY-MM-DD and not after today.",
     "EMPLOYEE_DISCIPLINE_KIND_INVALID": "The kind must be reward or penalty.",
     "EMPLOYEE_DISCIPLINE_NOT_FOUND": "The record does not exist.",
+    "EMPLOYEE_DISTRICT_UNKNOWN": "The selected city does not exist",
     "EMPLOYEE_EFFECTIVE_DATE_INVALID": "The effective date must be YYYY-MM-DD.",
     "EMPLOYEE_GENDER_INVALID": "Gender must be male or female",
     "EMPLOYEE_IMPORT_WORKPLACE_DELETED": "Workplace \"{{workplace}}\" does not exist or has been deleted.",
@@ -5496,6 +5501,7 @@
       "assignee_employee_no": "Assignee No",
       "description": "Description",
       "direction": "Direction",
+      "district_code": "City",
       "effective_date": "Effective date",
       "email": "Email",
       "emergency_contact": "Emergency contact",

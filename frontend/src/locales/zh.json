@@ -55,7 +55,8 @@
     "option": {
       "all": "全部",
       "none": "无",
-      "noData": "无数据"
+      "noData": "无数据",
+      "other": "其他（手填）"
     },
     "message": {
       "loading": "加载中...",
@@ -74,7 +75,9 @@
     },
     "placeholder": {
       "fill": "请填写",
-      "select": "请选择"
+      "select": "请选择",
+      "city": "选择或输入城市",
+      "cityOther": "其他城市"
     },
     "toast": {
       "requiredFields": "请填写必填字段",
@@ -843,7 +846,7 @@
       "workplaceHint": "可选任意在职职场，与员工所属公司无关",
       "workplaceNoOptions": "还没有可选的职场，可在“系统设置 → 职场”中添加",
       "workplaceInactive": "{{name}}（已停用）",
-      "baseCityHint": "可从清单选择，也可直接输入其他城市（最多 50 个字）",
+      "baseCityHint": "可从省市列表中选择，或选「其他（手填）」后直接输入城市（最多 50 个字）",
       "effectiveDateHint": "部门调整的生效日：不能晚于今天；早于第一条任职记录时按第一条记录算。",
       "effectiveDateClosedMonth": "{{month}} 已关账：这次变更照常记录，差额将计入下月结算调整。",
       "primaryDeptNoDept": "请先选择部门"
@@ -5227,6 +5230,7 @@
     "EMPLOYEE_ALREADY_RESIGNED": "该员工已离职",
     "EMPLOYEE_BASE_CITY_TOO_LONG": "Base地不能超过 50 个字符",
     "EMPLOYEE_BASE_LEVEL_INVALID": "职级不正确",
+    "EMPLOYEE_CITY_CONFLICT": "Base 地与手填城市只能填一个",
     "EMPLOYEE_COMPANY_NOT_FOUND": "所选公司不存在",
     "EMPLOYEE_COMPANY_REQUIRED": "请选择所属公司",
     "EMPLOYEE_DATE_INVALID": "{{field}}格式应为 YYYY-MM-DD",
@@ -5240,6 +5244,7 @@
     "EMPLOYEE_DISCIPLINE_DATE_INVALID": "发生日期格式应为 YYYY-MM-DD，且不能晚于今天",
     "EMPLOYEE_DISCIPLINE_KIND_INVALID": "类型只能是奖励或处罚",
     "EMPLOYEE_DISCIPLINE_NOT_FOUND": "奖惩记录不存在",
+    "EMPLOYEE_DISTRICT_UNKNOWN": "所选城市不存在",
     "EMPLOYEE_EFFECTIVE_DATE_INVALID": "生效日期格式应为 YYYY-MM-DD",
     "EMPLOYEE_GENDER_INVALID": "性别只能是男或女",
     "EMPLOYEE_IMPORT_WORKPLACE_DELETED": "职场「{{workplace}}」不存在或已删除",
@@ -5463,6 +5468,7 @@
       "assignee_employee_no": "使用人工号",
       "description": "描述",
       "direction": "方向",
+      "district_code": "城市",
       "effective_date": "生效日期",
       "email": "邮箱",
       "emergency_contact": "紧急联系人",

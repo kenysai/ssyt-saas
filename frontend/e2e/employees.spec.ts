@@ -1,5 +1,20 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { Api, cascaderInput, selectControl, cascaderRow, gridRow, openMoreFilters, pickOption, pickTreeNode, selectBox, t, toast, uniq } from './helpers'
+
+// The Base地 control: a 省-市 picker (antd Cascader) with the box 其他（手填）opens under it. The two are named apart
+// (Base地 / 其他城市), so neither is ever taken for the other.
+const cityPicker = (scope: Page | Locator, label: string) => scope.getByRole('combobox', { name: label, exact: true })
+const cityText = (scope: Page | Locator) => scope.getByRole('textbox', { name: t('common.placeholder.cityOther') })
+// What the picker shows: the chosen name lives in the box around its input.
+const cityBox = (scope: Page | Locator) => scope.locator('.ant-cascader')
+// 更多筛选, open or not: its controls keep their DOM while it fades out.
+const moreFilters = (page: Page) => page.locator('.ant-popover:not(.ant-popover-hidden)')
+// Picking a district by name: 浙江 opens its cities beside it, 上海 is a municipality and an answer on its own.
+const pickCity = async (page: Page, picker: Locator, ...names: string[]) => {
+  if ((await picker.getAttribute('aria-expanded')) !== 'true') await picker.click()
+  const panel = page.locator('.ant-cascader-dropdown:not(.ant-select-dropdown-hidden)')
+  for (const name of names) await panel.getByTitle(name, { exact: true }).click()
+}
 
 test.describe('employees', () => {
   let api: Api
@@ -210,7 +225,7 @@ test.describe('employees: workplace and Base地', () => {
 
     await page.goto('/employees')
 
-    // ---- create: any active workplace (whatever the company), a Base地 typed freely
+    // ---- create: any active workplace (whatever the company), a Base地 typed as 其他（手填）
     await page.getByRole('button', { name: t('employee.action.add') }).click()
     let dialog = page.getByRole('dialog')
     await dialog.getByLabel(t('employee.field.name'), { exact: false }).first().fill(name)
@@ -228,15 +243,17 @@ test.describe('employees: workplace and Base地', () => {
     await expect(option(wpOther.name)).toHaveCount(1) // another company's: still allowed
     await option(wpMain.name).click()
     await expect(selectBox(dialog, t('employee.field.workplace'))).toContainText(wpMain.name)
-    await dialog.getByRole('combobox', { name: t('employee.field.baseCity') }).fill(`  ${customCity}  `)
+    // 其他（手填）: a city the dictionary does not have, typed into the box under the picker
+    await cityText(dialog).fill(`  ${customCity}  `)
     await dialog.getByRole('button', { name: t('common.action.create') }).click()
     await expect(toast(page, t('employee.toast.createSuccess'))).toBeVisible()
     await page.getByRole('button', { name: t('lifecycle.onboard.finish') }).click()
 
-    const created = (await api.get<{ items: { id: number; name: string; base_city?: string; workplace_id?: number }[] }>(`/api/employees?name=${encodeURIComponent(name)}`)).items
+    const created = (await api.get<{ items: { id: number; name: string; base_city?: string | null; district_code?: string | null; workplace_id?: number }[] }>(`/api/employees?name=${encodeURIComponent(name)}`)).items
     expect(created).toHaveLength(1)
     employeeIds.push(created[0].id)
     expect(created[0]).toMatchObject({ base_city: customCity, workplace_id: wpMain.id }) // trimmed
+    expect(created[0].district_code ?? null).toBeNull() // a text, not a code
 
     // ---- the list shows both
     await page.getByPlaceholder(t('employee.filter.searchName')).fill(tag)
@@ -248,15 +265,21 @@ test.describe('employees: workplace and Base地', () => {
     await row.getByTestId('EditIcon').click()
     dialog = page.getByRole('dialog')
     await expect(selectBox(dialog, t('employee.field.workplace'))).toContainText(wpMain.name)
-    await expect(dialog.getByRole('combobox', { name: t('employee.field.baseCity') })).toHaveValue(customCity)
+    await expect(cityText(dialog)).toHaveValue(customCity)
     await selectControl(dialog, t('employee.field.workplace')).click()
     await option(wpSecond.name).click()
-    await dialog.getByRole('combobox', { name: t('employee.field.baseCity') }).click()
-    await pickOption(page, '上海')
+    // 只选到省: 上海 is a municipality, so the province itself is the whole answer
+    await pickCity(page, cityPicker(dialog, t('employee.field.baseCity')), '上海')
+    await expect(cityBox(dialog)).toContainText('上海')
+    // a code is the answer: the box for 其他（手填）is gone
+    await expect(cityText(dialog)).toHaveCount(0)
     await dialog.getByRole('button', { name: t('common.action.update') }).click()
     await expect(toast(page, t('employee.toast.updateSuccess'))).toBeVisible()
     await expect(row.locator('[data-field="workplace"]')).toHaveText(wpSecond.name)
     await expect(row.locator('[data-field="base_city"]')).toHaveText('上海')
+    const afterCity = await api.get<{ district_code?: string | null; base_city?: string | null }>(`/api/employees/${created[0].id}`)
+    expect(afterCity).toMatchObject({ district_code: '310000' })
+    expect(afterCity.base_city ?? null).toBeNull() // the code replaced the text
 
     // ---- a company change keeps the workplace, and every company's workplaces stay offered
     await row.getByTestId('EditIcon').click()
@@ -284,17 +307,60 @@ test.describe('employees: workplace and Base地', () => {
     await expect(drawer).toBeHidden()
   })
 
+  test('the Base地 as a district: 省 → 市 is stored as a code, and both the form and the list read it back', async ({ page }) => {
+    const { dept, tag } = await world('WD')
+    const name = `${tag}A`
+
+    await page.goto('/employees')
+    await page.getByRole('button', { name: t('employee.action.add') }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel(t('employee.field.name'), { exact: false }).first().fill(name)
+    await cascaderInput(dialog, t('common.label.department')).click()
+    await cascaderRow(page, dept.name).getByRole('checkbox').check()
+    await page.keyboard.press('Escape')
+    // 省 → 市: the province opens its cities beside it in the same panel
+    await pickCity(page, cityPicker(dialog, t('employee.field.baseCity')), '浙江', '杭州')
+    await expect(cityBox(dialog)).toContainText('浙江 / 杭州')
+    await dialog.getByRole('button', { name: t('common.action.create') }).click()
+    await expect(toast(page, t('employee.toast.createSuccess'))).toBeVisible()
+    await page.getByRole('button', { name: t('lifecycle.onboard.finish') }).click()
+
+    const created = (await api.get<{ items: { id: number; district_code?: string | null; district_name?: string | null; base_city?: string | null }[] }>(`/api/employees?name=${encodeURIComponent(name)}`)).items
+    expect(created).toHaveLength(1)
+    employeeIds.push(created[0].id)
+    expect(created[0].district_code).toBe('330100')
+    expect(created[0].district_name).toBe('浙江 / 杭州')
+    expect(created[0].base_city ?? null).toBeNull() // a code, not a text
+
+    // the list shows the name the dictionary gives, not the code
+    await page.getByPlaceholder(t('employee.filter.searchName')).fill(tag)
+    const row = gridRow(page, name)
+    await expect(row.locator('[data-field="base_city"]')).toHaveText('浙江 / 杭州')
+
+    // an edit starts from that district and can move to another city of the province
+    await row.getByTestId('EditIcon').click()
+    const edit = page.getByRole('dialog')
+    await expect(cityBox(edit)).toContainText('浙江 / 杭州')
+    await pickCity(page, cityPicker(edit, t('employee.field.baseCity')), '浙江', '绍兴')
+    await edit.getByRole('button', { name: t('common.action.update') }).click()
+    await expect(toast(page, t('employee.toast.updateSuccess'))).toBeVisible()
+    await expect(row.locator('[data-field="base_city"]')).toHaveText('浙江 / 绍兴')
+    const afterEdit = await api.get<{ district_code?: string | null; district_name?: string | null }>(`/api/employees/${created[0].id}`)
+    expect(afterEdit).toMatchObject({ district_code: '330600', district_name: '浙江 / 绍兴' })
+  })
+
   test('the filters and the department member list find people by both fields', async ({ page }) => {
     const { other, wpOther, dept, tag } = await world('WC')
     const name = `${tag}A`
     const created = await api.createEmployee(name, {
       company_id: other.id, workplace_id: wpOther.id, base_city: '上海', department_ids: [dept.id], main_department_id: dept.id,
     })
-    employeeIds.push(created.id)
+    // two people with a hand-typed 上海, and one whose Base地 is a district of 浙江
     const bystander = await api.createEmployee(`${tag}B`, { base_city: '上海' })
-    employeeIds.push(bystander.id)
+    const hangzhou = await api.createEmployee(`${tag}C`, { district_code: '330100' })
+    employeeIds.push(created.id, bystander.id, hangzhou.id)
 
-    // name search keeps the grid to the two employees of this test; 职场 and Base地 sit behind 更多筛选
+    // name search keeps the grid to the employees of this test; 职场 and Base地 sit behind 更多筛选
     await page.goto('/employees')
     await page.getByPlaceholder(t('employee.filter.searchName')).fill(tag)
     const row = gridRow(page, name)
@@ -309,10 +375,20 @@ test.describe('employees: workplace and Base地', () => {
     await expect(row).toBeVisible()
     await expect(gridRow(page, bystander.name)).toHaveCount(0)
     await pick(t('employee.filter.workplace'), t('common.option.all'))
-    await pick(t('employee.filter.baseCity'), '上海')
+
+    // 其他（手填）: the city texts in use, which is where 上海 is (nobody there has the district 上海)
+    await openMoreFilters(page, t('common.filter.more'))
+    await cityText(moreFilters(page)).fill('上海')
     await expect(row).toBeVisible()
     await expect(gridRow(page, bystander.name)).toBeVisible() // both are in 上海
-    await pick(t('employee.filter.baseCity'), '广州')
+    await cityText(moreFilters(page)).fill('广州')
+    await expect(gridRow(page, name)).toHaveCount(0)
+    await expect(gridRow(page, bystander.name)).toHaveCount(0)
+
+    // 按省含其所有市: 浙江 is the code, and 杭州 comes with it
+    await cityText(moreFilters(page)).fill('')
+    await pickCity(page, cityPicker(moreFilters(page), t('employee.filter.baseCity')), '浙江')
+    await expect(gridRow(page, hangzhou.name)).toBeVisible()
     await expect(gridRow(page, name)).toHaveCount(0)
     await expect(gridRow(page, bystander.name)).toHaveCount(0)
 

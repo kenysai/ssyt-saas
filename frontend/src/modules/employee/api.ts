@@ -48,6 +48,10 @@ export interface Employee {
   workplace_id?: number
   workplace?: EmployeeWorkplace
   base_city?: string
+  // The Base地 as the 省-市 dictionary has it (`district_code`); a name typed by hand lives in `base_city`, and only
+  // one of the two is ever set. `district_name` is what a list shows: 浙江 / 杭州, or 香港 for a province.
+  district_code: string | null
+  district_name?: string | null
   // Running project assignments; the list endpoint fills these, other endpoints leave them out.
   projects?: EmployeeProject[]
 }
@@ -124,6 +128,8 @@ export interface EmployeeOption {
   position: string
   department_ids: number[] // primary first
   department_name: string // the primary department's name
+  district_code?: string | null
+  district_name?: string | null
 }
 
 export interface CreateEmployeeRequest {
@@ -132,6 +138,8 @@ export interface CreateEmployeeRequest {
   company_id?: number
   workplace_id?: number // must belong to company_id
   base_city?: string
+  // The 省-市 dictionary's code; `base_city` and it are two answers to one question and only one may be sent.
+  district_code?: string | null
   wecom_userid?: string
   email?: string
   phone?: string
@@ -163,6 +171,7 @@ export interface UpdateEmployeeRequest {
   company_id?: number
   workplace_id?: number // omitted = unchanged, 0 = clear
   base_city?: string // omitted = unchanged, '' = clear
+  district_code?: string | null // omitted = unchanged, null = clear; sending one side clears the other
   email?: string
   phone?: string
   avatar?: string
@@ -506,7 +515,8 @@ export const employeeApi = {
     company_id?: number
     workplace_id?: number // -1 = without a workplace
     base_city?: string
-    no_base_city?: boolean // true = without a Base地
+    district_code?: string // a district code: a province takes in every city under it, a city is exact
+    no_base_city?: boolean // true = neither a Base地 nor a hand-typed city
     status?: string
     // on the payroll today / already left / everyone; the stored status is a different question
     employment?: 'current' | 'upcoming' | 'left' | 'all'
@@ -527,6 +537,7 @@ export const employeeApi = {
     if (params?.workplace_id) query.set('workplace_id', String(params.workplace_id))
     if (params?.no_base_city) query.set('no_base_city', 'true')
     else if (params?.base_city) query.set('base_city', params.base_city)
+    if (params?.district_code) query.set('district_code', params.district_code)
     if (params?.status) query.set('status', params.status)
     if (params?.employment) query.set('employment', params.employment)
     if (params?.gender) query.set('gender', params.gender)

@@ -224,7 +224,7 @@ export function DeptDetailPanel({ departmentId, departmentName, department, depa
         return `${levelLabel}${position}`
       },
     },
-    { title: t('employee.field.baseCity'), width: 90, render: (_, emp) => emp.base_city || '-' },
+    { title: t('employee.field.baseCity'), width: 90, render: (_, emp) => emp.district_name || emp.base_city || '-' },
     { title: t('employee.field.workplace'), width: 120, render: (_, emp) => emp.workplace?.name || '-' },
     {
       title: t('org.deptDetail.col.certification'),
@@ -418,7 +418,7 @@ export function DeptDetailPanel({ departmentId, departmentName, department, depa
                 {listJoin((selectedEmp.departments ?? []).map((d) => deptPathMap[d.department_id] || d.department?.name).filter((n): n is string => !!n))}
               </DetailField>
               <DetailField label={t('employee.field.workplace')}>{selectedEmp.workplace?.name}</DetailField>
-              <DetailField label={t('employee.field.baseCity')}>{selectedEmp.base_city}</DetailField>
+              <DetailField label={t('employee.field.baseCity')}>{selectedEmp.district_name || selectedEmp.base_city}</DetailField>
               <DetailField label={t('employee.field.position')}>{selectedEmp.position}</DetailField>
               <DetailField label={t('employee.field.baseLevel')}>{BASE_LEVEL_LABELS[selectedEmp.base_level as BaseLevel] || selectedEmp.base_level}</DetailField>
             </DetailSection>

@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type Key, type ReactNode } from 'react'
 import {
   Alert as AntAlert,
-  AutoComplete as AntAutoComplete,
   Avatar as AntAvatar,
   Badge as AntBadge,
   Button as AntButton,
@@ -46,7 +45,7 @@ import { companyApi } from '@/modules/company/api'
 import { workplaceApi, type WorkplaceType } from '@/modules/workplace/api'
 import { positionConfigApi } from '@/modules/position_config/api'
 import { projectApi } from '@/modules/project/api'
-import { useToast, ConfirmDialog, StatusChip, WeComStatusChip, ImportDialog, DepartmentCascader, DetailDrawer, DetailSection, DetailField, ListPageShell, SelectionBar, DEFAULT_PAGE_SIZE, clientLabel } from '@/components'
+import { useToast, ConfirmDialog, StatusChip, WeComStatusChip, ImportDialog, DepartmentCascader, CityField, DetailDrawer, DetailSection, DetailField, ListPageShell, SelectionBar, DEFAULT_PAGE_SIZE, clientLabel, EMPTY_CITY, CITY_NONE, cityFields, type CityValue } from '@/components'
 import { useAuthStore } from '@/store/authStore'
 import { parseTableFile, cleanText, exportToExcel, type SampleColumn } from '@/utils/importFile'
 import { apiErrorBody, apiErrorMessage } from '@/utils/apiError'
@@ -70,7 +69,8 @@ interface EmployeeFormValues {
   primary_dept_id: string
   effective_date: string
   workplace_id: string
-  base_city: string
+  // Where the person is based: a district from the 省-市 dictionary, or a city typed in as 其他（手填）.
+  city: CityValue
   hire_date: string
   position: string
   base_level: BaseLevel
@@ -91,7 +91,7 @@ const emptyEmployeeForm = (companyId: string): EmployeeFormValues => ({
   primary_dept_id: '',
   effective_date: '',
   workplace_id: '',
-  base_city: '',
+  city: { ...EMPTY_CITY },
   hire_date: '',
   position: '',
   base_level: 'junior',
@@ -110,7 +110,7 @@ interface BatchFormValues {
   update_workplace: boolean
   workplace_id: string
   update_base_city: boolean
-  base_city: string
+  city: CityValue
 }
 
 const EMPTY_BATCH_FORM: BatchFormValues = {
@@ -120,7 +120,7 @@ const EMPTY_BATCH_FORM: BatchFormValues = {
   update_workplace: false,
   workplace_id: '',
   update_base_city: false,
-  base_city: '',
+  city: { ...EMPTY_CITY },
 }
 
 // The resignation dialog. 归还资产 is ticked by default: the devices are usually handed back with the badge.
@@ -136,8 +136,15 @@ const emptyResignForm = (): ResignFormValues => ({
   return_assets: true,
 })
 
-// Option value of "无数据" in the Base地 filter. A city is free text, so the server gets a flag, not a text.
-const NO_BASE_CITY = '__no_base_city__'
+// The Base地 of the filter row as request parameters: a chosen district (a province takes in every city under it), the
+// text of 其他（手填）(the city texts in use that are not in the dictionary), or 「未填」, which the server is asked as
+// a flag: a city can be called anything, so no text says "nobody".
+function cityFilterParams(value: CityValue) {
+  if (value.code === CITY_NONE) return { no_base_city: true }
+  if (value.code) return { district_code: value.code }
+  const text = value.text.trim()
+  return text ? { base_city: text } : {}
+}
 
 // The department filter shows the tree as it comes from the server, plus a "no data" leaf.
 type DepartmentTreeNode = { value: number; title: string; children?: DepartmentTreeNode[] }
@@ -207,10 +214,6 @@ const EMPLOYEE_SAMPLE_COLUMNS: SampleColumn[] = [
   { key: 'workplace', zh: '职场', en: 'Workplace' },
 ]
 
-function baseCityParams(value: string) {
-  return value === NO_BASE_CITY ? { base_city: undefined, no_base_city: true } : { base_city: value }
-}
-
 function computeRowWarnings(
   row: ImportEmployeeRow,
   deptOptions: { id: number; name: string; depth: number }[]
@@ -232,7 +235,7 @@ export function EmployeeListPage() {
   // The address may bring a filter with it: the dashboard's own-staff figure opens this list on that company
   // (/employees?company_id=N). The reader owns the filters from then on; the address is read once, on the way in.
   const [searchParams, setSearchParams] = useSearchParams()
-  const [search, setSearch] = useState({ name: '', employment: 'current' as EmploymentView, upcomingOnly: false, gender: '', department_id: '', project_id: '', company_id: searchParams.get('company_id') ?? '', workplace_id: '', base_city: '', position: '', base_level: '' })
+  const [search, setSearch] = useState({ name: '', employment: 'current' as EmploymentView, upcomingOnly: false, gender: '', department_id: '', project_id: '', company_id: searchParams.get('company_id') ?? '', workplace_id: '', city: EMPTY_CITY, position: '', base_level: '' })
   const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: DEFAULT_PAGE_SIZE })
   const [sortModel, setSortModel] = useState<TableSort[]>([])
   const [selectedRowKeys, setSelectedRowKeys] = useState<Key[]>([])
@@ -262,7 +265,9 @@ export function EmployeeListPage() {
   const [resignLoading, setResignLoading] = useState(false)
   const [onboardGuideEmp, setOnboardGuideEmp] = useState<{ emp: Employee; hasProject: boolean } | null>(null)
   const [filtersOpen, setFiltersOpen] = useState(false)
-  const moreFilterCount = [search.company_id, search.project_id, search.gender, search.workplace_id, search.base_city, search.position, search.base_level].filter(Boolean).length
+  // A chosen city counts like any other filter, whether it came from the dictionary, was typed in, or is 「未填」.
+  const cityChosen = search.city.code !== null || search.city.text.trim() !== ''
+  const moreFilterCount = [search.company_id, search.project_id, search.gender, search.workplace_id, search.position, search.base_level].filter(Boolean).length + (cityChosen ? 1 : 0)
 
   const [batchOpen, setBatchOpen] = useState(false)
   const [batchLoading, setBatchLoading] = useState(false)
@@ -284,12 +289,16 @@ export function EmployeeListPage() {
   const workplaceValue = AntForm.useWatch('workplace_id', form) ?? ''
   const positionValue = AntForm.useWatch('position', form) ?? ''
   const effectiveDateValue = AntForm.useWatch('effective_date', form) ?? ''
+  // What the Base地 field holds: the picker takes its value and its handler as required props, and the item hands it
+  // the form's own.
+  const cityValue = AntForm.useWatch('city', form) ?? EMPTY_CITY
   // The batch dialog holds its own values too; its three boxes say what it does and to whom.
   const [batchForm] = AntForm.useForm<BatchFormValues>()
   const batchUpdateDept = AntForm.useWatch('update_dept', batchForm) ?? false
   const batchUpdateWorkplace = AntForm.useWatch('update_workplace', batchForm) ?? false
   const batchUpdateBaseCity = AntForm.useWatch('update_base_city', batchForm) ?? false
   const batchDepartmentIds = AntForm.useWatch('department_ids', batchForm) ?? []
+  const batchCityValue = AntForm.useWatch('city', batchForm) ?? EMPTY_CITY
   const [resignDialog] = AntForm.useForm<ResignFormValues>()
   const toast = useToast()
   const queryClient = useQueryClient()
@@ -317,7 +326,7 @@ export function EmployeeListPage() {
 
   // One place for the list parameters, so the table and the export cannot drift apart.
   const listParams = (s: typeof search) => {
-    const { upcomingOnly, ...rest } = s
+    const { upcomingOnly, city, ...rest } = s
     return {
       ...rest,
       employment: s.employment === 'current' && upcomingOnly ? ('upcoming' as const) : s.employment,
@@ -325,7 +334,7 @@ export function EmployeeListPage() {
       project_id: s.project_id ? Number(s.project_id) : undefined,
       company_id: s.company_id ? Number(s.company_id) : undefined,
       workplace_id: s.workplace_id ? Number(s.workplace_id) : undefined,
-      ...baseCityParams(s.base_city),
+      ...cityFilterParams(city),
     }
   }
 
@@ -358,14 +367,6 @@ export function EmployeeListPage() {
     queryFn: () => workplaceApi.list(),
   })
   const allWorkplaces = workplaceData?.success ? workplaceData.data : []
-
-  // Base地 options: the maintained active cities first, then other texts employees use. Under ['employees'] so
-  // that a change to an employee (which may add a new text) refreshes it.
-  const { data: baseCityData } = useQuery({
-    queryKey: ['employees', 'base-cities'],
-    queryFn: employeeApi.baseCities,
-  })
-  const baseCityOptions = baseCityData?.success ? baseCityData.data.map(c => c.value) : []
 
   // Any active workplace may be given to an employee, whatever its company or client, in the server's order (我司
   // first, then pinyin), plus the one the employee already has (even when inactive, or deleted since: then its type
@@ -525,7 +526,8 @@ export function EmployeeListPage() {
       position: d.draft.position ?? '',
       company_id: d.draft.company_id != null ? String(d.draft.company_id) : defaultCompanyId,
       workplace_id: d.draft.workplace_id != null ? String(d.draft.workplace_id) : '',
-      base_city: d.draft.base_city ?? '',
+      // an offer's Base地 is a text, so it arrives as 其他（手填）
+      city: { code: null, text: d.draft.base_city ?? '' },
       hire_date: d.draft.hire_date ?? '',
       project_id: d.draft.project_id != null ? String(d.draft.project_id) : '',
     })
@@ -647,7 +649,7 @@ export function EmployeeListPage() {
             english_name: data.english_name || '',
             company_id: String(data.company_id ?? defaultCompanyId),
             workplace_id: data.workplace_id ? String(data.workplace_id) : '',
-            base_city: data.base_city || '',
+            city: data.district_code ? { code: data.district_code, text: '' } : { code: null, text: data.base_city || '' },
             email: data.email || '',
             phone: data.phone || '',
             position: data.position || '',
@@ -685,9 +687,10 @@ export function EmployeeListPage() {
         data: {
           name: values.name,
           company_id: Number(values.company_id),
-          // always sent on an edit: 0 clears the workplace, '' clears the Base地 (leaving them out means "unchanged")
+          // always sent on an edit: 0 clears the workplace, and the empty pair clears the Base地 (leaving them out
+          // means "unchanged")
           workplace_id: Number(values.workplace_id) || 0,
-          base_city: values.base_city.trim(),
+          ...cityFields(values.city, true),
           english_name: values.english_name || undefined,
           email: values.email || undefined,
           phone: values.phone || undefined,
@@ -707,7 +710,7 @@ export function EmployeeListPage() {
         name: values.name,
         company_id: Number(values.company_id),
         workplace_id: values.workplace_id ? Number(values.workplace_id) : undefined,
-        base_city: values.base_city.trim() || undefined,
+        ...cityFields(values.city),
         english_name: values.english_name || undefined,
         email: values.email || undefined,
         phone: values.phone || undefined,
@@ -757,7 +760,8 @@ export function EmployeeListPage() {
       patch.workplace_id = Number(values.workplace_id) || 0
     }
     if (values.update_base_city) {
-      patch.base_city = values.base_city.trim()
+      // a batch writes the same pair an edit does
+      Object.assign(patch, cityFields(values.city, true))
     }
     setBatchLoading(true)
     try {
@@ -958,7 +962,7 @@ export function EmployeeListPage() {
           { header: t('employee.field.techStack'), value: (r) => listJoin(r.tech_stack ?? []) },
           { header: t('common.label.department'), value: (r) => r.departments?.map((d) => deptPathMap[d.department_id] || d.department?.name).join(' | ') || '' },
           { header: t('employee.field.company'), value: (r) => r.company?.display_name || r.company?.name || '' },
-          { header: t('employee.field.baseCity'), value: (r) => r.base_city || '' },
+          { header: t('employee.field.baseCity'), value: (r) => r.district_name || r.base_city || '' },
           { header: t('employee.field.workplace'), value: (r) => r.workplace?.name || '' },
           { header: t('employee.field.hireDate'), value: (r) => r.hire_date ? r.hire_date.substring(0, 10) : '' },
           ...(isLeftView
@@ -1084,7 +1088,8 @@ export function EmployeeListPage() {
       title: t('employee.field.baseCity'),
       width: 90,
       sorter: true,
-      render: (_, row) => row.base_city || '-',
+      // a district shows as 省 / 市 (or just the province), a hand-typed city as it was typed
+      render: (_, row) => row.district_name || row.base_city || '-',
     },
     {
       key: 'workplace',
@@ -1417,17 +1422,11 @@ export function EmployeeListPage() {
                       />
                     </PopoverField>
                     <PopoverField label={t('employee.filter.baseCity')}>
-                      <AntSelect
-                        style={{ width: '100%' }}
-                        id="employee-filter-base-city"
-                        aria-label={t('employee.filter.baseCity')}
-                        value={search.base_city}
-                        onChange={(value) => updateSearch({ base_city: value })}
-                        options={[
-                          { value: '', label: t('common.option.all') },
-                          ...baseCityOptions.map((city) => ({ value: city, label: city })),
-                          { value: NO_BASE_CITY, label: t('common.option.noData') },
-                        ]}
+                      <CityField
+                        label={t('employee.filter.baseCity')}
+                        value={search.city}
+                        onChange={(city) => updateSearch({ city })}
+                        includeNone
                       />
                     </PopoverField>
                   </div>
@@ -1435,7 +1434,7 @@ export function EmployeeListPage() {
                     <AntButton
                       size="small"
                       style={{ marginTop: 12 }}
-                      onClick={() => updateSearch({ company_id: '', project_id: '', gender: '', workplace_id: '', base_city: '', position: '', base_level: '' })}
+                      onClick={() => updateSearch({ company_id: '', project_id: '', gender: '', workplace_id: '', city: EMPTY_CITY, position: '', base_level: '' })}
                     >
                       {t('common.filter.clearMore')}
                     </AntButton>
@@ -1569,10 +1568,11 @@ export function EmployeeListPage() {
               </AntForm.Item>
               {batchUpdateBaseCity && (
                 <Box sx={{ pl: 4 }}>
-                  <AntForm.Item name="base_city" label={t('employee.field.baseCity')} style={NO_ITEM_MARGIN}>
-                    <AntAutoComplete
-                      options={baseCityOptions.map((city) => ({ value: city, label: city }))}
-                      placeholder={t('employee.placeholder.baseCity')}
+                  <AntForm.Item name="city" label={t('employee.field.baseCity')} style={NO_ITEM_MARGIN}>
+                    <CityField
+                      label={t('employee.field.baseCity')}
+                      value={batchCityValue}
+                      onChange={(city) => batchForm.setFieldValue('city', city)}
                     />
                   </AntForm.Item>
                 </Box>
@@ -1741,20 +1741,16 @@ export function EmployeeListPage() {
               </Box>
               <Box sx={SPAN_HALF_THIRD}>
                 <AntForm.Item
-                  name="base_city"
+                  name="city"
                   label={t('employee.field.baseCity')}
                   extra={t('employee.message.baseCityHint')}
                   style={NO_ITEM_MARGIN}
                 >
-                  <AntAutoComplete
-                    options={baseCityOptions.map((city) => ({ value: city, label: city }))}
-                    placeholder={t('employee.placeholder.baseCity')}
-                    maxLength={50}
-                    // The list is narrowed by what is typed in it (antd matches the option's own value); opening the
-                    // box with a city already in it, nothing typed, still offers all of them — which is where "a
-                    // person who has one must be offered another" is served. Matching the typed words against the
-                    // city the box holds instead kept the whole list open after a whole city name was typed, which
-                    // is how a city added a moment ago got lost below the fold.
+                  {/* 省 → 市 from the dictionary, or 其他（手填） with the city typed into the box under it. */}
+                  <CityField
+                    label={t('employee.field.baseCity')}
+                    value={cityValue}
+                    onChange={(city) => form.setFieldValue('city', city)}
                   />
                 </AntForm.Item>
               </Box>
@@ -1905,7 +1901,7 @@ export function EmployeeListPage() {
               <DetailField label={t('employee.field.company')}>{selectedEmp.company?.display_name || selectedEmp.company?.name}</DetailField>
               <DetailField label={t('common.label.department')}>{listJoin((selectedEmp.departments ?? []).map((d) => d.department?.name ?? ''))}</DetailField>
               <DetailField label={t('employee.field.workplace')}>{selectedEmp.workplace?.name}</DetailField>
-              <DetailField label={t('employee.field.baseCity')}>{selectedEmp.base_city}</DetailField>
+              <DetailField label={t('employee.field.baseCity')}>{selectedEmp.district_name || selectedEmp.base_city}</DetailField>
               <DetailField label={t('employee.field.hireDate')}>{selectedEmp.hire_date ? selectedEmp.hire_date.substring(0, 10) : null}</DetailField>
               <DetailField label={t('employee.field.displayTitle')}>{(() => {
                 const levelLabel = t(`employee.baseLevel.${selectedEmp.base_level}`, { defaultValue: selectedEmp.base_level })
