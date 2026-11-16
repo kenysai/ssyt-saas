@@ -255,6 +255,7 @@ export interface EmployeeClientCertification {
   client?: {
     id: number
     name: string
+    short_name?: string | null
   }
   employee?: {
     id: number

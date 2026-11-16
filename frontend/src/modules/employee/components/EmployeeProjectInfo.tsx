@@ -214,7 +214,13 @@ export function EmployeeProjectInfo({ employeeId, employeeName }: EmployeeProjec
               {Object.entries(clientCertsByClient).map(([clientId, certs]) => (
                 <CertGroup
                   key={clientId}
-                  title={(certs[0] as EmployeeClientCertification)?.client?.name || t('employeeCert.client.fallback', { id: clientId })}
+                  title={(() => {
+                    // The screens show a client by the short name it is kept under (「Ant International」), not by its
+                    // legal name (「ANT INTERNATIONAL TECHNOLOGIES (SINGAPORE) HOLDING PTE. LTD.」); a client that has
+                    // none keeps its full name.
+                    const c = (certs[0] as EmployeeClientCertification)?.client
+                    return c ? clientLabel(c.short_name, c.name) : t('employeeCert.client.fallback', { id: clientId })
+                  })()}
                   certs={certs as EmployeeClientCertification[]}
                   color="primary"
                   onDelete={(id) => deleteClientCertMutation.mutate(id)}
