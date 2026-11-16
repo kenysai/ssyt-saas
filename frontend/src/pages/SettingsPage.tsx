@@ -2,16 +2,16 @@ import { Alert, Button, Checkbox, Form, Input, Modal, Radio, Select, Switch, Tab
 import { useState, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
-  PlusOutlined as AddIcon,
-  CheckCircleOutlined as CheckCircleOutlineIcon,
-  DatabaseOutlined as StorageIcon,
-  DeleteOutlined as DeleteIcon,
-  DownloadOutlined as DownloadIcon,
-  EditOutlined as EditIcon,
-  HolderOutlined as DragIndicatorIcon,
-  SettingOutlined as SettingsSuggestIcon,
-  UploadOutlined as UploadIcon,
-} from '@ant-design/icons'
+  AddIcon,
+  CheckCircleOutlineIcon,
+  DeleteIcon,
+  DownloadIcon,
+  DragIndicatorIcon,
+  EditIcon,
+  SettingsSuggestIcon,
+  StorageIcon,
+  UploadIcon,
+} from '@/ui/icons'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { authApi } from '@/api/client'
 import { meApi, passkeyApi, type PasskeyInfo } from '@/modules/user/api'

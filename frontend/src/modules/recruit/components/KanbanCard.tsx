@@ -1,9 +1,6 @@
 import { forwardRef, type HTMLAttributes } from 'react'
 import { Tag } from 'antd'
-import {
-  ThunderboltOutlined as SparkleIcon, ProjectOutlined as JobIcon, MoneyCollectOutlined as SalaryIcon,
-  PhoneOutlined as PhoneIcon, EnvironmentOutlined as PlaceIcon,
-} from '@ant-design/icons'
+import { ICON_SIZE, JobIcon, PhoneIcon, PlaceIcon, SalaryIcon, SparkleIcon } from '@/ui/icons'
 import { useDraggable } from '@dnd-kit/core'
 import { useTranslation } from 'react-i18next'
 import type { CandidateListItem } from '../api'
@@ -40,16 +37,16 @@ const CardBody = forwardRef<HTMLElement, CardBodyProps>(function CardBody({ cand
       </Box>
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, color: 'text.secondary', fontSize: 12, lineHeight: 1.4 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
-          <JobIcon style={{ fontSize: 14 }} aria-hidden /> <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.job_title || t('recruit.label.noJob')}</span>
+          <JobIcon style={{ fontSize: ICON_SIZE.md }} aria-hidden /> <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.job_title || t('recruit.label.noJob')}</span>
         </Box>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
-          <PlaceIcon style={{ fontSize: 14 }} aria-hidden /> <span>{c.district_name || c.base_city}</span> <span>·</span> <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.project_team_name || '-'}</span>
+          <PlaceIcon style={{ fontSize: ICON_SIZE.md }} aria-hidden /> <span>{c.district_name || c.base_city}</span> <span>·</span> <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.project_team_name || '-'}</span>
         </Box>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
-          <PhoneIcon style={{ fontSize: 14 }} aria-hidden /> <span>{c.phone}</span>
+          <PhoneIcon style={{ fontSize: ICON_SIZE.md }} aria-hidden /> <span>{c.phone}</span>
         </Box>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
-          <SalaryIcon style={{ fontSize: 14 }} aria-hidden />
+          <SalaryIcon style={{ fontSize: ICON_SIZE.md }} aria-hidden />
           <Box component="span" sx={c.expected_salary ? { color: 'warning.dark', fontWeight: 600 } : { color: 'text.disabled' }}>{c.expected_salary || t('recruit.label.salaryUnset')}</Box>
         </Box>
       </Box>

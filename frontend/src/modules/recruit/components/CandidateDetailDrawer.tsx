@@ -1,10 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
 import { Alert, Button, Spin, Tabs, Tag, Tooltip } from 'antd'
 import {
-  DisconnectOutlined as LinkOffIcon, DownloadOutlined as DownloadIcon, EditOutlined as EditIcon, IdcardOutlined as BadgeIcon,
-  ReloadOutlined as RefreshIcon, StarOutlined as StarIcon, SyncOutlined as RecycleIcon, ThunderboltOutlined as ReanalyzeIcon,
-  UploadOutlined as UploadIcon, UserAddOutlined as PersonAddIcon,
-} from '@ant-design/icons'
+  BadgeIcon,
+  DownloadIcon,
+  EditIcon,
+  LinkOffIcon,
+  PersonAddIcon,
+  ReanalyzeIcon,
+  RecycleIcon,
+  RefreshIcon,
+  StarIcon,
+  UploadIcon,
+} from '@/ui/icons'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'

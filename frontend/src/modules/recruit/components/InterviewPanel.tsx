@@ -1,8 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Alert, Button, Tag } from 'antd'
-import {
-  CheckSquareOutlined as RecordIcon, ClockCircleOutlined as PendingIcon, PlusOutlined as AddIcon, ProjectOutlined as JobIcon,
-} from '@ant-design/icons'
+import { AddIcon, ICON_SIZE, JobIcon, PendingIcon, RecordIcon } from '@/ui/icons'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ConfirmDialog, useToast } from '@/components'
@@ -63,7 +61,7 @@ export function InterviewPanel({ candidate, canEdit }: InterviewPanelProps) {
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, flexWrap: 'wrap' }}>
         <Text variant="subtitle1" sx={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-          <RecordIcon style={{ fontSize: 20, color: palette.primary.main }} aria-hidden />
+          <RecordIcon style={{ fontSize: ICON_SIZE.xl, color: palette.primary.main }} aria-hidden />
           {t('recruit.label.interviewTotal', { count: interviews.length })}
           {waiting > 0 && <Tag icon={<PendingIcon aria-hidden />}>{t('recruit.label.interviewWaiting', { count: waiting })}</Tag>}
         </Text>
@@ -91,7 +89,7 @@ export function InterviewPanel({ candidate, canEdit }: InterviewPanelProps) {
               color="text.secondary"
               sx={{ display: 'flex', alignItems: 'center', gap: 0.75, pt: 1, borderBottom: 1, borderColor: 'divider', borderStyle: 'dashed', pb: 0.5 }}
             >
-              <JobIcon style={{ fontSize: 14 }} aria-hidden />
+              <JobIcon style={{ fontSize: ICON_SIZE.md }} aria-hidden />
               <b>{g.jobTitle}</b>
               {g.projectTeamName && <span>· {g.projectTeamName}</span>}
             </Text>

@@ -1,9 +1,6 @@
 import { useState } from 'react'
 import { Alert, Button, Form, Input, Modal, Spin, Tooltip } from 'antd'
-import {
-  CheckCircleOutlined as DoneIcon, ClockCircleOutlined as ClockIcon, CopyOutlined as CopyIcon, ExclamationCircleOutlined as WarnIcon,
-  SendOutlined as SendIcon, SyncOutlined as RecycleIcon, WechatOutlined as WecomIcon,
-} from '@ant-design/icons'
+import { ClockIcon, CopyIcon, DoneIcon, ICON_SIZE, RecycleIcon, SendIcon, WarnIcon, WecomIcon } from '@/ui/icons'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useToast } from '@/components'
@@ -190,7 +187,7 @@ export function FeedbackLinkSection({ candidateId, candidateName, jobTitle, inte
         {state === 'waiting' && (
           <>
             <Text variant="caption" color="warning.main" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-              <ClockIcon aria-hidden style={{ fontSize: 14 }} /> {t('recruit.label.feedbackWaiting')}
+              <ClockIcon aria-hidden style={{ fontSize: ICON_SIZE.md }} /> {t('recruit.label.feedbackWaiting')}
             </Text>
             {canEdit && (
               <>
@@ -218,7 +215,7 @@ export function FeedbackLinkSection({ candidateId, candidateName, jobTitle, inte
         )}
         {state === 'submitted' && (
           <Text variant="caption" color="success.main" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-            <DoneIcon aria-hidden style={{ fontSize: 14 }} /> {t('recruit.label.feedbackSubmitted')}
+            <DoneIcon aria-hidden style={{ fontSize: ICON_SIZE.md }} /> {t('recruit.label.feedbackSubmitted')}
             {interview.feedback_submitted_at && (
               <Text component="span" variant="caption" color="text.secondary">({formatDateTime(interview.feedback_submitted_at)})</Text>
             )}
@@ -227,7 +224,7 @@ export function FeedbackLinkSection({ candidateId, candidateName, jobTitle, inte
         {state === 'expired' && (
           <>
             <Text variant="caption" color="text.secondary" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-              <WarnIcon aria-hidden style={{ fontSize: 14 }} /> {t('recruit.label.feedbackExpired')}
+              <WarnIcon aria-hidden style={{ fontSize: ICON_SIZE.md }} /> {t('recruit.label.feedbackExpired')}
             </Text>
             {canEdit && (
               <Button size="small" icon={busy ? spinner : <RecycleIcon aria-hidden />} disabled={busy} onClick={() => issue.mutate(true)}>

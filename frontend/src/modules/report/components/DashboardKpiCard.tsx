@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { FallOutlined as TrendingDownIcon, RiseOutlined as TrendingUpIcon } from '@ant-design/icons'
+import { ICON_SIZE, TrendingDownIcon, TrendingUpIcon } from '@/ui/icons'
 import { useTranslation } from 'react-i18next'
 import { Box, Text } from '@/ui'
 
@@ -54,8 +54,8 @@ export function DashboardKpiCard({ label, value, icon, delta, onOpen }: Dashboar
           <Text variant="h2" component="div" sx={{ fontSize: '1.75rem', lineHeight: 1.2 }}>{value}</Text>
           {delta != null && (
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mt: 0.5, color: 'text.secondary' }}>
-              {delta > 0 && <TrendingUpIcon aria-hidden style={{ fontSize: 16 }} />}
-              {delta < 0 && <TrendingDownIcon aria-hidden style={{ fontSize: 16 }} />}
+              {delta > 0 && <TrendingUpIcon aria-hidden style={{ fontSize: ICON_SIZE.lg }} />}
+              {delta < 0 && <TrendingDownIcon aria-hidden style={{ fontSize: ICON_SIZE.lg }} />}
               <Text variant="caption">
                 {delta === 0 ? t('report.dashboard.flat') : t('report.dashboard.vsLastMonth', { delta: `${delta > 0 ? '+' : ''}${delta}` })}
               </Text>

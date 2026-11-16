@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button, Checkbox, Input, Popover, Tag } from 'antd'
-import { CheckOutlined, CloseOutlined, DownOutlined, RightOutlined } from '@ant-design/icons'
+import { CheckOutlined, CloseOutlined, DownOutlined, ICON_SIZE, RightOutlined } from '@/ui/icons'
 import { Box, Text, sxClass } from '@/ui'
 import palette from '@/theme/palette'
 import type { Department } from '@/modules/organization/api'
@@ -232,7 +232,7 @@ export function DepartmentCascader(props: DepartmentCascaderProps) {
         )}
         {hasChildren && (
           <Box component="span" sx={{ display: 'inline-flex', color: palette.text.secondary }}>
-            <RightOutlined aria-hidden style={{ fontSize: 10 }} />
+            <RightOutlined aria-hidden style={{ fontSize: ICON_SIZE.widget }} />
           </Box>
         )}
       </Box>
@@ -354,10 +354,10 @@ export function DepartmentCascader(props: DepartmentCascaderProps) {
                       }}
                     />
                   )}
-                  <DownOutlined style={{ fontSize: 10 }} aria-hidden />
+                  <DownOutlined style={{ fontSize: ICON_SIZE.widget }} aria-hidden />
                 </Box>
               ) : (
-                <DownOutlined style={{ fontSize: 10, color: palette.text.secondary }} aria-hidden />
+                <DownOutlined style={{ fontSize: ICON_SIZE.widget, color: palette.text.secondary }} aria-hidden />
               )
             }
           />

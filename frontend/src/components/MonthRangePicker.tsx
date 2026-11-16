@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button, Input, Popover, Tag } from 'antd'
-import { LeftOutlined as PrevIcon, RightOutlined as NextIcon } from '@ant-design/icons'
+import { NextIcon, PrevIcon } from '@/ui/icons'
 import { Box, Text } from '@/ui'
 import palette from '@/theme/palette'
 

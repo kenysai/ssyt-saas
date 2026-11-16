@@ -2,10 +2,7 @@ import { useState, useMemo, useCallback, useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { Alert, Button, Modal, Tabs, Tag, Tooltip } from 'antd'
-import {
-  DownloadOutlined as DownloadIcon, EditOutlined as EditIcon, MinusCircleOutlined as LeaveIcon, PlusOutlined as AddIcon,
-  ReloadOutlined as RefreshIcon, WarningOutlined as WarningIcon,
-} from '@ant-design/icons'
+import { AddIcon, DownloadIcon, EditIcon, LeaveIcon, RefreshIcon, WarningIcon } from '@/ui/icons'
 import { FilterInput } from '@/components/antd/FilterControls'
 import type { ColumnDef } from '@/components/table/types'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'

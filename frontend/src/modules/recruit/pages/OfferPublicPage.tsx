@@ -1,10 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useParams } from 'react-router-dom'
 import { Alert, Button, Form, Input } from 'antd'
-import {
-  CheckCircleOutlined as DoneIcon, EditOutlined as SignIcon,
-  PrinterOutlined as PrintIcon,
-} from '@ant-design/icons'
+import { DoneIcon, ICON_DISPLAY, PrintIcon, SignIcon } from '@/ui/icons'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
@@ -341,7 +338,7 @@ export function OfferPublicPage() {
       <Shell company={company}>
         <Card>
           <Box sx={{ textAlign: 'center', py: 2 }}>
-            <DoneIcon aria-hidden style={{ fontSize: 64, color: accepted ? palette.success.main : palette.text.disabled, marginBottom: 12 }} />
+            <DoneIcon aria-hidden style={{ fontSize: ICON_DISPLAY.hero, color: accepted ? palette.success.main : palette.text.disabled, marginBottom: 12 }} />
             <Text variant="h6" component="h2" sx={{ fontWeight: 700, mb: 1 }}>
               {accepted ? t('recruit.label.offerLink.doneAcceptTitle') : t('recruit.label.offerLink.doneDeclineTitle')}
             </Text>

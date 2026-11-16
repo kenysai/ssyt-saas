@@ -2,13 +2,15 @@ import { describe, expect, it } from 'vitest'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-// One word, one glyph.
+// One word, one drawing, in one place.
 //
 // Icons are imported under a word that says what they mean (`DeleteOutlined as DeleteIcon`), which is what the
 // screens read as: two files using the same word for two different glyphs is the same sentence drawn twice — the
-// 「工作」 mark was a box in one place, a project in another and a clipboard in a third, and 「待处理」 was a clock or
-// an hourglass depending on who wrote the file. Words may share a glyph (a clock is 待处理, 时钟 and 排期), but a
-// word may not split. This walks the source and says so; fix the word or give the other meaning its own.
+// 「工作」 mark was a box in one place, a project in another and a clipboard in a third. Words may share a glyph (a
+// clock is 待处理, 时钟 and 排期), a word may not split, and every import comes from `src/ui/icons.ts` so that the
+// vocabulary is one file to read — and the one place a swap to drawn SVG would touch.
+
+const VOCABULARY = 'src/ui/icons.ts'
 
 function sourceFiles(dir: string): string[] {
   const out: string[] = []
@@ -20,35 +22,35 @@ function sourceFiles(dir: string): string[] {
   return out
 }
 
-const IMPORT = /import\s*\{([^}]*)\}\s*from\s*'@ant-design\/icons'/gs
-
-/** word (the alias as written in the code) → the glyphs it has been pointed at, with where. */
-function vocabulary(): Map<string, Map<string, string[]>> {
-  const words = new Map<string, Map<string, string[]>>()
-  for (const file of sourceFiles(join(process.cwd(), 'src'))) {
-    const source = readFileSync(file, 'utf8')
-    for (const [, names] of source.matchAll(IMPORT)) {
-      for (const raw of names.split(',')) {
-        const entry = raw.trim()
-        if (!entry) continue
-        const [icon, alias] = entry.split(/\s+as\s+/)
-        const word = (alias ?? icon).trim()
-        const glyphs = words.get(word) ?? new Map<string, string[]>()
-        const files = glyphs.get(icon.trim()) ?? []
-        if (!files.includes(file)) files.push(file)
-        glyphs.set(icon.trim(), files)
-        words.set(word, glyphs)
-      }
-    }
+/** word → the glyphs `src/ui/icons.ts` points it at. */
+function vocabulary(): Map<string, string[]> {
+  const source = readFileSync(join(process.cwd(), VOCABULARY), 'utf8')
+  const block = /export \{([\s\S]*?)\} from '@ant-design\/icons'/.exec(source)
+  if (!block) throw new Error(`${VOCABULARY} no longer re-exports the icon package`)
+  const words = new Map<string, string[]>()
+  for (const raw of block[1].split(',')) {
+    const entry = raw.trim()
+    if (!entry) continue
+    const [glyph, alias] = entry.split(/\s+as\s+/)
+    const word = (alias ?? glyph).trim()
+    words.set(word, [...(words.get(word) ?? []), glyph.trim()])
   }
   return words
 }
 
 describe('the icon vocabulary', () => {
-  it('points every word at one glyph', () => {
+  it('points every word at exactly one glyph', () => {
     const split = [...vocabulary()]
-      .filter(([, glyphs]) => glyphs.size > 1)
-      .map(([word, glyphs]) => `${word} → ${[...glyphs].map(([icon, files]) => `${icon} (${files.map((f) => f.replace(process.cwd() + '/', '')).join(', ')})`).join(' / ')}`)
+      .filter(([, glyphs]) => glyphs.length > 1)
+      .map(([word, glyphs]) => `${word} → ${glyphs.join(' / ')}`)
     expect(split).toEqual([])
+  })
+
+  it('is the only place the icon package is imported', () => {
+    const elsewhere = sourceFiles(join(process.cwd(), 'src'))
+      .filter((file) => !file.endsWith(VOCABULARY))
+      .filter((file) => /from '@ant-design\/icons'/.test(readFileSync(file, 'utf8')))
+      .map((file) => file.replace(`${process.cwd()}/`, ''))
+    expect(elsewhere).toEqual([])
   })
 })

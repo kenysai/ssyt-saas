@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button, Grid, Modal } from 'antd'
-import { CheckOutlined, RedoOutlined } from '@ant-design/icons'
+import { CheckOutlined, RedoOutlined } from '@/ui/icons'
 import { useTranslation } from 'react-i18next'
 import { useToast } from '@/components'
 import { Box, Text } from '@/ui'

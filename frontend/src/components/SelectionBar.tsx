@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Button } from 'antd'
-import { CloseOutlined } from '@ant-design/icons'
+import { CloseOutlined } from '@/ui/icons'
 import { useTranslation } from 'react-i18next'
 import { Box, Text } from '@/ui'
 import palette from '@/theme/palette'

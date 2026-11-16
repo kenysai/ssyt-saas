@@ -18,7 +18,21 @@ import {
   Tooltip as AntTooltip,
   TreeSelect as AntTreeSelect,
 } from 'antd'
-import { PlusOutlined, EditOutlined, DeleteOutlined, UploadOutlined, DownloadOutlined, WarningOutlined, ReloadOutlined, SyncOutlined, FilterOutlined, LogoutOutlined, ProjectOutlined, LaptopOutlined } from '@ant-design/icons'
+import {
+  DeleteOutlined,
+  DownloadOutlined,
+  EditOutlined,
+  FilterOutlined,
+  ICON_SIZE,
+  LaptopOutlined,
+  LogoutOutlined,
+  PlusOutlined,
+  ProjectOutlined,
+  ReloadOutlined,
+  SyncOutlined,
+  UploadOutlined,
+  WarningOutlined,
+} from '@/ui/icons'
 import type { ColumnsType } from 'antd/es/table'
 import { AntDataTable, type TableSort } from '@/components/antd/AntDataTable'
 import { FilterInput } from '@/components/antd/FilterControls'
@@ -1081,7 +1095,7 @@ export function EmployeeListPage() {
                 <WarningOutlined
                   tabIndex={0}
                   aria-label={t('employee.warning.editSuggestion', { warnings })}
-                  style={{ fontSize: 14, color: '#F59E0B', cursor: 'help', flexShrink: 0 }}
+                  style={{ fontSize: ICON_SIZE.md, color: palette.warning.main, cursor: 'help', flexShrink: 0 }}
                 />
               </AntTooltip>
             )}
@@ -1215,7 +1229,7 @@ export function EmployeeListPage() {
                   <AntButton
                     type="text"
                     size="small"
-                    icon={<LogoutOutlined style={{ color: '#F59E0B' }} aria-hidden />}
+                    icon={<LogoutOutlined style={{ color: palette.warning.main }} aria-hidden />}
                     aria-label={t('lifecycle.resign.action')}
                     title={t('lifecycle.resign.action')}
                     onClick={() => openResignDialog(row)}
@@ -2165,7 +2179,7 @@ export function EmployeeListPage() {
             }}
           >
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, minWidth: 0 }}>
-              <ProjectOutlined aria-hidden style={{ fontSize: 20, color: palette.primary.main }} />
+              <ProjectOutlined aria-hidden style={{ fontSize: ICON_SIZE.xl, color: palette.primary.main }} />
               <Box sx={{ minWidth: 0 }}>
                 <Text variant="subtitle2">{t('lifecycle.onboard.assignProjectTitle')}</Text>
                 <Text variant="caption" color="text.secondary">
@@ -2198,7 +2212,7 @@ export function EmployeeListPage() {
             }}
           >
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, minWidth: 0 }}>
-              <LaptopOutlined aria-hidden style={{ fontSize: 20, color: palette.primary.main }} />
+              <LaptopOutlined aria-hidden style={{ fontSize: ICON_SIZE.xl, color: palette.primary.main }} />
               <Box sx={{ minWidth: 0 }}>
                 <Text variant="subtitle2">{t('lifecycle.onboard.assignAssetTitle')}</Text>
                 <Text variant="caption" color="text.secondary">{t('lifecycle.onboard.assignAssetDesc')}</Text>

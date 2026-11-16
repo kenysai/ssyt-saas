@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Button, Modal } from 'antd'
-import { CloseOutlined } from '@ant-design/icons'
+import { CloseOutlined } from '@/ui/icons'
 import type { ColumnDef } from '@/components/table/types'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'

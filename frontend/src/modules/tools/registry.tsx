@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { FileTextOutlined as InvoiceIcon } from '@ant-design/icons'
+import { ICON_DISPLAY, InvoiceIcon } from '@/ui/icons'
 
 // One entry per tool. A new tool is a page, a route and a line here: the toolbox page and the
 // breadcrumbs pick it up from this list.
@@ -16,7 +16,7 @@ export const tools: ToolDef[] = [
   {
     id: 'invoice',
     path: '/tools/invoice',
-    icon: <InvoiceIcon aria-hidden style={{ fontSize: 32 }} />,
+    icon: <InvoiceIcon aria-hidden style={{ fontSize: ICON_DISPLAY.tile }} />,
     titleKey: 'tools.invoice.title',
     descriptionKey: 'tools.invoice.description',
     permission: 'invoice:view',

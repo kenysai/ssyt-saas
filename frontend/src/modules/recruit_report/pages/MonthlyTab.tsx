@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Button } from 'antd'
-import { CheckCircleOutlined as DoneIcon, FileTextOutlined as ResumeIcon } from '@ant-design/icons'
+import { DoneIcon, ResumeIcon } from '@/ui/icons'
 import { FilterSelect } from '@/components/antd/FilterControls'
 import type { ColumnDef } from '@/components/table/types'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'

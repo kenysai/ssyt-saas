@@ -1,8 +1,6 @@
 import { useState } from 'react'
 import { Alert, Button, Modal, Tag, Tooltip } from 'antd'
-import {
-  ClearOutlined as PurgeIcon, ReloadOutlined as RefreshIcon, UploadOutlined as UploadIcon,
-} from '@ant-design/icons'
+import { PurgeIcon, RefreshIcon, UploadIcon } from '@/ui/icons'
 import type { ColumnDef } from '@/components/table/types'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'

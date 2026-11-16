@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { Tag } from 'antd'
-import { ClockCircleOutlined as PendingIcon, ThunderboltOutlined as SparkleIcon } from '@ant-design/icons'
+import { ICON_SIZE, PendingIcon, SparkleIcon } from '@/ui/icons'
 import { useTranslation } from 'react-i18next'
 import { Box, Text } from '@/ui'
 import palette from '@/theme/palette'
@@ -116,7 +116,7 @@ function MonthEventBar({ event: e, onClick }: { event: CalendarItem; onClick: ()
       <Box sx={{ width: 4, height: 12, borderRadius: 2, flexShrink: 0, bgcolor: BAR_COLOR[resultTone(e.result)] }} />
       <span style={{ fontFamily: 'monospace' }}>{time}</span>
       <Box component="span" sx={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1, minWidth: 0 }}>{e.candidate_name}</Box>
-      {waiting && <PendingIcon style={{ fontSize: 10, color: palette.text.disabled }} aria-hidden />}
+      {waiting && <PendingIcon style={{ fontSize: ICON_SIZE.widget, color: palette.text.disabled }} aria-hidden />}
       <Box component="span" sx={{ fontSize: 10, opacity: 0.6, flexShrink: 0 }}>{t('recruit.label.roundShort', { n: e.round_number })}</Box>
     </Box>
   )
@@ -197,7 +197,7 @@ function EventCard({ event: e, top, col, colCount, expanded, onClick }: { event:
             {e.job_title && <Text component="span" color="text.disabled" sx={{ fontSize: 13, fontWeight: 400 }}> · {e.job_title}</Text>}
           </Text>
           <Text component="span" color="warning.main" sx={{ fontSize: 10, display: 'inline-flex', alignItems: 'center', gap: 0.25, flexShrink: 0 }}>
-            <SparkleIcon style={{ fontSize: 10 }} aria-hidden />{e.candidate_ai_score}
+            <SparkleIcon style={{ fontSize: ICON_SIZE.widget }} aria-hidden />{e.candidate_ai_score}
           </Text>
         </Box>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, '& .ant-tag': { height: 18, fontSize: 10, marginInlineEnd: 0 } }}>

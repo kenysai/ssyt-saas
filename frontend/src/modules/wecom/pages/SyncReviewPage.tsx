@@ -1,9 +1,6 @@
 import { useState } from 'react'
 import { Alert, Button, Tag, Tooltip } from 'antd'
-import {
-  CheckOutlined as ApproveIcon, CheckSquareOutlined as ApproveAllIcon, CloseOutlined as RejectIcon,
-  CloudDownloadOutlined as SyncIcon, ReloadOutlined as RefreshIcon,
-} from '@ant-design/icons'
+import { ApproveAllIcon, ApproveIcon, RefreshIcon, RejectIcon, SyncIcon } from '@/ui/icons'
 import type { ColumnDef, RowSelection, SortModel } from '@/components/table/types'
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'

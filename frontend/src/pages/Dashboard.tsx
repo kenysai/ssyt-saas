@@ -1,10 +1,4 @@
-import {
-  FolderOutlined as FolderIcon,
-  IdcardOutlined as OwnStaffIcon,
-  ShopOutlined as ClientIcon,
-  ProjectOutlined as JobIcon,
-  TeamOutlined as PeopleIcon,
-} from '@ant-design/icons'
+import { ClientIcon, FolderIcon, ICON_SIZE, JobIcon, OwnStaffIcon, PeopleIcon } from '@/ui/icons'
 import { Alert } from 'antd'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -178,12 +172,12 @@ export function Dashboard() {
   const clientLead = (dashboard.client_share ?? []).slice(0, LEAD_CLIENTS).reduce((n, d) => n + d.fte, 0)
 
   const kpis = [
-    showEmployees && { key: 'employees', label: t('report.dashboard.allEmployees'), value: stats.total_employees, icon: <PeopleIcon aria-hidden style={{ fontSize: 20 }} />, delta: undefined, to: '/employees' },
+    showEmployees && { key: 'employees', label: t('report.dashboard.allEmployees'), value: stats.total_employees, icon: <PeopleIcon aria-hidden style={{ fontSize: ICON_SIZE.xl }} />, delta: undefined, to: '/employees' },
     // Only when a company is marked as ours: the count is company-wide, so a scoped request has none to show.
-    showEmployees && stats.own_company_id > 0 && { key: 'ownCompany', label: t('report.dashboard.ownCompanyEmployees', { company: stats.own_company_name }), value: stats.own_company_employees, icon: <OwnStaffIcon aria-hidden style={{ fontSize: 20 }} />, delta: undefined, to: `/employees?company_id=${stats.own_company_id}` },
-    showProjects && { key: 'projects', label: t('report.dashboard.activeProjects'), value: stats.active_projects, icon: <FolderIcon aria-hidden style={{ fontSize: 20 }} />, delta: lastChange(projectTrend?.data), to: '/projects' },
-    showProjects && { key: 'clients', label: t('report.dashboard.clients'), value: stats.total_clients, icon: <ClientIcon aria-hidden style={{ fontSize: 20 }} />, delta: undefined, to: '/projects/clients' },
-    showHr && { key: 'positions', label: t('report.dashboard.openPositions'), value: stats.open_positions, icon: <JobIcon aria-hidden style={{ fontSize: 20 }} />, delta: undefined, to: '/hr/jobs' },
+    showEmployees && stats.own_company_id > 0 && { key: 'ownCompany', label: t('report.dashboard.ownCompanyEmployees', { company: stats.own_company_name }), value: stats.own_company_employees, icon: <OwnStaffIcon aria-hidden style={{ fontSize: ICON_SIZE.xl }} />, delta: undefined, to: `/employees?company_id=${stats.own_company_id}` },
+    showProjects && { key: 'projects', label: t('report.dashboard.activeProjects'), value: stats.active_projects, icon: <FolderIcon aria-hidden style={{ fontSize: ICON_SIZE.xl }} />, delta: lastChange(projectTrend?.data), to: '/projects' },
+    showProjects && { key: 'clients', label: t('report.dashboard.clients'), value: stats.total_clients, icon: <ClientIcon aria-hidden style={{ fontSize: ICON_SIZE.xl }} />, delta: undefined, to: '/projects/clients' },
+    showHr && { key: 'positions', label: t('report.dashboard.openPositions'), value: stats.open_positions, icon: <JobIcon aria-hidden style={{ fontSize: ICON_SIZE.xl }} />, delta: undefined, to: '/hr/jobs' },
   ].filter((k): k is Exclude<typeof k, false> => k !== false)
 
   const today = new Date().toLocaleDateString(i18n.language, { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' })

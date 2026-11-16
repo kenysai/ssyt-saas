@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Button, Select, Spin } from 'antd'
-import { DownloadOutlined } from '@ant-design/icons'
+import { DownloadOutlined } from '@/ui/icons'
 import { useTranslation } from 'react-i18next'
 import { LoadErrorAlert } from '@/modules/recruit/components/LoadErrorAlert'
 import { Box, Loading, Text } from '@/ui'

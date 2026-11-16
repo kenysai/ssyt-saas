@@ -5,22 +5,22 @@ import { useNavigate } from 'react-router-dom'
 import { Button, Dropdown, Form, Input, Modal, Select, Tabs, Tag, Timeline, Tooltip, type FormInstance, type MenuProps } from 'antd'
 import { FilterInput, FilterSelect } from '@/components/antd/FilterControls'
 import {
-  PlusOutlined as AddIcon,
-  DeleteOutlined as DeleteIcon,
-  SearchOutlined as SearchIcon,
-  ReloadOutlined as RefreshIcon,
-  EditOutlined as EditIcon,
-  UploadOutlined as UploadIcon,
-  DownloadOutlined as DownloadIcon,
-  SwapOutlined as SwapIcon,
-  MinusCircleOutlined as LeaveIcon,
-  FileTextOutlined as InvoiceIcon,
-  LinkOutlined as LinkIcon,
-  TeamOutlined as MatchIcon,
-  SolutionOutlined as RecruitIcon,
-  StarOutlined as StarIcon,
-  StarFilled as StarFilledIcon,
-} from '@ant-design/icons'
+  AddIcon,
+  DeleteIcon,
+  DownloadIcon,
+  EditIcon,
+  InvoiceIcon,
+  LeaveIcon,
+  LinkIcon,
+  MatchIcon,
+  RecruitIcon,
+  RefreshIcon,
+  SearchIcon,
+  StarFilledIcon,
+  StarIcon,
+  SwapIcon,
+  UploadIcon,
+} from '@/ui/icons'
 import type { ColumnDef, SortModel } from '@/components/table/types'
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import { projectApi, clientApi, type Client, type Project, type ProjectStatusLog, type ImportProjectRow, type ImportProjectResult, type ImportProjectResultRow, type InvoicePartyOption, type ProjectOption } from '../api'

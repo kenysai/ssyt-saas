@@ -1,5 +1,5 @@
 import { Alert, Button, Progress, Table, Tag } from 'antd'
-import { ThunderboltOutlined as ScoreIcon } from '@ant-design/icons'
+import { ScoreIcon } from '@/ui/icons'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useToast } from '@/components'

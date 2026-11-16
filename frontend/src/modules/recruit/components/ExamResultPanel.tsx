@@ -1,5 +1,5 @@
 import { Alert, Button, Tag } from 'antd'
-import { CheckOutlined as AddedIcon, PlusOutlined as AddIcon } from '@ant-design/icons'
+import { AddedIcon, AddIcon } from '@/ui/icons'
 import { useTranslation } from 'react-i18next'
 import { Box, Text } from '@/ui'
 import type { ExamView } from '../examApi'

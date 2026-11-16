@@ -1,8 +1,9 @@
 import { Tag, Tooltip } from 'antd'
-import { CheckCircleOutlined as PassIcon, CloseCircleOutlined as FailIcon } from '@ant-design/icons'
+import { FailIcon, PassIcon } from '@/ui/icons'
 import { useTranslation } from 'react-i18next'
 import type { Mandatory } from '../api'
 import { Box, Text } from '@/ui'
+import palette from '@/theme/palette'
 
 // The verdict on the job's must-have conditions: a badge whose hover lists every condition with the evidence for it.
 // Nothing is shown without conditions (the job named none, or the analysis predates the verdict).
@@ -39,7 +40,7 @@ export function MandatoryBadge({ mandatory }: { mandatory: Mandatory }) {
       <Tag
         icon={passed ? <PassIcon aria-hidden /> : <FailIcon aria-hidden />}
         tabIndex={0}
-        style={{ color: passed ? '#2E7D32' : '#D32F2F', borderColor: 'currentColor' }}
+        style={{ color: passed ? palette.success.text : palette.error.text, borderColor: 'currentColor' }}
       >
         {t(passed ? 'recruit.intake.mandatory.badgePass' : 'recruit.intake.mandatory.badgeFail')}
       </Tag>

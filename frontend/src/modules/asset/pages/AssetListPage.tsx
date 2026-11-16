@@ -1,19 +1,19 @@
 import { useState, useCallback, useMemo } from 'react'
 import { AutoComplete, Button, Dropdown, Form, Input, Modal, Radio, Select, Tag, Tooltip, type FormInstance, type MenuProps } from 'antd'
 import {
-  PlusOutlined as AddIcon,
-  EditOutlined as EditIcon,
-  DeleteOutlined as DeleteIcon,
-  UserAddOutlined as AssignIcon,
-  UserDeleteOutlined as UnassignIcon,
-  ToolOutlined as RepairIcon,
-  CheckCircleOutlined as RepairEndIcon,
-  LogoutOutlined as OutboundIcon,
-  ReloadOutlined as RefreshIcon,
-  MoreOutlined as MoreVertIcon,
-  UploadOutlined as UploadIcon,
-  DownloadOutlined as DownloadIcon,
-} from '@ant-design/icons'
+  AddIcon,
+  AssignIcon,
+  DeleteIcon,
+  DownloadIcon,
+  EditIcon,
+  MoreVertIcon,
+  OutboundIcon,
+  RefreshIcon,
+  RepairEndIcon,
+  RepairIcon,
+  UnassignIcon,
+  UploadIcon,
+} from '@/ui/icons'
 import type { ColumnDef, RowSelection, SortModel } from '@/components/table/types'
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'

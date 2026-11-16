@@ -28,6 +28,16 @@
 - 显示城市一律 `district_name || base_city`（后端省份拼接成 `省 / 市`）——不要只看文本列，否则选了字典的人会显示为空。
 - 字典数据集的来源、许可与再生成办法写在 `backend/migrations/000236_districts.up.sql` 头部；不要手改字典，也不要凭记忆加城市码。
 
+## 图标
+
+**图标只从 `@/ui/icons` 取，不要在页面里直接 import `@ant-design/icons`**（`src/components/icons.test.ts` 会把关：既不允许一个词指向两个图形，也不允许别处直接引那个包）。那份文件就是全站的图标词汇表——**一个词一个图形，图形可以共享**，换自绘 SVG 时也只改它一处。
+
+尺寸与颜色同样从那里取，不要在手写魔法数字：
+
+- 尺寸用 `ICON_SIZE`（`widget` 10 密集控件里的小标记 / `sm` 12 配 caption / `md` 14 配正文（默认）/ `lg` 16 配 body1、工具栏、树行 / `xl` 20 弹窗与区块标题、KPI）与 `ICON_DISPLAY`（`tile` 32 拖放区与工具块 / `hero` 64 公开页的大标记）。独立展示类（空态、拖放区）的尺寸属于版面，写 `ICON_DISPLAY`，不要塞进 `ICON_SIZE` 那几档。
+- 颜色用 `palette.*` 或 `sx` 里的 token（`'primary.main'` 等），**不要写裸十六进制**（`#F59E0B` 这类一律换成 `palette.warning.main`）。
+- 图标是纯装饰时写 `aria-hidden`（见「无障碍」一节）；它是某条信息唯一载体时反过来自己带名字并加 `tabIndex={0}`。
+
 ## 无障碍
 
 控件必须有名字那条写在下面「筛选控件的名字写在控件里」一节（逐屏由 `frontend/e2e/control-names.spec.ts` 读无障碍树把关），这里只写其余两条：

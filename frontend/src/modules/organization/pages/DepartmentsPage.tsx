@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Alert, Button, Tooltip } from 'antd'
-import { PlusOutlined as AddIcon, ReloadOutlined as RefreshIcon, UploadOutlined as UploadIcon } from '@ant-design/icons'
+import { AddIcon, RefreshIcon, UploadIcon } from '@/ui/icons'
 import { Box, Loading } from '@/ui'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'

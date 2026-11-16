@@ -3,17 +3,17 @@ import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tansta
 import { useTranslation } from 'react-i18next'
 import { Alert, Button, Dropdown, Form, Input, Modal, Select, Tag, Tooltip, type MenuProps } from 'antd'
 import {
-  PlusOutlined as AddIcon,
-  ReloadOutlined as RefreshIcon,
-  EditOutlined as EditIcon,
-  DeleteOutlined as DeleteIcon,
-  SafetyCertificateOutlined as RoleIcon,
-  MoreOutlined as MoreVertIcon,
-  StopOutlined as BlockIcon,
-  CheckCircleOutlined as EnableIcon,
-  LinkOutlined as LinkIcon,
-  CopyOutlined as CopyIcon,
-} from '@ant-design/icons'
+  AddIcon,
+  BlockIcon,
+  CopyIcon,
+  DeleteIcon,
+  EditIcon,
+  EnableIcon,
+  LinkIcon,
+  MoreVertIcon,
+  RefreshIcon,
+  RoleIcon,
+} from '@/ui/icons'
 import type { ColumnDef, SortModel } from '@/components/table/types'
 import { userApi, type User, type Role } from '../api'
 import { employeeApi, type EmployeeOption } from '@/modules/employee/api'

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Alert, Button, Form, Modal, Progress, Select, Spin, Tag } from 'antd'
-import { CloseOutlined as CloseIcon, DeleteOutlined as RemoveIcon, UploadOutlined as UploadIcon } from '@ant-design/icons'
+import { CloseIcon, ICON_DISPLAY, RemoveIcon, UploadIcon } from '@/ui/icons'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useToast } from '@/components'
@@ -234,7 +234,7 @@ export function BatchImportDialog({ onClose, onOpenCandidate, defaultScope = 'pi
                 bgcolor: dragOver ? 'action.hover' : 'background.paper',
               }}
             >
-              <UploadIcon aria-hidden style={{ fontSize: 36, color: palette.primary.main }} />
+              <UploadIcon aria-hidden style={{ fontSize: ICON_DISPLAY.tile, color: palette.primary.main }} />
               <Text sx={{ fontWeight: 600, display: 'block' }}>{t('recruit.intake.batch.drop')}</Text>
               <Text variant="caption" color="text.secondary">{t('recruit.intake.batch.dropHint', { advised: ADVISED_BATCH_FILES, max_mb: MAX_FILE_BYTES >> 20 })}</Text>
               <input

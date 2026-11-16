@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Alert, Button, Spin, Tag } from 'antd'
-import { HistoryOutlined as HistoryIcon, ThunderboltOutlined as SparkleIcon } from '@ant-design/icons'
+import { HistoryIcon, SparkleIcon } from '@/ui/icons'
 import { useTranslation } from 'react-i18next'
 import palette from '@/theme/palette'
 import { Box, Text } from '@/ui'

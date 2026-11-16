@@ -1,5 +1,5 @@
 import { Alert, Button, Tag } from 'antd'
-import { ThunderboltOutlined as ParseIcon } from '@ant-design/icons'
+import { ParseIcon } from '@/ui/icons'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useToast } from '@/components'

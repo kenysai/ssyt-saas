@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import { Dropdown, type MenuProps } from 'antd'
-import { CheckOutlined, SwapOutlined } from '@ant-design/icons'
+import { CheckOutlined, ICON_SIZE, SwapOutlined } from '@/ui/icons'
 import { Box } from '@/ui'
 import { authApi } from '@/api/client'
 import { useAuthStore } from '@/store/authStore'
@@ -85,7 +85,7 @@ export function MockIdentitySwitcher({ rail }: { rail: boolean }) {
             '&:hover': { bgcolor: 'rgba(245,158,11,0.2)' },
           }}
         >
-          <SwapOutlined style={{ fontSize: 17, flexShrink: 0 }} aria-hidden />
+          <SwapOutlined style={{ fontSize: ICON_SIZE.lg, flexShrink: 0 }} aria-hidden />
           {!rail && (
             <Box component="span" sx={{ fontSize: '0.75rem', color: 'inherit', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
               {t('nav.mockIdentity')}: {current?.name ?? currentCode}

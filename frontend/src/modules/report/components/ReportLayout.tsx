@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Alert, Button, Spin, Tooltip } from 'antd'
-import { DownloadOutlined, ReloadOutlined } from '@ant-design/icons'
+import { DownloadOutlined, ReloadOutlined } from '@/ui/icons'
 import { useTranslation } from 'react-i18next'
 import { ListPageShell } from '@/components'
 import { FilterSelect } from '@/components/antd/FilterControls'
