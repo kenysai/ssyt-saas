@@ -1,6 +1,6 @@
 # Base 地 / 城市：从自由文本迁到「省-市」受控字典
 
-状态：**第 1～5 步已实施**（字典表 + 数据集；员工/候选人/岗位/职场四处 `district_code` 与 `GET /api/districts`；前端 `CityField` 与四处表单、筛选、显示；职场省市 + 员工继承）；第 6～7 步待做。决策已定：**存 id/code（不是名字）**、**省+市两级**、**保留「其他（手填）」**、**职场一起改成省+市+详细地址**。
+状态：**第 1～7 步全部已实施**（字典表 + 数据集；员工/候选人/岗位/职场四处 `district_code`；前端 `CityField` 与四处表单、筛选、显示；职场省市 + 员工继承；报表/反馈页/导出用显示名；设置页改为字典常用偏好）。决策已定：**存 id/code（不是名字）**、**省+市两级**、**保留「其他（手填）」**、**职场一起改成省+市+详细地址**。
 
 ## 1. 为什么改
 
@@ -83,8 +83,8 @@ CREATE UNIQUE INDEX idx_districts_unique ON districts (parent_code, text_key(nam
 3. ✅ 前端：`CityField`（省-市 Cascader + 「其他（手填）」+ 「未填」哨兵）+ 员工表单/批量调整/筛选/列显示（组件与页面测试、e2e 已更新并通过）
 4. ✅ 候选人（表单/筛选/字典匹配）+ 岗位 Base 城市（同一次提交，与第 5 步共用错误码与文案）
 5. ✅ 职场省市+详细地址 + 员工 Base 地默认继承职场的市
-6. 报表/导出/人才库匹配改用 districts 的显示名与同城判定
-7. 设置页「城市字典」改造 + 文档（`.claude/rules/frontend.md`、`doc/antd-migration-conventions.md`、本文件的「已实施」小节）
+6. ✅ 报表/导出/反馈页：`district_name` 带出（`report`、`interview_public`）、漏斗导出与复制文本用显示名；人才库匹配的同城判定在第 4 步已落地
+7. ✅ 设置页「常用城市」改为指向字典的偏好（`district_code` 唯一、名字来自字典、PUT 只改排序/启停、旧行只可删）；删掉无人读的 `GET /employees/base-cities`；文档见 `.claude/rules/frontend.md` 的「城市（Base 地）」与 `.claude/rules/backend.md` 的「参考数据与字典型字段」
 
 ## 9. 明确不做
 

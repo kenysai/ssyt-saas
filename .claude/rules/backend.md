@@ -57,6 +57,15 @@ HTTP 响应统一走 `internal/pkg/response` 的 helper（`OK`/`Created`/`NotFou
 
 使用 `golang-migrate`，文件放在 `backend/migrations/`（不在 `internal/` 下），命名 `NNNNNN_description.up.sql` / `.down.sql`（6 位数字前缀 + snake_case 描述）。**IMPORTANT / 禁令**：数据库 schema 变更必须通过新增迁移文件完成，禁止手动改线上表结构或跳过迁移工具。
 
+## 参考数据与「字典 + 手填」型字段
+
+`districts`（省/市，GB/T 2260 码，`backend/migrations/000236_districts.up.sql` 头部写了数据集来源与再生成办法）是本仓唯一的城市字典。业务字段用「**码 + 文本**」两条通道表达「选字典 / 其他（手填）」：`district_code` 外键 + 原文本列，外加 `CHECK (district_code IS NULL OR base_city IS NULL)` 保证两者互斥（employees/candidates/job_vacancies 即此例；workplaces 只有码，因为它没有文本通道）。
+
+- 回填迁移的固定写法：`text_key(d.name) = text_key(列)`，**先 level 2（市）再 level 1（省）且不覆盖已填的**，未命中（`未知`、海外、别名）保留文本——不要猜别名，也不要 NULL 掉匹配不上的值。
+- 写入时同样二选一（给码就清文本、给文本就清码），数据库约束的错误码要映射成与预检相同的业务码（`EMPLOYEE_CITY_CONFLICT` / `RECRUIT_CITY_CONFLICT` / …），否则并发下同一种错会说出两种话。
+- 显示名一律走 `district.DisplayNames`（省份拼成 `省 / 市`），查询里用 `COALESCE(base_city, '')` 防 NULL 扫描崩。
+- **新加引用列时，`backend/internal/testutil` 与 `scripts/test-db.sh` 的「重置后重放」机制要一起考虑**：`reset.sql` 会 TRUNCATE 业务表并按文件名重放 `*_seed.up.sql`，所以把 `base_cities` 指向字典的那种「后加列 + 回填」要写成可重放的文件（`000241_base_cities_district.up.sql` 即此例），否则重置后的库会全部退化成「不在字典中」。
+
 ## 鉴权
 
 - gin `AuthMiddleware.RequireAuth()` 校验 `Authorization: Bearer <token>`（或 query/cookie），JWT 用 `golang-jwt/jwt/v5`。

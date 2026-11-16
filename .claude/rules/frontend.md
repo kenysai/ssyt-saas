@@ -19,6 +19,15 @@
 - 大页面组件（如 `EmployeeListPage.tsx`）把弹窗、抽屉、表格列定义都写在同一个文件里是本仓库现有风格，不必主动拆分成多个小文件。
 - **一件事只有一份实现**：同一张屏（403/404、链接失效、列表页外壳、状态标签、选择条……）在多处各画一遍的，合并成一个（`NoAccessPage`、`NotFoundPage`、`NoticeScreen`、`ListPageShell`、`StatusChip`、`SelectionBar`）。发现第二份时先删旧的，再改调用处。
 
+## 城市（Base 地）
+
+**城市一律选字典，不要再新写文本城市字段**：省-市两级来自 `districts`（`GET /api/districts`，GB/T 2260 码），控件用共享的 `CityField`（`@/components`）：
+
+- 值是 `{ code, text }`；`code` 是区划码，`text` 只在没有 code 时才有意义（「其他（手填）」，海外/别名/未知）。提交换城市时用 `cityFields()` 拆成**二选一**的请求参数（有 code 就只发 `district_code`，否则只发文本）。
+- `allowOther={false}` 用于没有手填通道的地方（职场：它的详细地址才是自由的）。`includeNone` 给筛选用（「未填」哨兵 `CITY_NONE`）。
+- 显示城市一律 `district_name || base_city`（后端省份拼接成 `省 / 市`）——不要只看文本列，否则选了字典的人会显示为空。
+- 字典数据集的来源、许可与再生成办法写在 `backend/migrations/000236_districts.up.sql` 头部；不要手改字典，也不要凭记忆加城市码。
+
 ## 无障碍
 
 控件必须有名字那条写在下面「筛选控件的名字写在控件里」一节（逐屏由 `frontend/e2e/control-names.spec.ts` 读无障碍树把关），这里只写其余两条：
