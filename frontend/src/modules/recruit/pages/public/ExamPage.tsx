@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Alert, Button, Modal, Spin } from 'antd'
-import { ClockCircleOutlined, FullscreenOutlined, SafetyCertificateOutlined, SendOutlined } from '@/ui/icons'
+import { ClockCircleOutlined, FullscreenOutlined, ICON_SIZE, SafetyCertificateOutlined, SendOutlined } from '@/ui/icons'
 import { useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { PublicLayout } from '@/layouts/PublicLayout'
@@ -81,7 +81,7 @@ export function ExamPage() {
               {(m?.time_limit_seconds ?? 0) > 0 ? t('recruit.exam.public.limited', { minutes: Math.round((m?.time_limit_seconds ?? 0) / 60) }) : t('recruit.exam.public.unlimited')}
             </Text>
             <Box sx={{ display: 'flex', gap: 1, alignItems: 'flex-start', color: 'warning.dark' }}>
-              <SafetyCertificateOutlined aria-hidden style={{ marginTop: 2, fontSize: 20 }} />
+              <SafetyCertificateOutlined aria-hidden style={{ marginTop: 2, fontSize: ICON_SIZE.xl }} />
               <Text variant="body2">{t('recruit.exam.public.integrityNotice')}</Text>
             </Box>
             <Text variant="body2" color="text.secondary">{t('recruit.exam.public.privacyNotice')}</Text>
@@ -110,7 +110,7 @@ export function ExamPage() {
             sx={{ position: 'sticky', top: 0, zIndex: 10, bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: 2, px: 2, py: 1, mb: 2, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}
           >
             <Text variant="body2" color="text.secondary" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-              <SafetyCertificateOutlined aria-hidden style={{ fontSize: 16 }} />
+              <SafetyCertificateOutlined aria-hidden style={{ fontSize: ICON_SIZE.lg }} />
               {t('recruit.exam.public.stats', { switches: s.stats.switchCount, pastes: s.stats.pasteCount })}
             </Text>
             <Text variant="caption" color={s.saveState === 'failed' ? 'error.main' : 'text.secondary'} role="status" data-testid="exam-save-state">
@@ -124,7 +124,7 @@ export function ExamPage() {
                 data-testid="exam-countdown"
                 sx={{ display: 'flex', alignItems: 'center', gap: 0.5, fontWeight: 600, fontVariantNumeric: 'tabular-nums', color: s.remaining <= URGENT_SECONDS ? 'error.main' : 'text.primary' }}
               >
-                <ClockCircleOutlined aria-hidden style={{ fontSize: 18 }} />
+                <ClockCircleOutlined aria-hidden style={{ fontSize: ICON_SIZE.xl }} />
                 {formatClock(s.remaining)}
               </Box>
             )}

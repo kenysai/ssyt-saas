@@ -1,14 +1,15 @@
 import { useState } from 'react'
 import { Button, Dropdown } from 'antd'
 import {
-  DeleteIcon,
-  ExpandMoreIcon,
-  EditIcon,
-  HiddenIcon,
-  DragIndicatorIcon,
-  MoreVertIcon,
   AddIcon,
   ChevronRightIcon,
+  DeleteIcon,
+  DragIndicatorIcon,
+  EditIcon,
+  ExpandMoreIcon,
+  HiddenIcon,
+  ICON_SIZE,
+  MoreVertIcon,
 } from '@/ui/icons'
 import { useDraggable, useDroppable } from '@dnd-kit/core'
 import { useTranslation } from 'react-i18next'
@@ -103,7 +104,7 @@ export function DepartmentTreeRow(props: DepartmentTreeRowProps) {
               type="text"
               style={{ padding: 0, width: 20, height: 20 }}
               onClick={(e) => { stop(e); onToggle(dept.id) }}
-              icon={open ? <ExpandMoreIcon aria-hidden style={{ fontSize: 18 }} /> : <ChevronRightIcon aria-hidden style={{ fontSize: 18 }} />}
+              icon={open ? <ExpandMoreIcon aria-hidden style={{ fontSize: ICON_SIZE.xl }} /> : <ChevronRightIcon aria-hidden style={{ fontSize: ICON_SIZE.xl }} />}
               aria-label={t(open ? 'org.tree.collapse' : 'org.tree.expand', { name: dept.name })}
             />
           )}
@@ -118,7 +119,7 @@ export function DepartmentTreeRow(props: DepartmentTreeRowProps) {
             type="text"
             onClick={stop}
             style={{ padding: 2, height: 20, cursor: 'grab', touchAction: 'none', color: palette.text.disabled }}
-            icon={<DragIndicatorIcon aria-hidden style={{ fontSize: 16 }} />}
+            icon={<DragIndicatorIcon aria-hidden style={{ fontSize: ICON_SIZE.lg }} />}
             aria-label={t('deptSettings.action.drag', { name: dept.name })}
             title={dragHint}
           />
@@ -127,7 +128,7 @@ export function DepartmentTreeRow(props: DepartmentTreeRowProps) {
         <Text noWrap sx={{ flex: 1, minWidth: 0, fontSize: '0.875rem', fontWeight: selected ? 600 : depth === 0 ? 500 : 400 }}>
           {dept.name}
         </Text>
-        {dept.hide_dept && <HiddenIcon aria-hidden style={{ fontSize: 14, color: palette.text.disabled }} title={t('deptSettings.hidden')} />}
+        {dept.hide_dept && <HiddenIcon aria-hidden style={{ fontSize: ICON_SIZE.md, color: palette.text.disabled }} title={t('deptSettings.hidden')} />}
         <Text variant="caption" color="text.secondary" sx={{ minWidth: 20, textAlign: 'right' }}>
           {subtreeCount(dept)}
         </Text>
@@ -156,7 +157,7 @@ export function DepartmentTreeRow(props: DepartmentTreeRowProps) {
                 size="small"
                 type="text"
                 style={{ padding: 2 }}
-                icon={<MoreVertIcon aria-hidden style={{ fontSize: 16 }} />}
+                icon={<MoreVertIcon aria-hidden style={{ fontSize: ICON_SIZE.lg }} />}
                 title={t('common.label.actions')}
                 aria-label={`${t('common.label.actions')} ${dept.name}`}
                 aria-haspopup="menu"

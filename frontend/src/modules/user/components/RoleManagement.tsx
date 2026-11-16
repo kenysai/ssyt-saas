@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Alert, Button, Checkbox, Divider, Form, Input, Modal, Radio, Tag, Tooltip } from 'antd'
-import { AddIcon, EditIcon, DeleteIcon } from '@/ui/icons'
+import { AddIcon, DeleteIcon, EditIcon } from '@/ui/icons'
 import type { ColumnDef } from '@/components/table/types'
 import { userApi, type Role, type Permission, type MenuDef } from '../api'
 import { missingNeeds } from '../menuNeeds'

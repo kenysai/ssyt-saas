@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Alert, Button, Tag, Tooltip } from 'antd'
-import { DeleteIcon, EditIcon, AddIcon, RefreshIcon, FindIcon } from '@/ui/icons'
+import { AddIcon, DeleteIcon, EditIcon, FindIcon, RefreshIcon } from '@/ui/icons'
 import type { ColumnDef } from '@/components/table/types'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'

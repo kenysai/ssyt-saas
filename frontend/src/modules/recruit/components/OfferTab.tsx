@@ -2,16 +2,17 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Alert, Button, Checkbox, Form, Input, Modal, Select, Tag } from 'antd'
 import {
   AcceptIcon,
-  RejectIcon,
+  AddIcon,
   CopyIcon,
   DeleteIcon,
   EditIcon,
-  PdfIcon,
-  OfferIcon,
-  ExpiryIcon,
-  LinkIcon,
   EmailIcon,
-  AddIcon,
+  ExpiryIcon,
+  ICON_SIZE,
+  LinkIcon,
+  OfferIcon,
+  PdfIcon,
+  RejectIcon,
   WithdrawIcon,
 } from '@/ui/icons'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -320,7 +321,7 @@ export function OfferTab({ candidate, canOffer }: { candidate: CandidateDetail; 
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, minWidth: 0 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, flexWrap: 'wrap' }}>
           <Text variant="subtitle1" sx={{ display: 'flex', alignItems: 'center', gap: 1, fontWeight: 600 }}>
-            <OfferIcon aria-hidden style={{ fontSize: 20, color: palette.primary.main }} />
+            <OfferIcon aria-hidden style={{ fontSize: ICON_SIZE.xl, color: palette.primary.main }} />
             {t('recruit.label.offer.title', { total: offers.length })}
           </Text>
           {canOffer && !hasDraft && !formOpen && !inPool && !loadFailed && (
@@ -457,7 +458,7 @@ export function OfferTab({ candidate, canOffer }: { candidate: CandidateDetail; 
               {o.status === '已发出' && canOffer && (
                 <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
                   <Text variant="caption" color="info.main" sx={{ display: 'flex', alignItems: 'center', gap: 0.5, fontWeight: 500 }}>
-                    <ExpiryIcon aria-hidden style={{ fontSize: 14 }} />
+                    <ExpiryIcon aria-hidden style={{ fontSize: ICON_SIZE.md }} />
                     {t('projectLink.offerConfirmTrackPending')}
                     {o.link_expires_at ? t('projectLink.offerConfirmTrackExpires', { time: formatDateTime(o.link_expires_at) }) : ''}
                   </Text>
@@ -548,7 +549,7 @@ export function OfferTab({ candidate, canOffer }: { candidate: CandidateDetail; 
       {panel.mode === 'info' && (
         <Box sx={{ ...PANEL_SX, minWidth: 0 }}>
           <Text variant="subtitle2" sx={{ display: 'flex', alignItems: 'center', gap: 0.75, mb: 1 }}>
-            <OfferIcon aria-hidden style={{ fontSize: 20, color: palette.primary.main }} />
+            <OfferIcon aria-hidden style={{ fontSize: ICON_SIZE.xl, color: palette.primary.main }} />
             {t('recruit.label.offer.guideTitle')}
           </Text>
           <Box component="ol" sx={{ m: 0, pl: 2.5, '& li': { mb: 0.75 }, color: 'text.secondary', fontSize: 13 }}>

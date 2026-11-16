@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Alert, Button, Tag, Tooltip } from 'antd'
-import { ApproveIcon, ApproveAllIcon, RejectIcon, SyncIcon, RefreshIcon } from '@/ui/icons'
+import { ApproveAllIcon, ApproveIcon, RefreshIcon, RejectIcon, SyncIcon } from '@/ui/icons'
 import type { ColumnDef, RowSelection, SortModel } from '@/components/table/types'
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'

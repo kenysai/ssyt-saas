@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Alert, Badge, Button, Checkbox, Form, Input, Modal, Popover, Select, Tag, Tooltip } from 'antd'
-import { DeleteIcon, EditIcon, BatchUploadIcon, FilterIcon, ActivateIcon, RefreshIcon, UploadIcon } from '@/ui/icons'
+import { ActivateIcon, BatchUploadIcon, DeleteIcon, EditIcon, FilterIcon, RefreshIcon, UploadIcon } from '@/ui/icons'
 import type { ColumnDef, RowSelection, SortModel } from '@/components/table/types'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'

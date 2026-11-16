@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { Avatar, Button, Form, Input, Modal, Tag, Typography } from 'antd'
-import { OpenIcon, LinkIcon, SparkleIcon } from '@/ui/icons'
+import { LinkIcon, OpenIcon, SparkleIcon } from '@/ui/icons'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useToast } from '@/components'

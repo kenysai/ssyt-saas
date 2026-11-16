@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { Alert, Button, Form, Modal, Select, Table } from 'antd'
-import { UploadIcon } from '@/ui/icons'
+import { ICON_DISPLAY, UploadIcon } from '@/ui/icons'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useToast, InfoHint } from '@/components'
@@ -99,7 +99,7 @@ export function ArchiveImportDialog({ onClose }: ArchiveImportDialogProps) {
                 borderRadius: '12px',
               }}
             >
-              <UploadIcon aria-hidden style={{ fontSize: 24, color: palette.primary.main }} />
+              <UploadIcon aria-hidden style={{ fontSize: ICON_DISPLAY.tile, color: palette.primary.main }} />
               <Box sx={{ flex: 1, minWidth: 0 }}>
                 <Text variant="body2" sx={{ fontWeight: 600 }} noWrap>{file ? file.name : t('recruit.archiveLib.import.chooseFile')}</Text>
                 <Text variant="caption" color="text.secondary">{t('recruit.archiveLib.import.fileHint')}</Text>

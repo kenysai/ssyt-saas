@@ -3,6 +3,7 @@ import { HistoryIcon } from '@/ui/icons'
 import { useTranslation } from 'react-i18next'
 import type { ArchiveRecord } from '../api'
 import { Box, Text } from '@/ui'
+import palette from '@/theme/palette'
 
 // The columns of the old resume sheets that identify a record; the interview result and comment are shown on their own.
 const GRID_KEYS = ['日期', 'base地', '岗位', '项目组', 'HR', '供应商', '面试官', '面试日期', '期望薪资', '入职周期', '备注']
@@ -46,7 +47,7 @@ export function ArchiveHitCards({ records, wrap }: { records: ArchiveRecord[]; w
           <Box key={rec.id ?? i} sx={CARD} data-testid="archive-record">
             <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
-                <HistoryIcon style={{ color: '#F59E0B' }} aria-hidden />
+                <HistoryIcon style={{ color: palette.warning.main }} aria-hidden />
                 <Text variant="body2" sx={{ fontWeight: 600 }}>{rec.name || show(d['姓名']) || t('recruit.intake.archive.record')}</Text>
                 {rec.source_sheet && <Tag>{rec.source_sheet}</Tag>}
               </Box>

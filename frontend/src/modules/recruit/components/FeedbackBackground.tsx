@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Tag } from 'antd'
-import { SparkleIcon, WorkHistoryIcon, ProjectIcon, BulbIcon, SchoolIcon } from '@/ui/icons'
+import { BulbIcon, ICON_SIZE, ProjectIcon, SchoolIcon, SparkleIcon, WorkHistoryIcon } from '@/ui/icons'
 import { useTranslation } from 'react-i18next'
 import type { FeedbackView } from '../api'
 import { aiEvaluationParts, asArray, asRecord, asText, textList } from '../interviewUtils'
@@ -71,7 +71,7 @@ export function FeedbackBackground({ view }: { view: FeedbackView }) {
       {ai && (
         <Box sx={{ p: 2, mb: 2, border: '1px solid', borderColor: 'divider', borderRadius: 1, bgcolor: 'background.paper' }} aria-label={t('recruit.label.aiSummary')} role="region">
           <Text variant="subtitle2" sx={{ display: 'flex', alignItems: 'center', gap: 0.75, mb: 1.5 }}>
-            <SparkleIcon style={{ fontSize: 14, color: palette.primary.main }} aria-hidden /> {t('recruit.label.aiSummary')}
+            <SparkleIcon style={{ fontSize: ICON_SIZE.md, color: palette.primary.main }} aria-hidden /> {t('recruit.label.aiSummary')}
           </Text>
           <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 1, mb: 1.5 }}>
             <ScoreChip label={t('recruit.label.aiOverall')} value={ai.total} />
@@ -97,7 +97,7 @@ export function FeedbackBackground({ view }: { view: FeedbackView }) {
       )}
 
       {history.length > 0 && (
-        <Section icon={<SchoolIcon style={{ fontSize: 16 }} aria-hidden />} title={t('recruit.label.sectionEducation')}>
+        <Section icon={<SchoolIcon style={{ fontSize: ICON_SIZE.lg }} aria-hidden />} title={t('recruit.label.sectionEducation')}>
           {history.map((e, i) => (
             <Text key={i} variant="body2" sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 1, mb: 0.5 }}>
               <Text component="span" variant="caption" color="text.secondary">{asText(e.period) || '-'}</Text>
@@ -110,7 +110,7 @@ export function FeedbackBackground({ view }: { view: FeedbackView }) {
       )}
 
       {work.length > 0 && (
-        <Section icon={<WorkHistoryIcon style={{ fontSize: 16 }} aria-hidden />} title={t('recruit.label.sectionWork')}>
+        <Section icon={<WorkHistoryIcon style={{ fontSize: ICON_SIZE.lg }} aria-hidden />} title={t('recruit.label.sectionWork')}>
           {work.map((w, i) => (
             <Box key={i} sx={{ mb: 1.5 }}>
               <Text variant="caption" color="text.secondary" component="div">{asText(w.period) || '-'}</Text>
@@ -125,7 +125,7 @@ export function FeedbackBackground({ view }: { view: FeedbackView }) {
       )}
 
       {projects.length > 0 && (
-        <Section icon={<ProjectIcon style={{ fontSize: 16 }} aria-hidden />} title={t('recruit.label.sectionProjects')}>
+        <Section icon={<ProjectIcon style={{ fontSize: ICON_SIZE.lg }} aria-hidden />} title={t('recruit.label.sectionProjects')}>
           {projects.map((p, i) => (
             <Box key={i} sx={{ p: 1.5, mb: 1, border: '1px solid', borderColor: 'divider', borderRadius: 1, bgcolor: 'background.paper' }}>
               <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 1, flexWrap: 'wrap' }}>
@@ -153,7 +153,7 @@ export function FeedbackBackground({ view }: { view: FeedbackView }) {
       {questions.length > 0 && (
         <Box sx={{ p: 2, mb: 3, border: '1px solid', borderColor: 'divider', borderRadius: 1, bgcolor: 'background.paper' }}>
           <Text variant="subtitle2" sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
-            <BulbIcon style={{ fontSize: 14, color: palette.primary.main }} aria-hidden /> {t('recruit.label.aiQuestions')}
+            <BulbIcon style={{ fontSize: ICON_SIZE.md, color: palette.primary.main }} aria-hidden /> {t('recruit.label.aiQuestions')}
           </Text>
           <Text variant="caption" color="text.secondary" component="div" sx={{ mb: 1 }}>{t('recruit.label.aiQuestionsHint')}</Text>
           <Box component="ol" sx={{ m: 0, pl: 2.5, fontSize: 13, lineHeight: 1.5 }}>

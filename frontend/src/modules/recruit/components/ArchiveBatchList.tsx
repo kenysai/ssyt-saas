@@ -1,6 +1,6 @@
 import type { HTMLAttributes } from 'react'
 import { Button, Table, Tag, Tooltip } from 'antd'
-import { DeleteIcon, EditIcon, BrowseIcon } from '@/ui/icons'
+import { BrowseIcon, DeleteIcon, EditIcon } from '@/ui/icons'
 import type { ColumnsType } from 'antd/es/table'
 import { useTranslation } from 'react-i18next'
 import { Box, Text } from '@/ui'

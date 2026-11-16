@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Button, Divider, Form, Input, Modal, Select, Switch, Tag } from 'antd'
-import { DeleteIcon, EditIcon, AddIcon } from '@/ui/icons'
+import { AddIcon, DeleteIcon, EditIcon } from '@/ui/icons'
 import type { ColumnDef } from '@/components/table/types'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'

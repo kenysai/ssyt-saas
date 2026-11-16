@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Button, Tooltip } from 'antd'
-import { PrevIcon, NextIcon, RefreshIcon } from '@/ui/icons'
+import { NextIcon, PrevIcon, RefreshIcon } from '@/ui/icons'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ListPageShell } from '@/components'

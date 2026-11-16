@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
 import { Alert, Button, Checkbox, Divider, Form, Input, Modal, Select, Tabs, Tag, Tooltip } from 'antd'
-import { DeleteIcon, EditIcon, InfoOutlinedIcon, AddIcon, PinIcon, PinOutlinedIcon } from '@/ui/icons'
+import { AddIcon, DeleteIcon, EditIcon, ICON_SIZE, InfoOutlinedIcon, PinIcon, PinOutlinedIcon } from '@/ui/icons'
 import { ConfirmDialog, useToast, clientLabel } from '@/components'
 import palette from '@/theme/palette'
 import { Box, Text } from '@/ui'
@@ -89,7 +89,7 @@ function TabLabel({ label, hint }: { label: string; hint: string }) {
     <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>
       {label}
       <Tooltip title={hint}>
-        <InfoOutlinedIcon data-testid="tab-hint" aria-hidden style={{ fontSize: 16, color: palette.text.secondary }} />
+        <InfoOutlinedIcon data-testid="tab-hint" aria-hidden style={{ fontSize: ICON_SIZE.lg, color: palette.text.secondary }} />
       </Tooltip>
     </Box>
   )

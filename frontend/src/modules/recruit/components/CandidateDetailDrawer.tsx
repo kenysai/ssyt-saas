@@ -1,16 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
 import { Alert, Button, Spin, Tabs, Tag, Tooltip } from 'antd'
 import {
-  LinkOffIcon,
+  BadgeIcon,
   DownloadIcon,
   EditIcon,
-  BadgeIcon,
+  LinkOffIcon,
+  PersonAddIcon,
+  ReanalyzeIcon,
+  RecycleIcon,
   RefreshIcon,
   StarIcon,
-  RecycleIcon,
-  ReanalyzeIcon,
   UploadIcon,
-  PersonAddIcon,
 } from '@/ui/icons'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'

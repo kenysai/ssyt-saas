@@ -1,16 +1,17 @@
 import { Button, Tag, Tooltip, Typography } from 'antd'
 import {
-  PendingIcon,
-  PassIcon,
-  FailIcon,
-  NoShowIcon,
-  HoldIcon,
   CalendarIcon,
-  RecordIcon,
   DeleteIcon,
+  FailIcon,
+  HoldIcon,
+  ICON_SIZE,
   LinkIcon,
+  NoShowIcon,
   OpenIcon,
+  PassIcon,
+  PendingIcon,
   PersonIcon,
+  RecordIcon,
 } from '@/ui/icons'
 import { useTranslation } from 'react-i18next'
 import type { Interview } from '../api'
@@ -67,10 +68,10 @@ export function InterviewCard({ interview: i, candidate, canEdit, onEdit, onReco
             {resultLabel(t, i.result)}
           </Tag>
           <Text variant="caption" color="text.secondary" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-            <CalendarIcon style={{ fontSize: 14 }} aria-hidden /> {formatDateTime(i.appointment_time)}
+            <CalendarIcon style={{ fontSize: ICON_SIZE.md }} aria-hidden /> {formatDateTime(i.appointment_time)}
           </Text>
           <Text variant="caption" color="text.secondary" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-            <PersonIcon style={{ fontSize: 14 }} aria-hidden /> {i.interviewer_name}
+            <PersonIcon style={{ fontSize: ICON_SIZE.md }} aria-hidden /> {i.interviewer_name}
           </Text>
           {i.meeting_platform && <Tag color="processing">{i.meeting_platform}</Tag>}
         </Box>
@@ -100,7 +101,7 @@ export function InterviewCard({ interview: i, candidate, canEdit, onEdit, onReco
 
       {i.meeting_link && (
         <Text variant="caption" sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mb: 1, minWidth: 0 }}>
-          <LinkIcon style={{ fontSize: 14 }} aria-hidden />
+          <LinkIcon style={{ fontSize: ICON_SIZE.md }} aria-hidden />
           {isHttpUrl(i.meeting_link) ? (
             <Typography.Link
               href={i.meeting_link}
@@ -117,7 +118,7 @@ export function InterviewCard({ interview: i, candidate, canEdit, onEdit, onReco
               title={i.meeting_link}
             >
               <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{i.meeting_link}</span>{' '}
-              <OpenIcon style={{ fontSize: 12, flexShrink: 0 }} aria-hidden />
+              <OpenIcon style={{ fontSize: ICON_SIZE.sm, flexShrink: 0 }} aria-hidden />
             </Typography.Link>
           ) : (
             <span>{i.meeting_link}</span>

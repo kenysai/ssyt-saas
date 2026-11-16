@@ -1,7 +1,7 @@
 import { useState, useMemo, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button, Form, Input, Modal, Tooltip } from 'antd'
-import { AddIcon, EditIcon, DeleteIcon, UploadIcon, DownloadIcon, RefreshIcon } from '@/ui/icons'
+import { AddIcon, DeleteIcon, DownloadIcon, EditIcon, RefreshIcon, UploadIcon } from '@/ui/icons'
 import type { ColumnDef, SortModel } from '@/components/table/types'
 import { Box } from '@/ui'
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'

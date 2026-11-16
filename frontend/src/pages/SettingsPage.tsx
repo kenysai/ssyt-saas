@@ -4,12 +4,12 @@ import { useTranslation } from 'react-i18next'
 import {
   AddIcon,
   CheckCircleOutlineIcon,
-  StorageIcon,
   DeleteIcon,
   DownloadIcon,
-  EditIcon,
   DragIndicatorIcon,
+  EditIcon,
   SettingsSuggestIcon,
+  StorageIcon,
   UploadIcon,
 } from '@/ui/icons'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'

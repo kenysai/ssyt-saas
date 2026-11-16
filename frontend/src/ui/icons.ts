@@ -183,6 +183,33 @@ export {
 
 /** The words above, as a type: what a prop that takes an icon word should accept. */
 
+// How big a picture is, said in words instead of numbers at the call site. `md` is what sits with body text; the
+// sizes exist because a picture does not have a font size of its own — it copies the text it stands in, and these
+// are the steps the app actually uses.
+export const ICON_SIZE = {
+  // A small mark inside a dense control: a cascader arrow, a badge on a calendar chip.
+  widget: 10,
+  // With caption text.
+  sm: 12,
+  // With body text — the default.
+  md: 14,
+  // With body1 text, in a toolbar or a tree row.
+  lg: 16,
+  // In a dialog or section heading, and for KPI figures.
+  xl: 20,
+} as const
+
+/** Standalone pictures whose size belongs to the layout rather than to the text beside them. */
+export const ICON_DISPLAY = {
+  // The illustration of a drop zone, and the tile of a tool.
+  tile: 32,
+  // The one large mark a public page shows for its outcome.
+  hero: 64,
+} as const
+
+export type IconSize = keyof typeof ICON_SIZE
+export type IconDisplay = keyof typeof ICON_DISPLAY
+
 /** What a prop that takes an icon word accepts (e.g. a table column's `icon`). */
 export type IconWord =
   | 'AcceptIcon'

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Alert, Button, Tag } from 'antd'
-import { NoShowIcon, PassIcon, ClockIcon, ResumeIcon, GroupsIcon } from '@/ui/icons'
+import { ClockIcon, GroupsIcon, NoShowIcon, PassIcon, ResumeIcon } from '@/ui/icons'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import palette from '@/theme/palette'

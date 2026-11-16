@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { Alert, Button, Form, Modal, Select } from 'antd'
-import { CloseIcon, UploadIcon } from '@/ui/icons'
+import { CloseIcon, ICON_SIZE, UploadIcon } from '@/ui/icons'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ConfirmDialog, InfoHint, useToast } from '@/components'
@@ -265,7 +265,7 @@ export function ResumeUploadDialog({ onClose, onManual, onOpenCandidate, default
         >
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
             <Box sx={{ p: 2, display: 'flex', alignItems: 'center', gap: 2, border: '1px dashed', borderColor: 'divider', borderRadius: 1, bgcolor: 'background.paper' }}>
-              <UploadIcon aria-hidden style={{ fontSize: 20, color: palette.primary.main }} />
+              <UploadIcon aria-hidden style={{ fontSize: ICON_SIZE.xl, color: palette.primary.main }} />
               <Box sx={{ flex: 1, minWidth: 0 }}>
                 <Text variant="body2" sx={{ fontWeight: 600 }} noWrap>{file ? file.name : t('recruit.intake.upload.chooseFile')}</Text>
                 <Text variant="caption" color="text.secondary">{t('recruit.intake.upload.fileHint', { max_mb: MAX_FILE_BYTES >> 20 })}</Text>

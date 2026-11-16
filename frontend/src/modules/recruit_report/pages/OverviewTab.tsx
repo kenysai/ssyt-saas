@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Alert, Button } from 'antd'
-import { RiskIcon, DoneIcon, ScheduleIcon, ResumeIcon, OfferIcon, JobIcon, PeopleIcon } from '@/ui/icons'
+import { DoneIcon, JobIcon, OfferIcon, PeopleIcon, ResumeIcon, RiskIcon, ScheduleIcon } from '@/ui/icons'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Link as RouterLink } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'

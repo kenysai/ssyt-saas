@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Button, Input, Modal, Tooltip } from 'antd'
-import { DownIcon, UpIcon, DeleteIcon, AddIcon, SampleIcon } from '@/ui/icons'
+import { AddIcon, DeleteIcon, DownIcon, SampleIcon, UpIcon } from '@/ui/icons'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ConfirmDialog, InfoHint, useToast } from '@/components'

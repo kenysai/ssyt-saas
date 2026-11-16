@@ -2,24 +2,25 @@ import { useState, type ElementType } from 'react'
 import { Button, Input, Tag, Tooltip } from 'antd'
 import {
   ArrowForwardIcon,
-  ExamGradedIcon,
+  BadgeIcon,
+  DeleteIcon,
+  EditIcon,
   EventIcon,
+  ExamGradedIcon,
+  ExamSentIcon,
   ExamSubmittedIcon,
   FeedbackIcon,
-  DeleteIcon,
-  TrashIcon,
-  EditIcon,
-  ExamSentIcon,
-  BadgeIcon,
-  NoteIcon,
+  ICON_SIZE,
   JobIcon,
-  RefreshIcon,
-  ShieldIcon,
-  SendIcon,
-  StarIcon,
-  RecycleIcon,
-  RestoreIcon,
+  NoteIcon,
   PersonAddIcon,
+  RecycleIcon,
+  RefreshIcon,
+  RestoreIcon,
+  SendIcon,
+  ShieldIcon,
+  StarIcon,
+  TrashIcon,
 } from '@/ui/icons'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -182,14 +183,14 @@ export function CandidateTimeline({ candidateId, canEdit }: CandidateTimelinePro
                       danger
                       aria-label={t('common.action.delete')}
                       onClick={() => setDeleting(e)}
-                      icon={<DeleteIcon aria-hidden style={{ fontSize: 14 }} />}
+                      icon={<DeleteIcon aria-hidden style={{ fontSize: ICON_SIZE.md }} />}
                     />
                   )}
                 </Box>
                 {e.event_type === STATUS_EVENT && (
                   <Box sx={{ mt: 0.5, display: 'flex', alignItems: 'center', gap: 0.5 }}>
                     <Tag>{e.from_value ? statusLabel(t, e.from_value) : '?'}</Tag>
-                    <ArrowForwardIcon aria-hidden style={{ fontSize: 14, color: palette.text.disabled }} />
+                    <ArrowForwardIcon aria-hidden style={{ fontSize: ICON_SIZE.md, color: palette.text.disabled }} />
                     <Tag color="processing">{e.to_value ? statusLabel(t, e.to_value) : '?'}</Tag>
                   </Box>
                 )}

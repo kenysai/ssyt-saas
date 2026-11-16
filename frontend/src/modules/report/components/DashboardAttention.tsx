@@ -1,4 +1,4 @@
-import { OkIcon } from '@/ui/icons'
+import { ICON_SIZE, OkIcon } from '@/ui/icons'
 import { useTranslation } from 'react-i18next'
 import { Box, Text } from '@/ui'
 
@@ -47,7 +47,7 @@ export function DashboardAttention({ items }: { items: AttentionItem[] }) {
       </Text>
       {open.length === 0 ? (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, color: 'text.secondary', py: 1 }}>
-          <Box sx={{ display: 'flex', color: 'success.main' }}><OkIcon aria-hidden style={{ fontSize: 20 }} /></Box>
+          <Box sx={{ display: 'flex', color: 'success.main' }}><OkIcon aria-hidden style={{ fontSize: ICON_SIZE.xl }} /></Box>
           <Text variant="body2">{t('report.dashboard.attention.none')}</Text>
         </Box>
       ) : (
