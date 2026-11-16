@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Alert, Button, Checkbox, Form, Input, Modal, Select, Tag } from 'antd'
 import {
   CheckOutlined as AcceptIcon, CloseOutlined as RejectIcon, CopyOutlined as CopyIcon, DeleteOutlined as DeleteIcon,
-  EditOutlined as EditIcon, FilePdfOutlined as PdfIcon, FileTextOutlined as OfferIcon, HourglassOutlined as PendingIcon,
+  EditOutlined as EditIcon, FilePdfOutlined as PdfIcon, FileTextOutlined as OfferIcon, HourglassOutlined as ExpiryIcon,
   LinkOutlined as LinkIcon, MailOutlined as EmailIcon, PlusOutlined as AddIcon, StopOutlined as WithdrawIcon,
 } from '@ant-design/icons'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -448,7 +448,7 @@ export function OfferTab({ candidate, canOffer }: { candidate: CandidateDetail; 
               {o.status === '已发出' && canOffer && (
                 <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
                   <Text variant="caption" color="info.main" sx={{ display: 'flex', alignItems: 'center', gap: 0.5, fontWeight: 500 }}>
-                    <PendingIcon aria-hidden style={{ fontSize: 14 }} />
+                    <ExpiryIcon aria-hidden style={{ fontSize: 14 }} />
                     {t('projectLink.offerConfirmTrackPending')}
                     {o.link_expires_at ? t('projectLink.offerConfirmTrackExpires', { time: formatDateTime(o.link_expires_at) }) : ''}
                   </Text>

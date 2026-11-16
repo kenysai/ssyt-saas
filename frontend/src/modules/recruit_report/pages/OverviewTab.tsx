@@ -2,11 +2,11 @@ import { useState } from 'react'
 import { Alert, Button } from 'antd'
 import {
   CalendarOutlined as RiskIcon,
-  CheckCircleOutlined as CheckIcon,
+  CheckCircleOutlined as DoneIcon,
   ClockCircleOutlined as ScheduleIcon,
   FileTextOutlined as ResumeIcon,
-  MailOutlined as OfferIcon,
-  ProjectOutlined as WorkIcon,
+  FileTextOutlined as OfferIcon,
+  ProjectOutlined as JobIcon,
   TeamOutlined as PeopleIcon,
 } from '@ant-design/icons'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
@@ -86,11 +86,11 @@ export function OverviewTab({ onOpenFunnel }: TabProps) {
         {isLoading && !data && <Loading size="small" />}
         {kpi && (
           <Box data-testid="kpi-grid" sx={kpiGrid}>
-            <KpiCard sx={pipelineKpi} testId="kpi-open-jobs" label={t('recruitReport.kpi.openJobs')} value={fmtNum(kpi.open_jobs)} color="info.main" icon={<WorkIcon aria-hidden />} />
+            <KpiCard sx={pipelineKpi} testId="kpi-open-jobs" label={t('recruitReport.kpi.openJobs')} value={fmtNum(kpi.open_jobs)} color="info.main" icon={<JobIcon aria-hidden />} />
             <KpiCard sx={pipelineKpi} testId="kpi-recent-resumes" label={t('recruitReport.kpi.recentResumes')} value={fmtNum(kpi.recent_resumes_30d)} color="secondary.main" icon={<ResumeIcon aria-hidden />} />
             <KpiCard sx={pipelineKpi} testId="kpi-pending-slots" label={t('recruitReport.kpi.pendingSlots')} value={fmtNum(kpi.pending_interview_slots)} color="text.secondary" icon={<ScheduleIcon aria-hidden />} />
             <KpiCard sx={pipelineKpi} testId="kpi-interviewing" label={t('recruitReport.kpi.interviewing')} value={fmtNum(kpi.interviewing_candidates)} color="warning.main" icon={<PeopleIcon aria-hidden />} />
-            <KpiCard sx={outcomeKpi} testId="kpi-onboarded" label={t('recruitReport.kpi.totalOnboarded')} value={fmtNum(kpi.total_onboarded)} color="success.main" icon={<CheckIcon aria-hidden />} />
+            <KpiCard sx={outcomeKpi} testId="kpi-onboarded" label={t('recruitReport.kpi.totalOnboarded')} value={fmtNum(kpi.total_onboarded)} color="success.main" icon={<DoneIcon aria-hidden />} />
             <KpiCard sx={outcomeKpi} testId="kpi-offers-awaiting" label={t('recruitReport.kpi.offersAwaiting')} value={fmtNum(kpi.offers_awaiting_decision)} color="primary.main" icon={<OfferIcon aria-hidden />} />
             <KpiCard
               sx={hintedKpi}
