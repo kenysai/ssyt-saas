@@ -207,6 +207,11 @@ export function AntDataTable<R extends object>({
   // One row height for every list table, and numbers in a column line up (tabular figures), which they
   // do not in a proportional face.
   const bodyClass = sxClass({
+    // A cell never lets its content reach the next column: a long name, a list of departments or a chip that
+    // grows wider than its column used to be drawn over the neighbouring cell. Columns whose content is plain
+    // text also ellipsise (antd's `ellipsis`); the ones that carry controls keep their own layout, and this
+    // clip is the backstop for them.
+    '& .ant-table-tbody > tr > td, & .ant-table-thead > tr > th': { overflow: 'hidden' },
     '& .ant-table-tbody > tr > td': {
       height: rowHeight ?? ROW_HEIGHT,
       ...(rowHeight ? { paddingTop: 6, paddingBottom: 6 } : {}),

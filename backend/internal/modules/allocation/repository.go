@@ -1085,7 +1085,7 @@ func (r *Repository) GetClientCertificationsByEmployee(ctx context.Context, empl
 func (r *Repository) GetClientCertificationsByEmployees(ctx context.Context, employeeIDs []int) ([]*EmployeeClientCertification, error) {
 	query := `
 		SELECT c.id, c.employee_id, c.client_id, c.level, c.certified_at, c.notes, c.created_at, c.updated_at,
-			cl.id, cl.name
+			cl.id, cl.name, cl.short_name
 		FROM employee_client_certifications c
 		LEFT JOIN clients cl ON cl.id = c.client_id
 		WHERE c.employee_id = ANY($1) AND c.deleted_at IS NULL
@@ -1103,7 +1103,7 @@ func (r *Repository) GetClientCertificationsByEmployees(ctx context.Context, emp
 		c := &EmployeeClientCertification{Client: &ClientInfo{}}
 		err := rows.Scan(
 			&c.ID, &c.EmployeeID, &c.ClientID, &c.Level, &c.CertifiedAt, &c.Notes, &c.CreatedAt, &c.UpdatedAt,
-			&c.Client.ID, &c.Client.Name,
+			&c.Client.ID, &c.Client.Name, &c.Client.ShortName,
 		)
 		if err != nil {
 			return nil, fmt.Errorf("failed to scan client certification: %w", err)
@@ -1155,7 +1155,7 @@ func (r *Repository) GetClientCertificationsByClient(ctx context.Context, client
 func (r *Repository) GetClientCertificationByID(ctx context.Context, id int) (*EmployeeClientCertification, error) {
 	query := `
 		SELECT c.id, c.employee_id, c.client_id, c.level, c.certified_at, c.notes, c.created_at, c.updated_at,
-			cl.id, cl.name
+			cl.id, cl.name, cl.short_name
 		FROM employee_client_certifications c
 		LEFT JOIN clients cl ON cl.id = c.client_id
 		WHERE c.id = $1 AND c.deleted_at IS NULL
@@ -1164,7 +1164,7 @@ func (r *Repository) GetClientCertificationByID(ctx context.Context, id int) (*E
 	c := &EmployeeClientCertification{Client: &ClientInfo{}}
 	err := r.pool.QueryRow(ctx, query, id).Scan(
 		&c.ID, &c.EmployeeID, &c.ClientID, &c.Level, &c.CertifiedAt, &c.Notes, &c.CreatedAt, &c.UpdatedAt,
-		&c.Client.ID, &c.Client.Name,
+		&c.Client.ID, &c.Client.Name, &c.Client.ShortName,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrClientCertNotFound

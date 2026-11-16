@@ -46,7 +46,6 @@ function ChartCard({ title, hint, children }: { title: string; hint?: React.Reac
 
 const POSITION_TOP = 6
 const CLIENT_TOP = 5
-const UNIT_TOP = 8
 const LEAD_CLIENTS = 2 // the two biggest clients: how much of the effort rests on them
 
 // The largest `top` entries, and everything after them added up as one more (not when it is only one more).
@@ -54,16 +53,6 @@ function topWithOther(items: { name: string; value: number }[], top: number, oth
   if (items.length <= top + 1) return items
   const rest = items.slice(top).reduce((n, d) => n + d.value, 0)
   return [...items.slice(0, top), { name: otherLabel, value: Math.round(rest * 100) / 100 }]
-}
-
-// The same, for the 事业部 chart: the smaller units go into one bar, each series added up on its own.
-function topUnitsWithOther(items: { name: string; busy: number; idle: number; other: number }[], top: number, otherLabel: string) {
-  if (items.length <= top + 1) return items
-  const rest = items.slice(top).reduce(
-    (acc, u) => ({ name: otherLabel, busy: acc.busy + u.busy, idle: acc.idle + u.idle, other: acc.other + u.other }),
-    { name: otherLabel, busy: 0, idle: 0, other: 0 },
-  )
-  return [...items.slice(0, top), rest]
 }
 
 const monthOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
@@ -158,11 +147,15 @@ export function Dashboard() {
     name: d.label ? t(`employee.baseLevel.${d.label}`, { defaultValue: d.label }) : notFilled,
     value: d.count,
   }))
-  const units = topUnitsWithOther(
-    (dashboard.unit_structure ?? []).map((u) => ({ name: u.name || t('report.chart.noUnit'), busy: u.busy, idle: u.idle, other: u.other })),
-    UNIT_TOP,
-    t('report.chart.other_group'),
-  )
+  // Every business unit is drawn: there are a handful of them, and merging the smaller ones into 「其他」 hid real
+  // units behind a word that reads like unclassified people (the chart said 其他 47 while the units it hid were
+  // BU10 with 26, BU-服务 with 10 and the nine people who have no unit at all).
+  const units = (dashboard.unit_structure ?? []).map((u) => ({
+    name: u.name || t('report.chart.noUnit'),
+    busy: u.busy,
+    idle: u.idle,
+    other: u.other,
+  }))
   const clientData = topWithOther(
     (dashboard.client_share ?? []).map((d) => ({ name: clientLabel(d.short_name, d.name), value: d.fte })),
     CLIENT_TOP,

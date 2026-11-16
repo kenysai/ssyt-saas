@@ -262,8 +262,9 @@ type EmployeeClientCertification struct {
 
 // ClientInfo for related data
 type ClientInfo struct {
-	ID   int    `json:"id"`
-	Name string `json:"name"`
+	ID        int     `json:"id"`
+	Name      string  `json:"name"`
+	ShortName *string `json:"short_name,omitempty"` // what the screens show instead of the legal name
 }
 
 // CreateCertificationRequest is the request for creating a certification record
