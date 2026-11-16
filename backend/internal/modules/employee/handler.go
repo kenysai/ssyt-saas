@@ -148,6 +148,8 @@ func (h *Handler) List(c *gin.Context) {
 		}
 	}
 	filter.BaseCity = c.Query("base_city")
+	// The dictionary code: a province also answers for its cities (the repository applies that).
+	filter.DistrictCode = c.Query("district_code")
 	if v := c.Query("no_base_city"); v != "" {
 		noBaseCity, err := strconv.ParseBool(v)
 		if err != nil {

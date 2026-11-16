@@ -82,6 +82,55 @@ func TestSameInt(t *testing.T) {
 	}
 }
 
+func TestSelectCity(t *testing.T) {
+	cases := []struct {
+		name        string
+		code, text  *string
+		wantCode    *string
+		wantText    *string
+		wantChanged bool
+		wantErr     error
+	}{
+		{"neither channel is mentioned: the Base地 stays as it is", nil, nil, nil, nil, false, nil},
+		{"a code", strp("330100"), nil, strp("330100"), nil, true, nil},
+		{"a code is trimmed", strp(" 330100 "), nil, strp("330100"), nil, true, nil},
+		{"a text", nil, strp("  杭州 "), nil, strp("杭州"), true, nil},
+		{"a text of spaces is none", nil, strp("  "), nil, nil, true, nil},
+		{"an empty code clears both", strp(""), nil, nil, nil, true, nil},
+		{"an empty code with a text stores the text", strp(""), strp("杭州"), nil, strp("杭州"), true, nil},
+		{"both channels carrying a value is refused", strp("330100"), strp("杭州"), nil, nil, false, ErrEmployeeCityConflict},
+		{"a blank text beside a code is not a second channel", strp("330100"), strp("   "), strp("330100"), nil, true, nil},
+		{"a text that is too long is refused before anything else", nil, strp(strings.Repeat("城", 51)), nil, nil, false, ErrBaseCityTooLong},
+	}
+	for _, c := range cases {
+		got, changed, err := selectCity(c.code, c.text)
+		if !errors.Is(err, c.wantErr) || (err == nil) != (c.wantErr == nil) {
+			t.Errorf("%s: err = %v, want %v", c.name, err, c.wantErr)
+			continue
+		}
+		if changed != c.wantChanged || !sameString(got.code, c.wantCode) || !sameString(got.text, c.wantText) {
+			t.Errorf("%s: got code=%v text=%v changed=%v, want code=%v text=%v changed=%v",
+				c.name, deref(got.code), deref(got.text), changed, deref(c.wantCode), deref(c.wantText), c.wantChanged)
+		}
+	}
+	// the result never aliases the request, so a caller changing it later cannot change the employee
+	req := strp("330100")
+	got, _, err := selectCity(req, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	*req = "330200"
+	if *got.code != "330100" {
+		t.Fatal("selectCity returned the request's pointer")
+	}
+}
+
+func TestSameString(t *testing.T) {
+	if !sameString(nil, nil) || !sameString(strp("a"), strp("a")) || sameString(strp("a"), nil) || sameString(nil, strp("a")) || sameString(strp("a"), strp("b")) {
+		t.Fatal("sameString is wrong")
+	}
+}
+
 func TestCheckWorkplace(t *testing.T) {
 	active := &workplaceRef{ID: 1, Name: "A", IsActive: true}
 	inactive := &workplaceRef{ID: 2, Name: "B", IsActive: false}

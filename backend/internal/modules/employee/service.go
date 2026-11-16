@@ -92,9 +92,15 @@ func (s *Service) CreateWith(ctx context.Context, req *CreateEmployeeRequest, ch
 		return nil, ErrCompanyNotFound
 	}
 
-	baseCity, err := normalizeBaseCity(req.BaseCity)
+	// Base地: one of the two channels, and a code that names a live district.
+	city, _, err := selectCity(req.DistrictCode, &req.BaseCity)
 	if err != nil {
 		return nil, err
+	}
+	if city.code != nil {
+		if err := s.checkDistrict(ctx, *city.code); err != nil {
+			return nil, err
+		}
 	}
 	var workplaceID *int
 	if req.WorkplaceID != nil && *req.WorkplaceID != 0 {
@@ -143,7 +149,8 @@ func (s *Service) CreateWith(ctx context.Context, req *CreateEmployeeRequest, ch
 		EmployeeNo:        req.EmployeeNo,
 		CompanyID:         &companyID,
 		WorkplaceID:       workplaceID,
-		BaseCity:          baseCity,
+		BaseCity:          city.text,
+		DistrictCode:      city.code,
 		Status:            StatusActive,
 		IsProjectResource: true,
 	}
@@ -324,6 +331,9 @@ func (s *Service) CreateWith(ctx context.Context, req *CreateEmployeeRequest, ch
 	if err := s.repo.loadWorkplaces(ctx, emp); err != nil {
 		zap.L().Warn("failed to load employee workplace", zap.Int("employee_id", emp.ID), zap.Error(err))
 	}
+	if err := s.repo.loadDistricts(ctx, emp); err != nil {
+		zap.L().Warn("failed to load employee district", zap.Int("employee_id", emp.ID), zap.Error(err))
+	}
 
 	return emp, nil
 }
@@ -343,9 +353,13 @@ func (s *Service) ListOptions(ctx context.Context, filter *EmployeeFilter) ([]*E
 	if err != nil {
 		return nil, err
 	}
+	if err := s.repo.loadDistricts(ctx, items...); err != nil {
+		return nil, err
+	}
 	out := make([]*EmployeeOption, 0, len(items))
 	for _, e := range items {
-		opt := &EmployeeOption{ID: e.ID, Name: e.Name, EmployeeNo: e.EmployeeNo, Status: string(e.Status), DepartmentIDs: []int{}}
+		opt := &EmployeeOption{ID: e.ID, Name: e.Name, EmployeeNo: e.EmployeeNo, Status: string(e.Status), DepartmentIDs: []int{},
+			DistrictCode: e.DistrictCode, DistrictName: e.DistrictName}
 		if e.Position != nil {
 			opt.Position = *e.Position
 		}
@@ -415,6 +429,9 @@ func (s *Service) GetByID(ctx context.Context, id int) (*Employee, error) {
 	if err := s.repo.loadWorkplaces(ctx, emp); err != nil {
 		return nil, err
 	}
+	if err := s.repo.loadDistricts(ctx, emp); err != nil {
+		return nil, err
+	}
 
 	// Ensure departments is never nil (use empty slice instead)
 	if emp.Departments == nil {
@@ -454,6 +471,9 @@ func (s *Service) List(ctx context.Context, filter *EmployeeFilter) (*EmployeeLi
 		return nil, err
 	}
 	if err := s.repo.loadProjects(ctx, items...); err != nil {
+		return nil, err
+	}
+	if err := s.repo.loadDistricts(ctx, items...); err != nil {
 		return nil, err
 	}
 
@@ -709,23 +729,28 @@ func (s *Service) Update(ctx context.Context, id int, req *UpdateEmployeeRequest
 		emp.WorkplaceID = newWorkplaceID
 	}
 
-	// Base city: nil = unchanged, "" = clear.
-	if req.BaseCity != nil {
-		newCity, err := normalizeBaseCity(*req.BaseCity)
-		if err != nil {
-			return nil, err
+	// Base地: the dictionary code and the hand-typed city are exclusive (see selectCity), so a request that mentions
+	// either channel resolves both. The trail records it by display name, so a code and a text read as one field.
+	if city, changed, err := selectCity(req.DistrictCode, req.BaseCity); err != nil {
+		return nil, err
+	} else if changed {
+		if city.code != nil {
+			if err := s.checkDistrict(ctx, *city.code); err != nil {
+				return nil, err
+			}
 		}
-		oldCity, newText := "", ""
-		if emp.BaseCity != nil {
-			oldCity = *emp.BaseCity
+		if !sameString(emp.DistrictCode, city.code) || !sameString(emp.BaseCity, city.text) {
+			oldName, err := s.cityName(ctx, citySelection{code: emp.DistrictCode, text: emp.BaseCity})
+			if err != nil {
+				return nil, err
+			}
+			newName, err := s.cityName(ctx, city)
+			if err != nil {
+				return nil, err
+			}
+			changes = append(changes, AuditLog{FieldName: "base_city", OldValue: oldName, NewValue: newName})
 		}
-		if newCity != nil {
-			newText = *newCity
-		}
-		if oldCity != newText {
-			changes = append(changes, AuditLog{FieldName: "base_city", OldValue: oldCity, NewValue: newText})
-		}
-		emp.BaseCity = newCity
+		emp.DistrictCode, emp.BaseCity = city.code, city.text
 	}
 
 	if err := s.repo.Update(ctx, emp); err != nil {
@@ -816,6 +841,9 @@ func (s *Service) Update(ctx context.Context, id int, req *UpdateEmployeeRequest
 	s.loadDepartmentsBestEffort(ctx, emp)
 	if err := s.repo.loadWorkplaces(ctx, emp); err != nil {
 		zap.L().Warn("failed to load employee workplace", zap.Int("employee_id", emp.ID), zap.Error(err))
+	}
+	if err := s.repo.loadDistricts(ctx, emp); err != nil {
+		zap.L().Warn("failed to load employee district", zap.Int("employee_id", emp.ID), zap.Error(err))
 	}
 
 	return emp, nil

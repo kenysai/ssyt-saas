@@ -55,8 +55,10 @@ type Employee struct {
 	Company          *CompanyInfo   `json:"company,omitempty"`
 	WorkplaceID      *int           `json:"workplace_id,omitempty"`
 	Workplace        *WorkplaceInfo `json:"workplace,omitempty"`
-	BaseCity         *string        `json:"base_city,omitempty"`    // Base地: free text, suggestions come from base_cities
-	WeComStatus      *int           `json:"wecom_status,omitempty"` // 企业微信状态: 1=已激活, 2=已禁用, 4=未激活, 5=退出企业
+	BaseCity         *string        `json:"base_city,omitempty"`     // Base地: the "other" channel, free text, suggestions come from base_cities
+	DistrictCode     *string        `json:"district_code"`           // Base地: the dictionary province/city code; exclusive with BaseCity
+	DistrictName     *string        `json:"district_name,omitempty"` // wrote as read: "浙江 / 杭州" (city), "香港" (province); nil = no code
+	WeComStatus      *int           `json:"wecom_status,omitempty"`  // 企业微信状态: 1=已激活, 2=已禁用, 4=未激活, 5=退出企业
 	HireDate         *time.Time     `json:"hire_date,omitempty"`
 	ResignDate       *time.Time     `json:"resign_date,omitempty"`
 	BirthDate        *time.Time     `json:"birth_date,omitempty"`
@@ -149,7 +151,11 @@ type CreateEmployeeRequest struct {
 	PrimaryDeptID    int      `json:"primary_dept_id"`
 	CompanyID        *int     `json:"company_id"`   // defaults to the WeCom-synced company
 	WorkplaceID      *int     `json:"workplace_id"` // must belong to the employee's company; nil or 0 = none
-	BaseCity         string   `json:"base_city"`    // free text, trimmed, at most 50 characters
+	// BaseCity is the hand-typed channel of Base地 (trimmed, at most 50 characters); DistrictCode the dictionary
+	// one. At most one of them may carry a value (EMPLOYEE_CITY_CONFLICT), and a code must name a live district
+	// (EMPLOYEE_DISTRICT_UNKNOWN).
+	BaseCity     string  `json:"base_city"`
+	DistrictCode *string `json:"district_code"`
 
 	// IsProjectResource nil = 默认为 true
 	IsProjectResource *bool `json:"is_project_resource"`
@@ -196,6 +202,10 @@ type UpdateEmployeeRequest struct {
 	WorkplaceID *int `json:"workplace_id"`
 	// BaseCity: nil = unchanged, "" = clear, otherwise the new text (trimmed, at most 50 characters).
 	BaseCity *string `json:"base_city"`
+	// DistrictCode: nil = unchanged, "" = clear, otherwise the new dictionary code. Giving either channel clears
+	// the other: a code and a text can never both be stored. Both carrying a value at once is
+	// EMPLOYEE_CITY_CONFLICT.
+	DistrictCode *string `json:"district_code"`
 }
 
 // EmployeeListResponse represents employee list response
@@ -224,11 +234,12 @@ type EmployeeFilter struct {
 	BaseLevel      string           `json:"base_level"` // the employee's level, exactly
 	WeComUserID    string           `json:"wecom_userid"`
 	CompanyID      *int             `json:"company_id"`
-	WorkplaceID    *int             `json:"workplace_id"` // -1 = employees without a workplace
-	BaseCity       string           `json:"base_city"`    // same city as this text, ignoring case and spaces
-	NoBaseCity     bool             `json:"no_base_city"` // true = employees without a Base地 (BaseCity is then ignored)
-	Sort           string           `json:"sort"`         // a field of the list's sort whitelist; empty = the default order
-	Order          string           `json:"order"`        // asc or desc (empty = asc)
+	WorkplaceID    *int             `json:"workplace_id"`  // -1 = employees without a workplace
+	BaseCity       string           `json:"base_city"`     // same city as this text, ignoring case and spaces
+	DistrictCode   string           `json:"district_code"` // the dictionary code, exactly (a province code also answers for its cities)
+	NoBaseCity     bool             `json:"no_base_city"`  // true = employees with neither a district code nor a Base地 text (DistrictCode/BaseCity are then ignored)
+	Sort           string           `json:"sort"`          // a field of the list's sort whitelist; empty = the default order
+	Order          string           `json:"order"`         // asc or desc (empty = asc)
 	Page           int              `json:"page"`
 	PageSize       int              `json:"page_size"`
 }
@@ -353,6 +364,10 @@ type EmployeeOption struct {
 	Position       string `json:"position"`        // the job title, to tell two people of the same name apart
 	DepartmentIDs  []int  `json:"department_ids"`  // primary first
 	DepartmentName string `json:"department_name"` // the primary department's name
+	// The Base地 as the list carries it, so a picker can show it: the dictionary code and its display name, or
+	// nil for the people whose Base地 is a hand-typed text.
+	DistrictCode *string `json:"district_code"`
+	DistrictName *string `json:"district_name,omitempty"`
 }
 
 // BaseCitySuggestion is one option of the Base地 field: the maintained active cities first (Listed, in the

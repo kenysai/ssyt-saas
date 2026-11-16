@@ -45,6 +45,11 @@ var (
 	ErrWorkplaceNotFound = apperrors.Def(http.StatusBadRequest, "EMPLOYEE_WORKPLACE_NOT_FOUND", "所选职场不存在")
 	ErrWorkplaceInactive = apperrors.Def(http.StatusBadRequest, "EMPLOYEE_WORKPLACE_INACTIVE", "所选职场已停用")
 	ErrBaseCityTooLong   = apperrors.Def(http.StatusBadRequest, "EMPLOYEE_BASE_CITY_TOO_LONG", "Base地不能超过 50 个字符").With("max", maxBaseCityLen)
+
+	// The Base地 may be a dictionary city (district_code) or a hand-typed text (base_city), never both; a code that
+	// names no live row of the dictionary (000236) is refused rather than stored for a display that would be empty.
+	ErrEmployeeCityConflict    = apperrors.Def(http.StatusBadRequest, "EMPLOYEE_CITY_CONFLICT", "Base 地与手填城市只能填一个")
+	ErrEmployeeDistrictUnknown = apperrors.Def(http.StatusBadRequest, "EMPLOYEE_DISTRICT_UNKNOWN", "所选城市不存在")
 )
 
 // The workplace errors of an import row name the workplace cell (and the company it was looked up in), since a row

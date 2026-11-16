@@ -18,10 +18,18 @@ func TestDistrictsMigrationLeavesAWholeProvinceCityTree(t *testing.T) {
 	env := testutil.New(t)
 	up := testutil.ReadMigration(t, "*_districts.up.sql")
 	down := testutil.ReadMigration(t, "*_districts.down.sql")
+	// The dictionary is no longer on its own: an employee column points at it (000237), so the table cannot be
+	// dropped while that column exists. A later step that adds another such column has to take it down here too.
+	dependentDown := testutil.ReadMigration(t, "*_employees_district.down.sql")
+	dependentUp := testutil.ReadMigration(t, "*_employees_district.up.sql")
 
 	migrationTx(t, env, func(ctx context.Context, tx pgx.Tx, exec func(string, ...any)) {
+		exec(dependentDown)
 		exec(down) // back to the schema before the dictionary
 		exec(up)
+		// Put the column that points at it back before anything else runs: the last check below refuses a row and
+		// would leave the transaction unusable, and the schema must be whole when the test ends.
+		exec(dependentUp)
 
 		one := func(q string, args ...any) int {
 			t.Helper()
