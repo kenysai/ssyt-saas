@@ -1,6 +1,6 @@
 # Base 地 / 城市：从自由文本迁到「省-市」受控字典
 
-状态：**第 1 步已实施**（字典表 + 数据集 + 迁移测试）；第 2～7 步待做。决策已定：**存 id/code（不是名字）**、**省+市两级**、**保留「其他（手填）」**、**职场一起改成省+市+详细地址**。
+状态：**第 1～3 步已实施**（字典表 + 数据集 + 迁移测试；员工 `district_code` 与 `GET /api/districts`；前端 `CityField` 与员工各屏）；第 4～7 步待做。决策已定：**存 id/code（不是名字）**、**省+市两级**、**保留「其他（手填）」**、**职场一起改成省+市+详细地址**。
 
 ## 1. 为什么改
 
@@ -79,8 +79,8 @@ CREATE UNIQUE INDEX idx_districts_unique ON districts (parent_code, text_key(nam
 ## 8. 提交切分（每步一提交，逐步可验证）
 
 1. ✅ `districts` 表 + 数据集（34 省 + 342 市）+ 重放/回滚测试（`backend/internal/apitest/districts_migration_test.go`，含「每个市都有省、市码与省码同前两位、维护清单的 115 城全部能找到、同名唯一规则忽略大小写与空白」）
-2. 后端：districts API + 员工 `district_code`（含回填迁移）+ 服务/仓库/apitest
-3. 前端：`DistrictCascader` + 员工表单/批量调整/筛选
+2. ✅ 后端：`GET /api/districts` + 员工 `district_code`（列/互斥约束/回填迁移 000237）+ 按省筛选 + apitest（含回填的 down/up 重放与生产形状数据）
+3. ✅ 前端：`CityField`（省-市 Cascader + 「其他（手填）」+ 「未填」哨兵）+ 员工表单/批量调整/筛选/列显示（组件与页面测试、e2e 已更新并通过）
 4. 候选人（表单/筛选/导入解析）+ 岗位 Base 城市
 5. 职场省市+详细地址 + 员工 Base 地默认继承职场的市
 6. 报表/导出/人才库匹配改用 districts 的显示名与同城判定
