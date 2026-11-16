@@ -1,15 +1,39 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { screen, waitFor } from '@testing-library/react'
+import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/render'
+import { districtApi, type District } from '@/modules/district/api'
 import { candidateApi, jobApi, type CandidateDetail } from '../api'
 import { CandidateFormDialog } from './CandidateFormDialog'
 
+// The 省-市 dictionary as the API answers it: a province with its cities, and a municipality that is a leaf.
+const districts: District[] = [
+  { code: '310000', name: '上海', level: 1, parent_code: null },
+  { code: '330000', name: '浙江', level: 1, parent_code: null },
+  { code: '330100', name: '杭州', level: 2, parent_code: '330000' },
+  { code: '330600', name: '绍兴', level: 2, parent_code: '330000' },
+]
+
+beforeEach(() => {
+  vi.spyOn(districtApi, 'list').mockResolvedValue({ success: true, data: districts })
+})
 afterEach(() => vi.restoreAllMocks())
 
 const show = (candidate?: CandidateDetail) => {
   vi.spyOn(jobApi, 'list').mockResolvedValue({ success: true, data: [] })
   renderWithProviders(<CandidateFormDialog candidate={candidate} onClose={() => {}} />)
+}
+
+// The Base城市 control: the 省-市 picker, and the box 其他（手填）opens under it. The two are named apart on purpose
+// (Base 城市 / 其他城市), so neither is ever mistaken for the other.
+const cityPicker = () => screen.getByRole('combobox', { name: 'Base 城市' })
+const cityText = () => screen.getByRole('textbox', { name: '其他城市' })
+const cityBox = () => cityPicker().closest('.ant-cascader') as HTMLElement
+const cityPanel = () => document.querySelector('.ant-cascader-dropdown:not(.ant-select-dropdown-hidden)') as HTMLElement
+// Picking a district by name: 浙江 is a province (its cities open beside it), 上海 an answer on its own.
+const pickCity = async (...names: string[]) => {
+  if (cityPicker().getAttribute('aria-expanded') !== 'true') await userEvent.click(cityPicker())
+  for (const name of names) await userEvent.click(await within(cityPanel()).findByTitle(name))
 }
 
 describe('CandidateFormDialog (new)', () => {
@@ -40,6 +64,33 @@ describe('CandidateFormDialog (new)', () => {
       expected_salary: '', source: '', job_id: null, resume_text: 'resume',
     }))
   })
+
+  it('sends the district picked from 省 → 市 as its code, and no text beside it', async () => {
+    const create = vi.spyOn(candidateApi, 'create').mockResolvedValue({ success: true, data: { id: 1 } as CandidateDetail })
+    show()
+    await userEvent.type(screen.getByLabelText(/姓名/), '张三')
+    await userEvent.type(screen.getByLabelText(/手机号/), '13800000000')
+    await userEvent.type(screen.getByLabelText(/简历内容/), 'resume')
+    await pickCity('浙江', '杭州')
+    expect(cityBox()).toHaveTextContent('浙江 / 杭州')
+    // a code is the answer: the box for 其他（手填）is gone
+    expect(screen.queryByRole('textbox', { name: '其他城市' })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: '创建' }))
+    await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ name: '张三', district_code: '330100' })))
+    expect(create.mock.calls[0][0]).not.toHaveProperty('base_city')
+  })
+
+  it('takes a city outside the dictionary as 其他（手填）, trimmed and without a code', async () => {
+    const create = vi.spyOn(candidateApi, 'create').mockResolvedValue({ success: true, data: { id: 1 } as CandidateDetail })
+    show()
+    await userEvent.type(screen.getByLabelText(/姓名/), '张三')
+    await userEvent.type(screen.getByLabelText(/手机号/), '13800000000')
+    await userEvent.type(screen.getByLabelText(/简历内容/), 'resume')
+    await userEvent.type(cityText(), '  火星基地 ')
+    await userEvent.click(screen.getByRole('button', { name: '创建' }))
+    await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ base_city: '火星基地' })))
+    expect(create.mock.calls[0][0]).not.toHaveProperty('district_code')
+  })
 })
 
 describe('CandidateFormDialog (edit)', () => {
@@ -59,6 +110,17 @@ describe('CandidateFormDialog (edit)', () => {
     await waitFor(() => expect(update).toHaveBeenCalledWith(4, {
       name: '李四', phone: '139', email: null, base_city: '上海', age: null, years_of_experience: 3, expected_salary: '20K', source: 'BOSS直聘',
     }))
+  })
+
+  it('starts an edit from the district the candidate has, and sends the new one as a code', async () => {
+    const update = vi.spyOn(candidateApi, 'update').mockResolvedValue({ success: true, data: existing })
+    show({ ...existing, base_city: '', district_code: '330100', district_name: '浙江 / 杭州' })
+    // the picker draws the name of the code once the dictionary has arrived
+    await waitFor(() => expect(cityBox()).toHaveTextContent('浙江 / 杭州'))
+    await pickCity('绍兴')
+    await userEvent.click(screen.getByRole('button', { name: '保存' }))
+    await waitFor(() => expect(update).toHaveBeenCalledWith(4, expect.objectContaining({ district_code: '330600' })))
+    expect(update.mock.calls[0][1]).not.toHaveProperty('base_city')
   })
 })
 

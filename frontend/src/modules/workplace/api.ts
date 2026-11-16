@@ -13,7 +13,12 @@ export interface Workplace {
   client_short_name: string
   name: string // unique across all workplaces, ignoring case and spaces
   type: WorkplaceType
-  address: string // '' when none
+  // Where the workplace is, as the 省-市 dictionary (districts) has it: a city, or a province on its own (北京/香港).
+  // null = no dictionary city; `district_name` is what a list shows (浙江 / 杭州, or 香港 for a province). The street
+  // stays in `address`: a workplace has no hand-typed city column of its own.
+  district_code: string | null
+  district_name?: string | null
+  address: string // the 详细地址; '' when none
   // What an offer taking this workplace as its base starts with; '' = nothing is filled in
   offer_salary_structure: string
   offer_social_insurance_note: string
@@ -28,6 +33,8 @@ export interface SaveWorkplaceRequest {
   client_id?: number // onsite; ignored and cleared for own and isv
   name: string
   type?: WorkplaceType // create: defaults to 'own'; update: omitted = unchanged
+  // create: omitted = no city. update: omitted = unchanged, '' = cleared (the way an empty address is).
+  district_code?: string | null
   address?: string // update: omitted = unchanged
   offer_salary_structure?: string // update: omitted = unchanged; at most 500 characters
   offer_social_insurance_note?: string // update: omitted = unchanged; at most 1000 characters

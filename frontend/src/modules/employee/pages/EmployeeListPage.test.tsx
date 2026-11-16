@@ -30,7 +30,8 @@ const workplaces = [
   wp(10, 1, '陆家嘴'),
   wp(11, 1, '北京办公室', { is_active: false }),
   wp(12, 2, '杭州办公室'),
-  wp(13, 1, '广州办公室'),
+  // it sits in 绍兴: picking it answers the Base地 of somebody who has not answered it yet
+  wp(13, 1, '广州办公室', { district_code: '330600' }),
 ]
 
 const emp = (id: number, name: string, extra: Partial<Employee> = {}) =>
@@ -420,10 +421,40 @@ describe('EmployeeListPage: workplace and Base地 in the form', () => {
     const dialog = await openAdd()
     await userEvent.type(within(dialog).getByLabelText(/^姓名/), '赵六')
     await choose(selectOf(dialog, '职场'), '广州办公室')
+    // the workplace filled the Base地 with its own city; 其他（手填）is where the reader puts theirs instead
+    await pickCity(cityOf(dialog, 'Base地'), '其他（手填）')
     await userEvent.type(cityText(dialog), '  成都 ')
     await save(dialog)
     await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ name: '赵六', company_id: 1, workplace_id: 13, base_city: '成都' })))
     expect(create.mock.calls[0][0]).not.toHaveProperty('district_code')
+  })
+
+  it('fills an empty Base地 from the workplace that is picked, and leaves one the reader chose alone', async () => {
+    show()
+    const create = vi.spyOn(employeeApi, 'create').mockResolvedValue(ok(li))
+    const dialog = await openAdd()
+    await userEvent.type(within(dialog).getByLabelText(/^姓名/), '赵六')
+    // 广州办公室 sits in 绍兴: picking it answers the Base地 nobody has answered yet
+    await choose(selectOf(dialog, '职场'), '广州办公室')
+    expect(cityBox(cityOf(dialog, 'Base地'))).toHaveTextContent('浙江 / 绍兴')
+    // what the reader picks comes first, also when another workplace is chosen afterwards
+    await pickCity(cityOf(dialog, 'Base地'), '浙江', '杭州')
+    await choose(selectOf(dialog, '职场'), '不设置')
+    await choose(selectOf(dialog, '职场'), '广州办公室')
+    expect(cityBox(cityOf(dialog, 'Base地'))).toHaveTextContent('浙江 / 杭州')
+    await save(dialog)
+    await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ workplace_id: 13, district_code: '330100' })))
+  })
+
+  it('fills an empty Base地 when the workplace is changed on an edit', async () => {
+    show()
+    const update = vi.spyOn(employeeApi, 'update').mockResolvedValue(ok(li))
+    // 李四 has neither a Base地 nor a workplace
+    const dialog = await openEdit('李四')
+    await choose(selectOf(dialog, '职场'), '广州办公室')
+    expect(cityBox(cityOf(dialog, 'Base地'))).toHaveTextContent('浙江 / 绍兴')
+    await save(dialog)
+    await waitFor(() => expect(update).toHaveBeenCalledWith(2, expect.objectContaining({ workplace_id: 13, district_code: '330600' })))
   })
 
   it('creates without either when none is given (nothing sent)', async () => {

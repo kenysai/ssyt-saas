@@ -48,6 +48,9 @@ const TAG = { marginInlineEnd: 0 } as const
 
 const unique = (values: (string | null | undefined)[]) => [...new Set(values.filter((v): v is string => !!v))]
 const isCity = (city: string | null | undefined) => !!city && city !== '未知'
+// The city a person of the pool is in, as a screen shows it: the name of the district they have (浙江 / 杭州), else
+// the city that was typed. One reader for the filter, the search box and the column, so the three always agree.
+const cityOf = (c: PoolCandidate) => c.district_name || c.base_city
 // antd's Checkbox takes no `aria-label`; the name of the box that picks a person is the hidden label of its id.
 const pickId = (id: number) => `pool-find-pick-${id}`
 
@@ -73,18 +76,18 @@ export function FindFromPoolDialog({ job, onClose, matcher = ruleMatcher }: Find
 
   const rows: Row[] = useMemo(() => candidates.map((c) => ({ c, match: matcher.match(c, job) })), [candidates, matcher, job])
   const directions = useMemo(() => unique(rows.map((r) => r.c.reserve_direction)), [rows])
-  const cities = useMemo(() => unique(rows.map((r) => r.c.base_city).filter(isCity)), [rows])
+  const cities = useMemo(() => unique(rows.map((r) => cityOf(r.c)).filter(isCity)), [rows])
   const degrees = useMemo(() => unique(rows.map((r) => degreeOf(r.c.education))), [rows])
 
   const shown = useMemo(() => {
     const kw = filters.keyword.trim().toLowerCase()
     return rows
       .filter(({ c }) => {
-        const searchable = [c.name, c.reserve_direction, c.reserve_reason, c.base_city, degreeOf(c.education), c.created_by_name, ...(c.reserve_tags ?? [])]
+        const searchable = [c.name, c.reserve_direction, c.reserve_reason, cityOf(c), degreeOf(c.education), c.created_by_name, ...(c.reserve_tags ?? [])]
           .filter(Boolean).join(' ').toLowerCase()
         return (!kw || searchable.includes(kw))
           && (!filters.direction || c.reserve_direction === filters.direction)
-          && (!filters.city || c.base_city === filters.city)
+          && (!filters.city || cityOf(c) === filters.city)
           && passesYears(c.years_of_experience, filters.years)
           && (!filters.degree || degreeOf(c.education) === filters.degree)
           && passesSalary(c.expected_salary, filters.salary)
@@ -150,7 +153,7 @@ export function FindFromPoolDialog({ job, onClose, matcher = ruleMatcher }: Find
   }
 
   const separator = t('recruit.pool.find.separator')
-  const subtitle = [job.project_team_name, job.base_location, formatSalaryRange(job.salary_min, job.salary_max) || t('recruit.pool.find.salaryTbd'), t('recruit.pool.find.headcount', { count: job.headcount })]
+  const subtitle = [job.project_team_name, job.district_name || job.base_location, formatSalaryRange(job.salary_min, job.salary_max) || t('recruit.pool.find.salaryTbd'), t('recruit.pool.find.headcount', { count: job.headcount })]
     .filter(Boolean).join(' · ')
   const counts = OUTCOMES.map((o) => ({ outcome: o, count: results.filter((r) => r.outcome === o).length }))
 
@@ -186,7 +189,7 @@ export function FindFromPoolDialog({ job, onClose, matcher = ruleMatcher }: Find
     },
     {
       title: t('recruit.pool.find.filter.city'),
-      render: (_, { c }) => (isCity(c.base_city) ? c.base_city : pending),
+      render: (_, { c }) => (isCity(cityOf(c)) ? cityOf(c) : pending),
     },
     {
       title: t('recruit.pool.column.yearsDegree'),

@@ -4,7 +4,7 @@ import { DeleteOutlined as DeleteIcon, EditOutlined as EditIcon, PlusOutlined as
 import type { ColumnDef } from '@/components/table/types'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { ConfirmDialog, DataTable, useToast, DEFAULT_PAGE_SIZE, ClientName, clientLabel } from '@/components'
+import { ConfirmDialog, DataTable, CityField, useToast, DEFAULT_PAGE_SIZE, ClientName, clientLabel, CITY_NONE, EMPTY_CITY, type CityValue } from '@/components'
 import { FilterInput, FilterSelect } from '@/components/antd/FilterControls'
 import { Box, Text } from '@/ui'
 import { companyApi } from '@/modules/company/api'
@@ -15,7 +15,17 @@ import { apiErrorMessage } from '@/utils/apiError'
 import { workplaceApi, type SaveWorkplaceRequest, type Workplace, type WorkplaceType } from '../api'
 
 const WORKPLACE_TYPES: WorkplaceType[] = ['own', 'isv', 'onsite']
-const EMPTY_FORM = { company_id: '', client_id: '', name: '', type: 'own' as WorkplaceType, address: '', salaryStructure: '', socialInsuranceNote: '', is_active: true }
+const EMPTY_FORM = { company_id: '', client_id: '', name: '', type: 'own' as WorkplaceType, city: { ...EMPTY_CITY } as CityValue, address: '', salaryStructure: '', socialInsuranceNote: '', is_active: true }
+
+// The city of a workplace is a place in the 省-市 dictionary or nothing: a workplace keeps no hand-typed city of its
+// own (its 详细地址 is the free-form column), so the picker's 其他（手填）side has nowhere to be stored and only the
+// code is sent. An edit says what the city is now, which is why one the reader took away is sent as '' - clearing a
+// column with an empty text is what the workplace API does with `address` too - while leaving it out keeps what is
+// there (a create with no city says nothing at all).
+function districtField(city: CityValue, current: string | null | undefined): { district_code?: string | null } {
+  if (city.code && city.code !== CITY_NONE) return { district_code: city.code }
+  return current ? { district_code: '' } : {}
+}
 
 export function WorkplaceSettings() {
   const toast = useToast()
@@ -82,7 +92,7 @@ export function WorkplaceSettings() {
       ? {
           company_id: w.company_id == null ? '' : String(w.company_id),
           client_id: w.client_id == null ? '' : String(w.client_id),
-          name: w.name, type: w.type, address: w.address,
+          name: w.name, type: w.type, city: w.district_code ? { code: w.district_code, text: '' } : { ...EMPTY_CITY }, address: w.address,
           salaryStructure: w.offer_salary_structure ?? '', socialInsuranceNote: w.offer_social_insurance_note ?? '', is_active: w.is_active,
         }
       : { ...EMPTY_FORM, company_id: companyFilter })
@@ -91,15 +101,18 @@ export function WorkplaceSettings() {
 
   // The type decides the owner: an on-site workplace belongs to a client, the others to a company.
   const onsite = Form.useWatch('type', form) === 'onsite'
+  // What the city picker holds: the form's own value, and the handler the picker requires.
+  const cityValue = Form.useWatch('city', form) ?? EMPTY_CITY
 
   const handleSave = ({
-    company_id, client_id, name, type, address, salaryStructure, socialInsuranceNote, is_active,
+    company_id, client_id, name, type, city, address, salaryStructure, socialInsuranceNote, is_active,
   }: typeof EMPTY_FORM) => {
     saveMutation.mutate({
       company_id: type === 'onsite' ? undefined : Number(company_id),
       client_id: type === 'onsite' ? Number(client_id) : undefined,
       name: name.trim(),
       type,
+      ...districtField(city, editing?.district_code),
       address: address.trim(),
       offer_salary_structure: salaryStructure.trim(),
       offer_social_insurance_note: socialInsuranceNote.trim(),
@@ -118,6 +131,7 @@ export function WorkplaceSettings() {
       ),
     },
     { field: 'company_name', headerName: t('workplace.column.owner'), width: 220, minWidth: 180, valueGetter: (_, row) => (row.type === 'onsite' ? clientLabel(row.client_short_name, row.client_name) : row.company_name), renderCell: (p) => (p.row.type === 'onsite' ? <ClientName shortName={p.row.client_short_name} name={p.row.client_name} /> : p.row.company_name) },
+    { field: 'district_name', headerName: t('workplace.column.city'), width: 120, minWidth: 100, valueGetter: (_, row) => row.district_name || '-' },
     { field: 'address', headerName: t('workplace.column.address'), flex: 1.2, minWidth: 160, valueGetter: (_, row) => row.address || '-' },
     {
       field: 'is_active',
@@ -229,6 +243,16 @@ export function WorkplaceSettings() {
             rules={[{ required: true, whitespace: true, message: t('workplace.toast.nameRequired') }]}
           >
             <Input maxLength={100} />
+          </Form.Item>
+          {/* 省 → 市 from the dictionary, or nothing: the 详细地址 below takes whatever has no code. */}
+          <Form.Item name="city" label={t('workplace.field.city')}>
+            <CityField
+              label={t('workplace.field.city')}
+              value={cityValue}
+              onChange={(city) => form.setFieldValue('city', city)}
+              // A workplace keeps no typed city: its 详细地址 is where that goes, so the other box is not offered.
+              allowOther={false}
+            />
           </Form.Item>
           <Form.Item name="address" label={t('workplace.field.address')}>
             <Input maxLength={255} />

@@ -101,6 +101,11 @@ export interface CandidateListItem {
   email: string | null
   current_status: CandidateStatus
   base_city: string
+  // The candidate's Base地 as the 省-市 dictionary has it; a city typed by hand lives in `base_city`, and only one of
+  // the two is ever set. `district_name` is what a screen shows (浙江 / 杭州, or 香港 for a province), so a column
+  // draws `district_name || base_city`.
+  district_code: string | null
+  district_name?: string | null
   job_id: number | null
   job_title: string | null
   project_team_id: number | null
@@ -181,6 +186,8 @@ export interface CandidateListParams {
   scope?: 'pipeline' | 'pool' | 'all'
   exam_rec?: string // a recommendation word, or 'none' for no graded exam
   offer_status?: OfferStatus // has an offer in this status
+  district_code?: string // a province takes in the cities under it (the server matches on the code's first two digits)
+  base_city?: string // the text of 其他（手填）, matched exactly
   sort?: CandidateSort
   page?: number
   page_size?: number
@@ -207,6 +214,8 @@ export interface CreateCandidateRequest {
   resume_text: string
   email?: string
   base_city?: string
+  // The 省-市 dictionary's code; `base_city` and it are two answers to one question and only one may be sent.
+  district_code?: string | null
   job_id?: number | null
   expected_salary?: string
   years_of_experience?: number | null
@@ -219,6 +228,7 @@ export interface UpdateCandidateRequest {
   phone?: string
   email?: string | null
   base_city?: string
+  district_code?: string | null
   job_id?: number | null
   expected_salary?: string
   years_of_experience?: number | null
@@ -282,6 +292,10 @@ export interface Job {
   project_team_id: number
   project_team_name: string
   base_location: string
+  // The vacancy's Base城市 as the dictionary has it; the text column is the 其他（手填）channel, and only one of the
+  // two is ever set. A screen shows `district_name || base_location`.
+  district_code: string | null
+  district_name?: string | null
   job_description: string
   status: JobStatus
   headcount: number
@@ -297,13 +311,15 @@ export interface JobParams {
   status?: string
   project_team_id?: number
   base_location?: string
+  district_code?: string
 }
 
 export interface JobInput {
   title: string
   department: string
   project_team_id: number
-  base_location: string
+  base_location?: string
+  district_code?: string | null
   job_description: string
   status: JobStatus
   headcount: number
@@ -714,6 +730,7 @@ export interface FeedbackView {
   round_number: number
   appointment_time: string
   base_city: string
+  district_name?: string | null
   years_of_experience: number | null
   education: unknown
   work_experience: unknown

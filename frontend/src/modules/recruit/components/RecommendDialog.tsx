@@ -47,7 +47,7 @@ export function RecommendDialog({ candidate, onClose, onSaved }: RecommendDialog
     const q = query.trim().toLowerCase()
     return listOf<Job>(data)
       .filter((j) => !candidate.job_id || j.id !== candidate.job_id)
-      .filter((j) => !q || [j.title, j.project_team_name, j.base_location].some((s) => (s || '').toLowerCase().includes(q)))
+      .filter((j) => !q || [j.title, j.project_team_name, j.district_name || j.base_location].some((s) => (s || '').toLowerCase().includes(q)))
   }, [data, query, candidate.job_id])
 
   const mutation = useMutation({
@@ -119,7 +119,7 @@ export function RecommendDialog({ candidate, onClose, onSaved }: RecommendDialog
               >
                 <Text variant="body2">{j.title}</Text>
                 <Text variant="caption" color="text.secondary" sx={{ display: 'block' }}>
-                  {`${j.project_team_name || '—'} · ${j.base_location || '—'} · ${j.department || '—'}`}
+                  {`${j.project_team_name || '—'} · ${j.district_name || j.base_location || '—'} · ${j.department || '—'}`}
                 </Text>
               </Box>
             ))}

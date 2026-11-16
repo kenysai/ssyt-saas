@@ -18,18 +18,33 @@ func TestDistrictsMigrationLeavesAWholeProvinceCityTree(t *testing.T) {
 	env := testutil.New(t)
 	up := testutil.ReadMigration(t, "*_districts.up.sql")
 	down := testutil.ReadMigration(t, "*_districts.down.sql")
-	// The dictionary is no longer on its own: an employee column points at it (000237), so the table cannot be
-	// dropped while that column exists. A later step that adds another such column has to take it down here too.
-	dependentDown := testutil.ReadMigration(t, "*_employees_district.down.sql")
-	dependentUp := testutil.ReadMigration(t, "*_employees_district.up.sql")
+	// The dictionary is no longer on its own: employees (000237), candidates (000238), vacancies (000239) and
+	// workplaces (000240) point at it, so the table cannot be dropped while those columns exist. Every step that
+	// adds such a column has to take it down here too (and put it back before the checks below, which need a whole
+	// schema). The down files run in the order the columns were added; the ups run in reverse, after the dictionary
+	// is back.
+	dependentDown := []string{
+		testutil.ReadMigration(t, "*_employees_district.down.sql"),
+		testutil.ReadMigration(t, "*_candidates_district.down.sql"),
+		testutil.ReadMigration(t, "*_jobs_district.down.sql"),
+		testutil.ReadMigration(t, "*_workplaces_district.down.sql"),
+	}
+	dependentUp := []string{
+		testutil.ReadMigration(t, "*_workplaces_district.up.sql"),
+		testutil.ReadMigration(t, "*_jobs_district.up.sql"),
+		testutil.ReadMigration(t, "*_candidates_district.up.sql"),
+		testutil.ReadMigration(t, "*_employees_district.up.sql"),
+	}
 
 	migrationTx(t, env, func(ctx context.Context, tx pgx.Tx, exec func(string, ...any)) {
-		exec(dependentDown)
+		for _, m := range dependentDown {
+			exec(m)
+		}
 		exec(down) // back to the schema before the dictionary
 		exec(up)
-		// Put the column that points at it back before anything else runs: the last check below refuses a row and
-		// would leave the transaction unusable, and the schema must be whole when the test ends.
-		exec(dependentUp)
+		for _, m := range dependentUp {
+			exec(m)
+		}
 
 		one := func(q string, args ...any) int {
 			t.Helper()

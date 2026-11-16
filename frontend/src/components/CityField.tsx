@@ -25,6 +25,9 @@ interface CityFieldProps {
   label: string
   // Offer 「未填」: a filter asks "nobody" as well as "somewhere".
   includeNone?: boolean
+  // Offer 「其他（手填）」. Off for a field whose owner has nowhere to keep a typed city (a workplace's own address is
+  // where its detail goes), so the box that would swallow the text is not drawn at all.
+  allowOther?: boolean
   disabled?: boolean
 }
 
@@ -53,7 +56,7 @@ function cityTree(districts: District[]): CityOption[] {
   return tree
 }
 
-export function CityField({ value, onChange, label, includeNone, disabled }: CityFieldProps) {
+export function CityField({ value, onChange, label, includeNone, allowOther = true, disabled }: CityFieldProps) {
   const { t } = useTranslation()
   // The dictionary is the same for every control on the page and changes once in a while, so it is fetched once and
   // shared through the cache.
@@ -63,11 +66,11 @@ export function CityField({ value, onChange, label, includeNone, disabled }: Cit
 
   const options = useMemo<CityOption[]>(
     () => [
-      { value: CITY_OTHER, label: t('common.option.other') },
+      ...(allowOther ? [{ value: CITY_OTHER, label: t('common.option.other') }] : []),
       ...(includeNone ? [{ value: CITY_NONE, label: t('common.option.noData') }] : []),
       ...cityTree(districts),
     ],
-    [districts, includeNone, t],
+    [districts, includeNone, allowOther, t],
   )
 
   const provinces = useMemo(() => {
@@ -108,7 +111,7 @@ export function CityField({ value, onChange, label, includeNone, disabled }: Cit
         placeholder={t('common.placeholder.city')}
         style={{ width: '100%' }}
       />
-      {value.code === null && (
+      {allowOther && value.code === null && (
         <Input
           aria-label={otherLabel}
           placeholder={otherLabel}

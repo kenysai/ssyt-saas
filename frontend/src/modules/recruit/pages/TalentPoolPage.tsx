@@ -213,7 +213,7 @@ export function TalentPoolPage() {
         <Box sx={{ minWidth: 0, lineHeight: 1.4 }}>
           <Button type="link" style={CELL_LINK} onClick={() => setDrawerId(row.id)}>{row.name}</Button>
           <Text variant="caption" color="text.secondary" component="div" noWrap>
-            {[row.phone, row.age != null && t('recruit.label.age', { count: row.age }), row.base_city].filter(Boolean).join(' · ')}
+            {[row.phone, row.age != null && t('recruit.label.age', { count: row.age }), row.district_name || row.base_city].filter(Boolean).join(' · ')}
           </Text>
         </Box>
       ),

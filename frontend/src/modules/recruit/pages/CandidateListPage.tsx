@@ -8,7 +8,7 @@ import {
 import type { ColumnDef, RowSelection, SortModel } from '@/components/table/types'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { ConfirmDialog, DataTable, ListPageShell, SelectionBar, useToast, DEFAULT_PAGE_SIZE } from '@/components'
+import { ConfirmDialog, CityField, DataTable, ListPageShell, SelectionBar, useToast, DEFAULT_PAGE_SIZE, EMPTY_CITY, type CityValue } from '@/components'
 import { FilterInput, FilterSelect } from '@/components/antd/FilterControls'
 import { Box, Field, Text } from '@/ui'
 import palette from '@/theme/palette'
@@ -29,7 +29,7 @@ import { directionLabel, errorMessage, formatDateTime, isBrokenResponse, listOf,
 // While a row of the page is being analysed the list is read again this often, so the score appears by itself.
 export const LIST_POLL_MS = 4000
 
-const EMPTY_FILTERS = { status: '', creatorIds: [] as string[], teamId: '', jobTitle: '', examRec: '', offerStatus: '' }
+const EMPTY_FILTERS = { status: '', creatorIds: [] as string[], teamId: '', jobTitle: '', examRec: '', offerStatus: '', city: EMPTY_CITY }
 
 interface BatchPoolValues {
   direction: string
@@ -51,6 +51,15 @@ function sortFromModel(model: SortModel): CandidateSort {
   if (s.field === 'ai_match_score') return s.sort === 'asc' ? 'score_low' : 'score_high'
   if (s.field === 'exam_score') return s.sort === 'asc' ? 'exam_low' : 'exam_high'
   return s.sort === 'asc' ? 'created_asc' : 'created_desc'
+}
+
+// What the 省-市 control of the filter row sends: a district's code when one was picked (the server counts the cities
+// under a province as well), the text of 其他（手填）when a city outside the dictionary was typed, nothing when the
+// row is empty.
+function cityFilterParams(value: CityValue) {
+  if (value.code) return { district_code: value.code }
+  const text = value.text.trim()
+  return text ? { base_city: text } : {}
 }
 
 export function CandidateListPage() {
@@ -101,6 +110,7 @@ export function CandidateListPage() {
     job_title: filters.jobTitle,
     exam_rec: filters.examRec || undefined,
     offer_status: OFFER_STATUSES.find((s) => s === filters.offerStatus),
+    ...cityFilterParams(filters.city),
     sort: sortFromModel(sortModel),
   }
   const { data, isLoading, isError } = useQuery({
@@ -168,7 +178,7 @@ export function CandidateListPage() {
     }
   }
 
-  const activeFilterCount = (filters.creatorIds.length ? 1 : 0) + (filters.teamId ? 1 : 0) + (filters.jobTitle ? 1 : 0) + (filters.examRec ? 1 : 0) + (filters.offerStatus ? 1 : 0)
+  const activeFilterCount = (filters.creatorIds.length ? 1 : 0) + (filters.teamId ? 1 : 0) + (filters.jobTitle ? 1 : 0) + (filters.examRec ? 1 : 0) + (filters.offerStatus ? 1 : 0) + (filters.city.code || filters.city.text.trim() ? 1 : 0)
 
   const remove = useMutation({
     mutationFn: (id: number) => candidateApi.remove(id),
@@ -218,7 +228,14 @@ export function CandidateListPage() {
           <Text variant="body2" color="text.secondary">{t('recruit.label.noJob')}</Text>
         ),
     },
-    { field: 'base_city', headerName: t('recruit.column.base'), width: 90, sortable: false },
+    {
+      field: 'base_city',
+      headerName: t('recruit.column.base'),
+      width: 110,
+      sortable: false,
+      // A district is shown by the name the server composes (浙江 / 杭州); a city typed by hand by what was typed.
+      renderCell: ({ row }) => row.district_name || row.base_city || '-',
+    },
     { field: 'expected_salary', headerName: t('recruit.column.expectedSalary'), width: 110, sortable: false },
     {
       field: 'current_status',
@@ -374,6 +391,15 @@ export function CandidateListPage() {
                       ]}
                     />
                   </Field>
+                  {/* Where somebody is based: a district of the 省-市 dictionary (a province takes in its cities), or a
+                      city typed as 其他（手填）. */}
+                  <Field label={t('recruit.field.base_city')}>
+                    <CityField
+                      label={t('recruit.field.base_city')}
+                      value={filters.city}
+                      onChange={(city) => updateFilters({ city })}
+                    />
+                  </Field>
                   {/* A vacancy title is typed freely or picked from the titles in use, each with how many candidates it has. */}
                   <Field label={t('recruit.filter.jobTitle')}>
                     <AutoComplete
@@ -386,7 +412,7 @@ export function CandidateListPage() {
                     />
                   </Field>
                   <Button type="link" style={CLEAR_LINK}
-                    onClick={() => updateFilters({ creatorIds: [], teamId: '', jobTitle: '', examRec: '', offerStatus: '' })}>
+                    onClick={() => updateFilters({ creatorIds: [], teamId: '', jobTitle: '', examRec: '', offerStatus: '', city: EMPTY_CITY })}>
                     {t('recruit.action.clearFilters')}
                   </Button>
                 </Box>

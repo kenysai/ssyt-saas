@@ -185,7 +185,8 @@ export function CandidateDetailDrawer({ candidateId, onClose, initialTab = 'inte
               <Text variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
                 {[
                   c.phone,
-                  c.base_city,
+                  // A district is shown by the name the server composes (浙江 / 杭州); a city typed by hand by what was typed.
+                  c.district_name || c.base_city,
                   c.years_of_experience != null && t('recruit.label.yearsOfExperience', { count: c.years_of_experience }),
                   c.age != null && t('recruit.label.age', { count: c.age }),
                   c.expected_salary && t('recruit.label.expectedSalary', { salary: c.expected_salary }),

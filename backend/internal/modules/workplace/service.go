@@ -6,6 +6,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/dgt-saas/backend/internal/modules/district"
 	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
 	"github.com/dgt-saas/backend/internal/pkg/textkey"
 )
@@ -23,6 +24,11 @@ var (
 	ErrActiveRequired  = apperrors.Required("is_active")
 	ErrDuplicateName   = apperrors.Def(http.StatusConflict, "WORKPLACE_NAME_TAKEN", "已有同名职场")
 	ErrHasEmployees    = apperrors.Def(http.StatusConflict, "WORKPLACE_HAS_EMPLOYEES", "职场下还有员工档案（含离职），不能删除，可以改为停用")
+
+	// The 地 of a workplace is a dictionary code (districts, 000240); one that names no live row is refused rather
+	// than stored for a display that would be empty. There is no conflict code here: a workplace keeps no typed city
+	// (its 详细地址 is not one), so there is no second channel to disagree with.
+	ErrDistrictUnknown = apperrors.Def(http.StatusBadRequest, "WORKPLACE_DISTRICT_UNKNOWN", "所选城市不存在")
 )
 
 // What an offer takes over from a workplace.
@@ -40,6 +46,9 @@ type normalized struct {
 	IsActive                 *bool
 	OfferSalaryStructure     *string
 	OfferSocialInsuranceNote *string
+	// DistrictCode is the dictionary code the row ends up with (nil = none); the caller resolves the request against
+	// the current row before writing, so the repository just stores it.
+	DistrictCode *string
 }
 
 // normalize cleans and checks the fields shared by create and update.
@@ -82,6 +91,31 @@ type Service struct{ repo *Repository }
 
 func NewService(repo *Repository) *Service { return &Service{repo: repo} }
 
+// cleanDistrict reads the dictionary code of a request: set is false when the key was not sent (nil), which on PUT
+// keeps the current one and on POST means none; otherwise the code is returned trimmed (empty = clear it). A code
+// that is not six digits, or names no live row of the dictionary, is WORKPLACE_DISTRICT_UNKNOWN -- refused rather
+// than stored for a display that would be empty.
+func (s *Service) cleanDistrict(ctx context.Context, raw *string) (code *string, set bool, err error) {
+	if raw == nil {
+		return nil, false, nil
+	}
+	c := textkey.Clean(*raw)
+	if c == "" {
+		return nil, true, nil
+	}
+	if len(c) != district.CodeLen {
+		return nil, false, ErrDistrictUnknown
+	}
+	ok, err := district.Exists(ctx, s.repo.pool, c)
+	if err != nil {
+		return nil, false, err
+	}
+	if !ok {
+		return nil, false, ErrDistrictUnknown
+	}
+	return &c, true, nil
+}
+
 func (s *Service) List(ctx context.Context, f Filter) ([]*Workplace, error) {
 	f.Query = strings.TrimSpace(f.Query)
 	return s.repo.List(ctx, f)
@@ -107,6 +141,9 @@ func ownerOf(typ string, companyID, clientID *int) (*int, *int, error) {
 func (s *Service) Create(ctx context.Context, req *SaveWorkplaceRequest) (*Workplace, error) {
 	n, err := normalize(req)
 	if err != nil {
+		return nil, err
+	}
+	if n.DistrictCode, _, err = s.cleanDistrict(ctx, req.DistrictCode); err != nil {
 		return nil, err
 	}
 	typ := TypeOwn
@@ -148,6 +185,16 @@ func (s *Service) Update(ctx context.Context, id int, req *SaveWorkplaceRequest)
 	cur, err := s.repo.Get(ctx, id)
 	if err != nil {
 		return nil, err
+	}
+	// DistrictCode nil = keep the current one (nothing sent); "" = clear it.
+	code, set, err := s.cleanDistrict(ctx, req.DistrictCode)
+	if err != nil {
+		return nil, err
+	}
+	if set {
+		n.DistrictCode = code
+	} else {
+		n.DistrictCode = cur.DistrictCode
 	}
 	// The type decides the owner: an omitted one keeps the current type, an omitted owner keeps the current one of
 	// that type. Switching to onsite therefore needs a client_id, and back to own/isv a company_id.

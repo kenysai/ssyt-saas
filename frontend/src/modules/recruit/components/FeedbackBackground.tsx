@@ -46,6 +46,8 @@ export function FeedbackBackground({ view }: { view: FeedbackView }) {
     .filter(Boolean)
   const ai = aiEvaluationParts(view.ai_evaluation)
   const degree = asText(education.highest_degree)
+  // The Base地 of the candidate: the dictionary's name when the server sends one (浙江 / 杭州), else the typed city.
+  const baseCity = view.district_name || view.base_city
 
   return (
     <>
@@ -63,7 +65,7 @@ export function FeedbackBackground({ view }: { view: FeedbackView }) {
               {view.project_team_name && ` · ${view.project_team_name}`}
             </span>
           )}
-          {view.base_city && <span>{t('recruit.label.feedbackBase', { city: view.base_city })}</span>}
+          {baseCity && <span>{t('recruit.label.feedbackBase', { city: baseCity })}</span>}
           {view.years_of_experience != null && <span>{t('recruit.label.feedbackYears', { count: view.years_of_experience })}</span>}
           {degree && <span>{t('recruit.label.feedbackDegree', { degree })}</span>}
         </Text>

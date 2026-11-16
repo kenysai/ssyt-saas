@@ -2,9 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/render'
+import { districtApi, type District } from '@/modules/district/api'
 import { useAuthStore } from '@/store/authStore'
 import { candidateApi, jobApi, teamApi, type CandidateListItem } from '../api'
 import { CandidateListPage } from './CandidateListPage'
+
+// The 省-市 dictionary the filter row's city picker reads (a province, and nothing else offered here).
+const districts: District[] = [{ code: '330000', name: '浙江', level: 1, parent_code: null }]
 
 const ok = <T,>(data: T) => ({ success: true, data }) as never
 
@@ -22,6 +26,7 @@ const page = (items: CandidateListItem[]) => ok({ items, total: items.length, pa
 beforeEach(() => {
   useAuthStore.setState({ permissions: ['recruit:view'], user: { user_id: 'u', name: 'u', roles: [] } })
   vi.spyOn(candidateApi, 'creatorOptions').mockResolvedValue(ok([]))
+  vi.spyOn(districtApi, 'list').mockResolvedValue(ok(districts))
   vi.spyOn(jobApi, 'list').mockResolvedValue(ok([]))
   vi.spyOn(teamApi, 'list').mockResolvedValue(ok([]))
 })

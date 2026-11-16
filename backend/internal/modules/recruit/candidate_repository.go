@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dgt-saas/backend/internal/modules/district"
 	"github.com/dgt-saas/backend/internal/pkg/sorting"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -91,7 +92,7 @@ func activeDuplicate(ctx context.Context, a *sqlArgs) string {
 // listColumns are the columns of CandidateListItem, in scan order. The first %s is the ai_parsed_info
 // expression (the column, or NULL for the light list), the second the activeDuplicate condition.
 const listColumns = `
-	c.id, c.name, c.phone, c.email, c.current_status, c.base_city, c.job_id, j.title, j.project_team_id, t.name,
+	c.id, c.name, c.phone, c.email, c.current_status, COALESCE(c.base_city, ''), c.district_code, c.job_id, j.title, j.project_team_id, t.name,
 	c.ai_match_score, %s, c.age, c.expected_salary, c.years_of_experience, c.source, c.education,
 	c.analysis_status, c.ai_mandatory_check,
 	(SELECT count(*) FROM interviews i WHERE i.candidate_id = c.id),
@@ -114,7 +115,7 @@ func listColumnsSQL(ctx context.Context, a *sqlArgs, light bool) string {
 
 func scanTargets(it *CandidateListItem) []any {
 	return []any{
-		&it.ID, &it.Name, &it.Phone, &it.Email, &it.CurrentStatus, &it.BaseCity, &it.JobID, &it.JobTitle,
+		&it.ID, &it.Name, &it.Phone, &it.Email, &it.CurrentStatus, &it.BaseCity, &it.DistrictCode, &it.JobID, &it.JobTitle,
 		&it.ProjectTeamID, &it.ProjectTeamName,
 		&it.AIMatchScore, &it.AIParsedInfo, &it.Age, &it.ExpectedSalary, &it.YearsOfExperience, &it.Source, &it.Education,
 		&it.AnalysisStatus, &it.AIMandatoryCheck,
@@ -184,6 +185,12 @@ func (r *Repository) ListCandidates(ctx context.Context, f *CandidateFilter) (*P
 	}
 	if f.BaseCity != "" {
 		conds = append(conds, "c.base_city = "+a.Add(f.BaseCity))
+	}
+	// A code answers for itself and, when it is a province, for every city under it: that is what storing the code
+	// buys over the text. The text keeps matching texts only, so the two channels never answer for each other.
+	if code := strings.TrimSpace(f.DistrictCode); code != "" {
+		p := a.Add(code)
+		conds = append(conds, "(c.district_code = "+p+" OR c.district_code IN (SELECT d.code FROM districts d WHERE d.parent_code = "+p+"))")
 	}
 	if f.ProjectTeamID > 0 {
 		conds = append(conds, "j.project_team_id = "+a.Add(f.ProjectTeamID))
@@ -261,7 +268,46 @@ func (r *Repository) queryList(ctx context.Context, sql string, args []any) ([]C
 		}
 		items = append(items, it)
 	}
-	return items, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	ptrs := make([]*CandidateListItem, len(items))
+	for i := range items {
+		ptrs[i] = &items[i]
+	}
+	if err := r.loadCandidateDistricts(ctx, ptrs...); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+// loadCandidateDistricts fills DistrictName on the given rows with one query, through the district package, so every
+// screen words a stored code the same way ("浙江 / 杭州" for a city, "香港" for a province). A row without a code is
+// left alone.
+func (r *Repository) loadCandidateDistricts(ctx context.Context, items ...*CandidateListItem) error {
+	codes := make([]string, 0, len(items))
+	for _, it := range items {
+		if it.DistrictCode != nil {
+			codes = append(codes, *it.DistrictCode)
+		}
+	}
+	if len(codes) == 0 {
+		return nil
+	}
+	names, err := district.DisplayNames(ctx, r.pool, codes)
+	if err != nil {
+		return err
+	}
+	for _, it := range items {
+		if it.DistrictCode == nil {
+			continue
+		}
+		if name, ok := names[*it.DistrictCode]; ok {
+			n := name
+			it.DistrictName = &n
+		}
+	}
+	return nil
 }
 
 // The direct candidate columns the recycle bin may sort by. The job title comes from a join and the
@@ -350,6 +396,9 @@ func (r *Repository) GetCandidate(ctx context.Context, q Querier, id int) (*Cand
 		return nil, fmt.Errorf("get candidate: %w", err)
 	}
 	d.ProjectTeamStabilityTemplate = decodeStringList(template)
+	if err := r.loadCandidateDistricts(ctx, &d.CandidateListItem); err != nil {
+		return nil, err
+	}
 	return d, nil
 }
 
@@ -371,6 +420,7 @@ type candidateRow struct {
 	Status              Status
 	Scope               Scope
 	BaseCity            string
+	DistrictCode        *string
 	JobID               *int
 	JobTitle            string
 	TeamName            string
@@ -391,13 +441,13 @@ func (r *Repository) LockCandidate(ctx context.Context, tx pgx.Tx, id int, st ro
 	}
 	row := &candidateRow{}
 	err := tx.QueryRow(ctx, `
-		SELECT c.id, c.name, c.phone, c.email, c.current_status, c.candidate_scope, c.base_city, c.job_id,
+		SELECT c.id, c.name, c.phone, c.email, c.current_status, c.candidate_scope, COALESCE(c.base_city, ''), c.district_code, c.job_id,
 		       COALESCE(j.title, ''), COALESCE(t.name, ''), c.age, c.years_of_experience, c.expected_salary,
 		       c.source, c.stability_assessment, c.deleted_at
 		FROM candidates c
 		LEFT JOIN job_vacancies j ON j.id = c.job_id
 		LEFT JOIN recruit_project_teams t ON t.id = j.project_team_id`+where(conds...)+` FOR UPDATE OF c`, a.vals...).
-		Scan(&row.ID, &row.Name, &row.Phone, &row.Email, &row.Status, &row.Scope, &row.BaseCity, &row.JobID,
+		Scan(&row.ID, &row.Name, &row.Phone, &row.Email, &row.Status, &row.Scope, &row.BaseCity, &row.DistrictCode, &row.JobID,
 			&row.JobTitle, &row.TeamName, &row.Age, &row.Years, &row.ExpectedSalary,
 			&row.Source, &row.StabilityAssessment, &row.DeletedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -465,13 +515,16 @@ func (r *Repository) FindPhoneHolder(ctx context.Context, phone string, exceptID
 func (r *Repository) InsertCandidate(ctx context.Context, q Querier, req *CreateCandidateRequest, phone, createdBy string) (int, error) {
 	var id int
 	err := q.QueryRow(ctx, `
-		INSERT INTO candidates (name, phone, email, base_city, job_id, resume_text, expected_salary,
+		INSERT INTO candidates (name, phone, email, base_city, district_code, job_id, resume_text, expected_salary,
 			years_of_experience, age, source, stability_assessment, created_by_user_id)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id`,
-		req.Name, phone, req.Email, req.BaseCity, req.JobID, req.ResumeText, req.ExpectedSalary,
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`,
+		req.Name, phone, req.Email, nullable(req.BaseCity), req.DistrictCode, req.JobID, req.ResumeText, req.ExpectedSalary,
 		req.YearsOfExperience, req.Age, req.Source, req.StabilityAssessment, createdBy).Scan(&id)
 	if isUniqueViolation(err, constraintActivePhone) {
 		return 0, errPhoneUnique
+	}
+	if e := candidateDistrictError(err); e != nil {
+		return 0, e
 	}
 	if err != nil {
 		return 0, fmt.Errorf("insert candidate: %w", err)
@@ -499,6 +552,9 @@ func (r *Repository) UpdateColumns(ctx context.Context, q Querier, id int, sets 
 	_, err := q.Exec(ctx, "UPDATE candidates SET "+strings.Join(parts, ", ")+" WHERE id = "+a.Add(id)+" AND deleted_at IS NULL", a.vals...)
 	if isUniqueViolation(err, constraintActivePhone) {
 		return errPhoneUnique
+	}
+	if e := candidateDistrictError(err); e != nil {
+		return e
 	}
 	if err != nil {
 		return fmt.Errorf("update candidate: %w", err)

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/dgt-saas/backend/internal/modules/district"
 	"github.com/dgt-saas/backend/internal/modules/employment"
 	"github.com/dgt-saas/backend/internal/pkg/pinyinsort"
 	"github.com/dgt-saas/backend/internal/pkg/textkey"
@@ -19,8 +20,8 @@ type Repository struct{ pool *pgxpool.Pool }
 func NewRepository(pool *pgxpool.Pool) *Repository { return &Repository{pool: pool} }
 
 var selectWorkplace = `
-	SELECT w.id, w.company_id, COALESCE(c.name, ''), w.client_id, COALESCE(cl.name, ''), COALESCE(cl.short_name, ''), w.name, w.type, w.address, w.is_active,
-		w.offer_salary_structure, w.offer_social_insurance_note,
+	SELECT w.id, w.company_id, COALESCE(c.name, ''), w.client_id, COALESCE(cl.name, ''), COALESCE(cl.short_name, ''), w.name, w.type, w.address, w.district_code,
+		w.is_active, w.offer_salary_structure, w.offer_social_insurance_note,
 		(SELECT COUNT(*) FROM employees e WHERE e.workplace_id = w.id AND ` + employment.EmployedOn("e", employment.TodaySQL) + `),
 		w.created_at, w.updated_at
 	FROM workplaces w
@@ -29,9 +30,37 @@ var selectWorkplace = `
 
 func scanWorkplace(row pgx.Row) (*Workplace, error) {
 	w := &Workplace{}
-	err := row.Scan(&w.ID, &w.CompanyID, &w.CompanyName, &w.ClientID, &w.ClientName, &w.ClientShortName, &w.Name, &w.Type, &w.Address,
+	err := row.Scan(&w.ID, &w.CompanyID, &w.CompanyName, &w.ClientID, &w.ClientName, &w.ClientShortName, &w.Name, &w.Type, &w.Address, &w.DistrictCode,
 		&w.IsActive, &w.OfferSalaryStructure, &w.OfferSocialInsuranceNote, &w.EmployeeCount, &w.CreatedAt, &w.UpdatedAt)
 	return w, err
+}
+
+// loadDistricts fills DistrictName on the given workplaces with one query, through the district package, so a
+// workplace words a stored code the way an employee, a candidate and a vacancy do.
+func (r *Repository) loadDistricts(ctx context.Context, items ...*Workplace) error {
+	codes := make([]string, 0, len(items))
+	for _, w := range items {
+		if w.DistrictCode != nil {
+			codes = append(codes, *w.DistrictCode)
+		}
+	}
+	if len(codes) == 0 {
+		return nil
+	}
+	names, err := district.DisplayNames(ctx, r.pool, codes)
+	if err != nil {
+		return err
+	}
+	for _, w := range items {
+		if w.DistrictCode == nil {
+			continue
+		}
+		if name, ok := names[*w.DistrictCode]; ok {
+			n := name
+			w.DistrictName = &n
+		}
+	}
+	return nil
 }
 
 // likeEscaper makes user text literal inside ILIKE.
@@ -67,7 +96,13 @@ func (r *Repository) List(ctx context.Context, f Filter) ([]*Workplace, error) {
 		}
 		items = append(items, w)
 	}
-	return items, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if err := r.loadDistricts(ctx, items...); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 // OrderBy is the order of every workplace list or choice: 我司 first, then the name in pinyin order (sort_key, see
@@ -131,7 +166,14 @@ func (r *Repository) get(ctx context.Context, q queryRower, id int) (*Workplace,
 }
 
 func (r *Repository) Get(ctx context.Context, id int) (*Workplace, error) {
-	return r.get(ctx, r.pool, id)
+	w, err := r.get(ctx, r.pool, id)
+	if err != nil {
+		return nil, err
+	}
+	if err := r.loadDistricts(ctx, w); err != nil {
+		return nil, err
+	}
+	return w, nil
 }
 
 func pgCode(err error) (code, constraint string) {
@@ -169,19 +211,20 @@ func (r *Repository) Create(ctx context.Context, companyID, clientID *int, n *no
 	}
 	var id int
 	err := r.pool.QueryRow(ctx, `
-		INSERT INTO workplaces (company_id, client_id, name, sort_key, type, address, is_active, offer_salary_structure, offer_social_insurance_note)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
-		companyID, clientID, n.Name, pinyinsort.Key(n.Name), *n.Type, *n.Address, active, *n.OfferSalaryStructure, *n.OfferSocialInsuranceNote).Scan(&id)
+		INSERT INTO workplaces (company_id, client_id, name, sort_key, type, address, district_code, is_active, offer_salary_structure, offer_social_insurance_note)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
+		companyID, clientID, n.Name, pinyinsort.Key(n.Name), *n.Type, *n.Address, n.DistrictCode, active, *n.OfferSalaryStructure, *n.OfferSocialInsuranceNote).Scan(&id)
 	if err != nil {
-		switch code, _ := pgCode(err); code {
-		case "23505":
+		if code, constraint := pgCode(err); code == "23505" {
 			return nil, ErrDuplicateName
-		case "23503":
+		} else if constraint == "workplaces_district_code_fkey" {
+			return nil, ErrDistrictUnknown
+		} else if code == "23503" {
 			return nil, ErrCompanyNotFound
 		}
 		return nil, fmt.Errorf("failed to create workplace: %w", err)
 	}
-	return r.get(ctx, r.pool, id)
+	return r.Get(ctx, id)
 }
 
 func (r *Repository) Update(ctx context.Context, id int, companyID, clientID *int, n *normalized, active bool) (*Workplace, error) {
@@ -189,21 +232,23 @@ func (r *Repository) Update(ctx context.Context, id int, companyID, clientID *in
 		return nil, err
 	}
 	tag, err := r.pool.Exec(ctx, `
-		UPDATE workplaces SET company_id = $9, client_id = $10, name = $2, sort_key = $6, type = COALESCE($3, type), address = COALESCE($4, address), is_active = $5,
+		UPDATE workplaces SET company_id = $9, client_id = $10, name = $2, sort_key = $6, type = COALESCE($3, type), address = COALESCE($4, address), district_code = $11, is_active = $5,
 			offer_salary_structure = COALESCE($7, offer_salary_structure),
 			offer_social_insurance_note = COALESCE($8, offer_social_insurance_note), updated_at = NOW()
 		WHERE id = $1 AND deleted_at IS NULL`,
-		id, n.Name, n.Type, n.Address, active, pinyinsort.Key(n.Name), n.OfferSalaryStructure, n.OfferSocialInsuranceNote, companyID, clientID)
+		id, n.Name, n.Type, n.Address, active, pinyinsort.Key(n.Name), n.OfferSalaryStructure, n.OfferSocialInsuranceNote, companyID, clientID, n.DistrictCode)
 	if err != nil {
-		if code, _ := pgCode(err); code == "23505" {
+		if code, constraint := pgCode(err); code == "23505" {
 			return nil, ErrDuplicateName
+		} else if constraint == "workplaces_district_code_fkey" {
+			return nil, ErrDistrictUnknown
 		}
 		return nil, fmt.Errorf("failed to update workplace: %w", err)
 	}
 	if tag.RowsAffected() == 0 {
 		return nil, ErrNotFound
 	}
-	return r.get(ctx, r.pool, id)
+	return r.Get(ctx, id)
 }
 
 // Delete soft-deletes a workplace nobody works at. The row lock makes the count and the delete one step

@@ -5,7 +5,8 @@ import {
 } from './poolMatch'
 
 const job = (over: Partial<Job> = {}): Job => ({
-  id: 1, title: '', department: '', project_team_id: 1, project_team_name: 'T', base_location: '', job_description: '', status: '招聘中', headcount: 1,
+  id: 1, title: '', department: '', project_team_id: 1, project_team_name: 'T', base_location: '', district_code: null, district_name: null,
+  job_description: '', status: '招聘中', headcount: 1,
   salary_min: null, salary_max: null, candidate_count: 0, onboarded_count: 0, created_at: '', updated_at: '', ...over,
 })
 const person = (over: Partial<PoolCandidate> = {}): PoolCandidate => ({
@@ -87,6 +88,32 @@ describe('ruleMatch', () => {
     const r = ruleMatch(person({ base_city: '未知', reserve_direction: '前端' }), job({ title: '前端', base_location: '杭州' }))
     expect(r.missing).toContain('city')
     expect(r.score).toBeNull() // only the direction could be compared
+  })
+
+  it('counts the same district as 同城, and two districts as two cities even under one province', () => {
+    const j = job({ title: '前端工程师', district_code: '330100', district_name: '浙江 / 杭州' })
+    const here = person({ reserve_direction: '前端', district_code: '330100', district_name: '浙江 / 杭州' })
+    // the title asks for skills and the record carries none, so only the city is weighed beside the direction
+    expect(ruleMatch(here, j)).toEqual({ score: 100, missing: ['skills'] })
+    // 宁波 is 杭州's province and still another city: the weight of the city is lost, nothing else
+    const elsewhere = person({ reserve_direction: '前端', district_code: '330200', district_name: '浙江 / 宁波' })
+    expect(ruleMatch(elsewhere, j).score).toBe(Math.round((25 / 45) * 100))
+    expect(ruleMatch(elsewhere, j).missing).not.toContain('city')
+    // a province on the vacancy's side is also a code, and it is not the city either
+    expect(ruleMatch(here, job({ title: '前端', district_code: '330000', district_name: '浙江' })).score).toBe(Math.round((25 / 45) * 100))
+  })
+
+  it('falls back to the texts when only one side has a district code', () => {
+    // the vacancy was typed by hand: the district's display name is what the text is compared with
+    const typedJob = job({ title: '前端', base_location: '杭州' })
+    expect(ruleMatch(person({ reserve_direction: '前端', district_code: '330100', district_name: '浙江 / 杭州' }), typedJob).score).toBe(100)
+    expect(ruleMatch(person({ reserve_direction: '前端', district_code: '330100', district_name: '浙江 / 杭州' }), job({ title: '前端', base_location: '北京' })).score).toBe(Math.round((25 / 45) * 100))
+    // the person was typed by hand and the vacancy is a district
+    const codedJob = job({ title: '前端', district_code: '330100', district_name: '浙江 / 杭州' })
+    expect(ruleMatch(person({ reserve_direction: '前端', base_city: '杭州' }), codedJob).score).toBe(100)
+    expect(ruleMatch(person({ reserve_direction: '前端', base_city: '北京' }), codedJob).score).toBe(Math.round((25 / 45) * 100))
+    // nothing to compare: the city is named as missing
+    expect(ruleMatch(person({ reserve_direction: '前端' }), codedJob).missing).toContain('city')
   })
 
   it('gives no score when fewer than two fields could be compared', () => {

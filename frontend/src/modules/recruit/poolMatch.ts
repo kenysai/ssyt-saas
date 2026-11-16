@@ -88,10 +88,18 @@ export function ruleMatch(candidate: PoolCandidate, job: Job): PoolMatchResult {
     else missing.push('direction')
   }
 
-  if (job.base_location) {
-    const city = candidate.base_city
-    if (city && city !== '未知') add(WEIGHT.city, city.includes(job.base_location) || job.base_location.includes(city) ? 1 : 0)
-    else missing.push('city')
+  if (job.district_code || job.base_location) {
+    // Both sides pinned to the dictionary: 同城 or not, by the code (a province under its cities is not the same city).
+    // One side without a code (an older record, a city the dictionary does not have) falls back to the texts, which is
+    // the comparison everybody used before there were codes.
+    if (job.district_code && candidate.district_code) {
+      add(WEIGHT.city, candidate.district_code === job.district_code ? 1 : 0)
+    } else {
+      const city = candidate.district_name || candidate.base_city
+      const jobCity = job.district_name || job.base_location
+      if (city && city !== '未知' && jobCity) add(WEIGHT.city, city.includes(jobCity) || jobCity.includes(city) ? 1 : 0)
+      else missing.push('city')
+    }
   }
 
   const requiredYears = inferRequiredYears(job)

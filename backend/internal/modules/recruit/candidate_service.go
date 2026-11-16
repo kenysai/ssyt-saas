@@ -246,9 +246,6 @@ func (s *Service) CreateCandidate(ctx context.Context, actor Actor, req *CreateC
 		req.Email = nullable(e)
 	}
 	req.BaseCity = strings.TrimSpace(req.BaseCity)
-	if req.BaseCity == "" {
-		req.BaseCity = defaultCity
-	}
 	if utf8.RuneCountInString(req.BaseCity) > maxCityLen {
 		return nil, tooLong("base_city", maxCityLen, "Base 城市不能超过 64 个字符")
 	}
@@ -271,12 +268,30 @@ func (s *Service) CreateCandidate(ctx context.Context, actor Actor, req *CreateC
 			return nil, err
 		}
 	}
+	// The Base城市: a dictionary code or the hand-typed text, never both (they are exclusive at the database too).
+	// A create always names it, so neither channel carrying a value is the default text.
+	sel, _, err := selectCity(true, req.DistrictCode, &req.BaseCity)
+	if err != nil {
+		return nil, err
+	}
+	if sel.code != nil {
+		if err := s.checkDistrict(ctx, *sel.code); err != nil {
+			return nil, err
+		}
+		req.DistrictCode = sel.code
+		req.BaseCity = ""
+	} else {
+		req.DistrictCode = nil
+		if req.BaseCity == "" {
+			req.BaseCity = defaultCity
+		}
+	}
 	if err := s.checkPhoneFree(ctx, phone, 0); err != nil {
 		return nil, err
 	}
 
 	var id int
-	err := s.repo.InTx(ctx, func(tx pgx.Tx) error {
+	err = s.repo.InTx(ctx, func(tx pgx.Tx) error {
 		var err error
 		if id, err = s.repo.InsertCandidate(ctx, tx, req, phone, actor.ID); err != nil {
 			return s.phoneRace(ctx, phone, 0, err)
@@ -344,15 +359,34 @@ func (s *Service) UpdateCandidate(ctx context.Context, actor Actor, id int, req 
 			sets = append(sets, colVal{"email", nullable(v)})
 			changes = append(changes, fieldChange{"邮箱", strText(row.Email), v})
 		}
-		if v, ok, err := text(req.BaseCity, "base_city", maxCityLen); err != nil {
+		// The Base城市: the two channels are one field. Sending either changes both columns (a code empties the
+		// text and the other way round); sending both with a value is RECRUIT_CITY_CONFLICT, and a blank one is
+		// "not filled in" (未知).
+		if sel, ok, err := selectCity(req.BaseCity.Set || req.DistrictCode.Set, req.DistrictCode.Value, req.BaseCity.Value); err != nil {
 			return err
 		} else if ok {
-			if v == "" {
-				v = defaultCity
+			if sel.code != nil {
+				if err := s.checkDistrict(ctx, *sel.code); err != nil {
+					return err
+				}
+			} else if sel.text == nil {
+				t := defaultCity
+				sel.text = &t
+			} else if utf8.RuneCountInString(*sel.text) > maxCityLen {
+				return tooLong("base_city", maxCityLen, "Base 城市不能超过 64 个字符")
 			}
-			if v != row.BaseCity {
-				sets = append(sets, colVal{"base_city", v})
-				changes = append(changes, fieldChange{"Base 城市", row.BaseCity, v})
+			old := candidateCity(row)
+			if !sameCity(old, sel) {
+				oldName, err := s.cityName(ctx, old)
+				if err != nil {
+					return err
+				}
+				newName, err := s.cityName(ctx, sel)
+				if err != nil {
+					return err
+				}
+				sets = append(sets, colVal{"base_city", sel.text}, colVal{"district_code", sel.code})
+				changes = append(changes, fieldChange{"Base 城市", oldName, newName})
 			}
 		}
 		if v, ok, err := number(req.Age, "age"); err != nil {

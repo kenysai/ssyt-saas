@@ -171,7 +171,7 @@ export function TrashPage() {
       sortable: false,
       valueGetter: (_, row) => row.job_title || t('recruit.label.noJob'),
     },
-    { field: 'base_city', headerName: t('recruit.column.base'), width: 96, sortable: false },
+    { field: 'base_city', headerName: t('recruit.column.base'), width: 96, sortable: false, renderCell: ({ row }) => row.district_name || row.base_city },
     {
       field: 'deleted_at',
       headerName: t('recruit.column.deletedAt'),

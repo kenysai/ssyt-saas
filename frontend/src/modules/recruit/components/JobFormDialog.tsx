@@ -1,7 +1,7 @@
 import { Button, Form, Input, Modal, Select } from 'antd'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { InfoHint, useToast } from '@/components'
+import { CityField, EMPTY_CITY, InfoHint, cityFields, useToast, type CityValue } from '@/components'
 import { Box, Text } from '@/ui'
 import { JOB_STATUSES, jobApi, teamApi, type Job, type JobStatus, type ProjectTeam } from '../api'
 import { errorMessage, jobStatusLabel, listOf } from '../utils'
@@ -17,13 +17,24 @@ interface JobFormValues {
   title: string
   department: string
   project_team_id: string
-  base_location: string
+  city: CityValue
   status: JobStatus
   headcount: string
   salary_min: string
   salary_max: string
   job_description: string
 }
+
+// What the 省-市 control sends: the dictionary's code, or the text of 其他（手填）, which for a vacancy is the
+// `base_location` column. Only one of the two is ever sent - the server refuses both.
+function cityBody(value: CityValue) {
+  const fields = cityFields(value)
+  return fields.district_code ? { district_code: fields.district_code } : { base_location: fields.base_city ?? '' }
+}
+
+// The Base城市 the form starts from: the district the vacancy has, else the city that was typed.
+const cityOf = (job?: Job): CityValue =>
+  job ? { code: job.district_code ?? null, text: job.district_code ? '' : job.base_location || '' } : { ...EMPTY_CITY }
 
 const toNumber = (s: string): number | null => (s.trim() === '' ? null : Number(s))
 
@@ -39,6 +50,8 @@ export function JobFormDialog({ job, defaultTeamId, defaultTitle, onClose }: Job
   const toast = useToast()
   const queryClient = useQueryClient()
   const [form] = Form.useForm<JobFormValues>()
+  // What the 省-市 control holds: the form owns the value, and the control is handed it and hands it back.
+  const cityValue = Form.useWatch('city', form) ?? EMPTY_CITY
 
   const { data } = useQuery({ queryKey: ['project-teams'], queryFn: teamApi.list })
   const teams = listOf<ProjectTeam>(data)
@@ -49,7 +62,7 @@ export function JobFormDialog({ job, defaultTeamId, defaultTitle, onClose }: Job
         title: values.title.trim(),
         department: values.department.trim(),
         project_team_id: Number(values.project_team_id),
-        base_location: values.base_location.trim(),
+        ...cityBody(values.city),
         job_description: values.job_description,
         status: values.status,
         headcount: Math.max(1, Number(values.headcount) || 1),
@@ -85,7 +98,7 @@ export function JobFormDialog({ job, defaultTeamId, defaultTitle, onClose }: Job
           title: job?.title ?? defaultTitle ?? '',
           department: job?.department ?? '技术中心',
           project_team_id: job ? String(job.project_team_id) : defaultTeamId ? String(defaultTeamId) : '',
-          base_location: job?.base_location ?? '',
+          city: cityOf(job),
           status: job?.status ?? '招聘中',
           headcount: String(job?.headcount ?? 1),
           salary_min: job?.salary_min != null ? String(job.salary_min) : '',
@@ -108,8 +121,20 @@ export function JobFormDialog({ job, defaultTeamId, defaultTitle, onClose }: Job
               ]}
             />
           </Form.Item>
-          <Form.Item name="base_location" label={t('recruit.field.base_location')} rules={[{ required: true, message: t('recruit.message.baseRequired') }]}>
-            <Input placeholder={t('recruit.placeholder.baseLocation')} />
+          <Form.Item
+            name="city"
+            label={t('recruit.field.base_location')}
+            // A vacancy must say where it is: a district of the dictionary, or a city typed as 其他（手填）.
+            rules={[{
+              validator: (_, value: CityValue) =>
+                value?.code || value?.text?.trim() ? Promise.resolve() : Promise.reject(new Error(t('recruit.message.baseRequired'))),
+            }]}
+          >
+            <CityField
+              label={t('recruit.field.base_location')}
+              value={cityValue}
+              onChange={(city) => form.setFieldValue('city', city)}
+            />
           </Form.Item>
           <Form.Item name="status" label={t('recruit.field.status')}>
             <Select options={JOB_STATUSES.map((s) => ({ value: s, label: jobStatusLabel(t, s) }))} />

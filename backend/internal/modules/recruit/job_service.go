@@ -67,6 +67,19 @@ func (s *Service) CreateJob(ctx context.Context, req *CreateJobRequest) (*Job, e
 	if utf8.RuneCountInString(req.JobDescription) > maxJobDescLen {
 		return nil, tooLong("job_description", maxJobDescLen, "职位描述过长")
 	}
+	// The Base城市: a dictionary code or the hand-typed text, never both (they are exclusive at the database too).
+	sel, _, err := selectCity(true, req.DistrictCode, &req.BaseLocation)
+	if err != nil {
+		return nil, err
+	}
+	if sel.code != nil {
+		if err := s.checkDistrict(ctx, *sel.code); err != nil {
+			return nil, err
+		}
+		req.DistrictCode = sel.code
+	} else {
+		req.DistrictCode = nil
+	}
 	if req.Status == "" {
 		req.Status = JobOpen
 	}
@@ -114,13 +127,34 @@ func (s *Service) UpdateJob(ctx context.Context, id int, req *UpdateJobRequest) 
 		col string
 		o   Opt[string]
 		max int
-	}{{"department", req.Department, maxJobDeptLen}, {"base_location", req.BaseLocation, maxJobLocationLen}} {
+	}{{"department", req.Department, maxJobDeptLen}} {
 		v, ok, err := text(f.o, f.col, f.max)
 		if err != nil {
 			return nil, err
 		}
 		if ok {
 			sets = append(sets, colVal{f.col, v})
+		}
+	}
+	// The Base城市: the two channels are one field. Sending either changes both columns (a code empties the text
+	// and the other way round); sending both with a value is RECRUIT_CITY_CONFLICT.
+	if sel, ok, err := selectCity(req.BaseLocation.Set || req.DistrictCode.Set, req.DistrictCode.Value, req.BaseLocation.Value); err != nil {
+		return nil, err
+	} else if ok {
+		if sel.code != nil {
+			if err := s.checkDistrict(ctx, *sel.code); err != nil {
+				return nil, err
+			}
+		} else if sel.text != nil && utf8.RuneCountInString(*sel.text) > maxJobLocationLen {
+			return nil, tooLong("base_location", maxJobLocationLen, "工作地点不能超过 64 个字符")
+		}
+		old := citySelection{code: cur.DistrictCode}
+		if cur.BaseLocation != "" {
+			t := cur.BaseLocation
+			old.text = &t
+		}
+		if !sameCity(old, sel) {
+			sets = append(sets, colVal{"base_location", sel.text}, colVal{"district_code", sel.code})
 		}
 	}
 	if req.JobDescription.Set {

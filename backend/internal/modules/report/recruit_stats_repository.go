@@ -456,7 +456,7 @@ func (r *Repository) recruitFunnelCandidates(ctx context.Context, stage string, 
 	}
 	limit, offset := a.add(pageSize), a.add((page-1)*pageSize)
 	rows, err := r.pool.Query(ctx, `
-		SELECT c.id, c.name, c.phone, c.current_status, j.title, c.base_city
+		SELECT c.id, c.name, c.phone, c.current_status, j.title, COALESCE(c.base_city, '')
 		FROM candidates c LEFT JOIN job_vacancies j ON j.id = c.job_id
 		WHERE `+where+` ORDER BY c.created_at DESC, c.id DESC LIMIT `+limit+` OFFSET `+offset, a.vals...)
 	if err != nil {

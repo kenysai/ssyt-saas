@@ -382,6 +382,16 @@ export function EmployeeListPage() {
     return choices
   }
 
+  // Picking a workplace also answers the Base地 while nobody has answered it yet: a workplace sits in a city, and the
+  // person placed there usually is in it. What the reader chose - a district or a city typed in as 其他（手填）- is
+  // never overwritten, and 不设置 answers nothing.
+  const handleWorkplaceChange = (value: string) => {
+    const picked = allWorkplaces.find(w => String(w.id) === value)
+    const current = form.getFieldValue('city') as CityValue | undefined
+    const answered = (current?.code ?? null) !== null || (current?.text ?? '').trim() !== ''
+    if (picked?.district_code && !answered) form.setFieldValue('city', { code: picked.district_code, text: '' })
+  }
+
   // Active employee assets in DetailDrawer or Offboarding dialog
   // a new person starts on the overview
   useEffect(() => { setDrawerTab('overview') }, [selectedEmp?.id])
@@ -1718,6 +1728,7 @@ export function EmployeeListPage() {
                   style={NO_ITEM_MARGIN}
                 >
                   <AntSelect
+                    onChange={handleWorkplaceChange}
                     options={[
                       { value: '', label: t('employee.placeholder.workplaceNone'), type: undefined as WorkplaceType | undefined },
                       ...workplaceChoices().map((w) => ({ value: w.id, label: w.label, type: w.type })),

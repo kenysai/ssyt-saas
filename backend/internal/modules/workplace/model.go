@@ -16,6 +16,10 @@ type Workplace struct {
 	Name            string    `json:"name"`
 	Type            string    `json:"type"`    // TypeOwn (我司), TypeISV or TypeOnsite (驻场)
 	Address         string    `json:"address"` // optional, "" when none
+	// DistrictCode is the dictionary province/city the workplace sits in (a province on its own is allowed: 北京,
+	// 香港); DistrictName is how a reader writes it. The detailed address stays in Address.
+	DistrictCode    *string   `json:"district_code"`
+	DistrictName    *string   `json:"district_name,omitempty"`
 	IsActive        bool      `json:"is_active"`
 	EmployeeCount   int       `json:"employee_count"` // people employed today whose workplace it is
 	CreatedAt       time.Time `json:"created_at"`
@@ -44,6 +48,10 @@ type SaveWorkplaceRequest struct {
 	Type      *string `json:"type"`
 	Address   *string `json:"address"`
 	IsActive  *bool   `json:"is_active"`
+
+	// DistrictCode is the dictionary province/city of the workplace: omitted to leave it alone (PUT) or no code
+	// (POST), "" to clear it, otherwise the six-digit code of a live `districts` row. A stale one is refused.
+	DistrictCode *string `json:"district_code"`
 
 	// An omitted (or null) one keeps the current value on PUT and is "" on POST.
 	OfferSalaryStructure     *string `json:"offer_salary_structure"`

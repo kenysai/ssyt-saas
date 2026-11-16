@@ -9,7 +9,7 @@ import (
 
 // ListJobs handles GET /api/jobs.
 func (h *Handler) ListJobs(c *gin.Context) {
-	f := &JobFilter{Status: c.Query("status"), BaseLocation: c.Query("base_location")}
+	f := &JobFilter{Status: c.Query("status"), BaseLocation: c.Query("base_location"), DistrictCode: c.Query("district_code")}
 	n, set, ok := queryInt(c, "project_team_id")
 	if !ok {
 		return

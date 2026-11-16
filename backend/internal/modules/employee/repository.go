@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/dgt-saas/backend/internal/modules/allocation"
+	"github.com/dgt-saas/backend/internal/modules/district"
 	"github.com/dgt-saas/backend/internal/modules/employment"
 	"github.com/dgt-saas/backend/internal/pkg/sorting"
 	"github.com/dgt-saas/backend/internal/pkg/textkey"
@@ -947,31 +948,11 @@ func (r *Repository) districtExists(ctx context.Context, code string) (bool, err
 	return err == nil, err
 }
 
-// districtDisplayNames reads the display name of each dictionary code: "省 / 市" for a city, the name alone for a
-// province (北京, 香港). A row deleted after it was picked still answers, like a workplace: the Base地 of an
-// employee must not go blank because the dictionary moved on.
+// districtDisplayNames reads how a reader writes each dictionary code: "省 / 市" for a city, the name alone for a
+// province (北京, 香港). The one function lives in the district package, so the employee, candidate, vacancy and
+// workplace screens all show a stored code the same way.
 func (r *Repository) districtDisplayNames(ctx context.Context, codes []string) (map[string]string, error) {
-	names := make(map[string]string, len(codes))
-	if len(codes) == 0 {
-		return names, nil
-	}
-	rows, err := r.pool.Query(ctx, `
-		SELECT d.code, CASE WHEN p.code IS NULL THEN d.name ELSE p.name || ' / ' || d.name END
-		FROM districts d
-		LEFT JOIN districts p ON p.code = d.parent_code
-		WHERE d.code = ANY($1)`, codes)
-	if err != nil {
-		return nil, fmt.Errorf("failed to read district names: %w", err)
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var code, name string
-		if err := rows.Scan(&code, &name); err != nil {
-			return nil, fmt.Errorf("failed to scan district name: %w", err)
-		}
-		names[code] = name
-	}
-	return names, rows.Err()
+	return district.DisplayNames(ctx, r.pool, codes)
 }
 
 // loadDistricts fills emp.DistrictName for the given employees with one query.

@@ -1,5 +1,17 @@
-import { expect, test } from '@playwright/test'
-import { Api, gridRow, selectControl, pickOption, t, toast, uniq } from './helpers'
+import { expect, test, type Locator, type Page } from '@playwright/test'
+import { Api, gridRow, openMoreFilters, selectControl, pickOption, t, toast, uniq } from './helpers'
+
+// The Base城市 control, wherever it is drawn: the 省-市 picker (antd Cascader), whose box for 其他（手填）is named
+// apart from it (Base 城市 / 其他城市).
+const cityPicker = (scope: Page | Locator, label: string) => scope.getByRole('combobox', { name: label, exact: true })
+// Picking a district by name: 浙江 opens its cities beside it, 上海 is a municipality and an answer on its own.
+const pickCity = async (page: Page, picker: Locator, ...names: string[]) => {
+  if ((await picker.getAttribute('aria-expanded')) !== 'true') await picker.click()
+  const panel = page.locator('.ant-cascader-dropdown:not(.ant-select-dropdown-hidden)')
+  for (const name of names) await panel.getByTitle(name, { exact: true }).click()
+}
+// 更多筛选, open or not: its controls keep their DOM while it fades out.
+const filters = (page: Page) => page.locator('.ant-popover:not(.ant-popover-hidden)')
 
 test.describe('recruitment candidates', () => {
   let api: Api
@@ -36,6 +48,8 @@ test.describe('recruitment candidates', () => {
     await dialog.getByRole('combobox', { name: t('recruit.field.job_id') }).click()
     await pickOption(page, `${team.name} - ${job.title}`)
     await dialog.getByLabel(t('recruit.field.resume_text')).fill('five years of Go')
+    // the Base地 comes from the 省-市 dictionary: 上海 is a municipality, so the province itself is the whole answer
+    await pickCity(page, cityPicker(dialog, t('recruit.field.base_city')), '上海')
     await dialog.getByRole('button', { name: t('common.action.create') }).click()
     await expect(toast(page, t('recruit.toast.createSuccess'))).toBeVisible()
 
@@ -44,15 +58,27 @@ test.describe('recruitment candidates', () => {
     await expect(drawer).toBeVisible()
     await expect(drawer.getByText(job.title).first()).toBeVisible()
     await drawer.getByRole('button', { name: t('common.action.close') }).click()
-    const created = (await api.get<{ items: { id: number; name: string; current_status: string }[] }>(`/api/candidates?keyword=${name}`)).items[0]
+    const created = (await api.get<{ items: { id: number; name: string; current_status: string; district_code: string | null; base_city: string | null }[] }>(`/api/candidates?keyword=${name}`)).items[0]
     candidateIds.push(created.id)
     expect(created.current_status).toBe('待审')
+    // the code is the answer: the text channel beside it stays empty
+    expect(created.district_code).toBe('310000')
+    expect(created.base_city || null).toBeNull()
 
     // search: only the one with the name
     await page.getByPlaceholder(t('recruit.filter.searchKeyword')).fill(name)
     await page.getByPlaceholder(t('recruit.filter.searchKeyword')).press('Enter')
     await expect(gridRow(page, name)).toBeVisible()
     await expect(gridRow(page, other.name)).toHaveCount(0)
+    // the column shows the district by its name, not by the code
+    await expect(gridRow(page, name)).toContainText('上海')
+
+    // the city filter is a district of the dictionary: 浙江 holds nobody of that name, 上海 holds this one
+    await openMoreFilters(page, t('recruit.action.filter'))
+    await pickCity(page, cityPicker(filters(page), t('recruit.field.base_city')), '浙江')
+    await expect(gridRow(page, name)).toHaveCount(0)
+    await pickCity(page, cityPicker(filters(page), t('recruit.field.base_city')), '上海')
+    await expect(gridRow(page, name)).toBeVisible()
 
     // the status filter: nobody of that name is at a later stage
     await selectControl(page, t('recruit.filter.status')).click()

@@ -1,7 +1,7 @@
 import { Button, Form, Input, Modal, Select } from 'antd'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { useToast } from '@/components'
+import { CityField, EMPTY_CITY, cityFields, useToast, type CityValue } from '@/components'
 import { Box } from '@/ui'
 import { SOURCES, candidateApi, jobApi, type CandidateDetail, type Job } from '../api'
 import { errorMessage, listOf, sourceLabel } from '../utils'
@@ -19,13 +19,25 @@ interface CandidateFormValues {
   name: string
   phone: string
   email: string
-  base_city: string
+  city: CityValue
   job_id: string
   age: string
   years_of_experience: string
   expected_salary: string
   source: string
   resume_text: string
+}
+
+// The Base地 the form starts from: the district the record has, else the city typed by hand (「未知」is what a
+// candidate with no city was stored as, and it stays there like any other text).
+const cityOf = (candidate?: CandidateDetail): CityValue =>
+  candidate ? { code: candidate.district_code ?? null, text: candidate.district_code ? '' : candidate.base_city || '' } : { ...EMPTY_CITY }
+
+// What the 省-市 control sends: the code when a district was picked, else the text of 其他（手填） - and 「未知」when
+// nothing was filled, which is what a candidate without a city has always been stored as.
+function cityBody(value: CityValue) {
+  const fields = cityFields(value)
+  return fields.district_code ? fields : { base_city: fields.base_city || '未知' }
 }
 
 // Two fields to a row from `sm` up, one below it; the vacancy and the resume text take a whole row. The rows are
@@ -41,6 +53,8 @@ export function CandidateFormDialog({ candidate, onClose, onSaved }: CandidateFo
   // The fields live in the form: it holds the values, marks the name, the phone and the resume text when they are
   // empty, and hands over only a filled form.
   const [form] = Form.useForm<CandidateFormValues>()
+  // What the 省-市 control holds: the form owns the value, and the control is handed it and hands it back.
+  const cityValue = Form.useWatch('city', form) ?? EMPTY_CITY
 
   // Only a vacancy that is still hiring can be picked; the one the candidate already has stays in the list.
   const { data: jobsRes } = useQuery({ queryKey: ['jobs', 'open'], queryFn: () => jobApi.list({ status: '招聘中' }) })
@@ -59,7 +73,7 @@ export function CandidateFormDialog({ candidate, onClose, onSaved }: CandidateFo
         name: values.name.trim(),
         phone: values.phone.trim(),
         email: values.email.trim() || null,
-        base_city: values.base_city.trim() || '未知',
+        ...cityBody(values.city),
         age: toNumber(values.age),
         years_of_experience: toNumber(values.years_of_experience),
         expected_salary: values.expected_salary.trim(),
@@ -110,7 +124,7 @@ export function CandidateFormDialog({ candidate, onClose, onSaved }: CandidateFo
           name: candidate?.name ?? '',
           phone: candidate?.phone ?? '',
           email: candidate?.email ?? '',
-          base_city: candidate?.base_city ?? '',
+          city: cityOf(candidate),
           job_id: candidate?.job_id ? String(candidate.job_id) : '',
           age: candidate?.age != null ? String(candidate.age) : '',
           years_of_experience: candidate?.years_of_experience != null ? String(candidate.years_of_experience) : '',
@@ -129,8 +143,13 @@ export function CandidateFormDialog({ candidate, onClose, onSaved }: CandidateFo
           <Form.Item name="email" label={t('recruit.field.email')}>
             <Input />
           </Form.Item>
-          <Form.Item name="base_city" label={t('recruit.field.base_city')}>
-            <Input />
+          <Form.Item name="city" label={t('recruit.field.base_city')}>
+            {/* 省 → 市 from the dictionary, or 其他（手填） with the city typed into the box under it. */}
+            <CityField
+              label={t('recruit.field.base_city')}
+              value={cityValue}
+              onChange={(city) => form.setFieldValue('city', city)}
+            />
           </Form.Item>
           <Box sx={WIDE}>
             <Form.Item

@@ -1,8 +1,18 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { Api, gridRow, pickOption, selectBox, t, toast, uniq } from './helpers'
 
-interface WorkplaceRow { id: number; name: string; type: string; company_id: number | null; client_id: number | null; address: string; is_active: boolean; employee_count: number }
+interface WorkplaceRow { id: number; name: string; type: string; company_id: number | null; client_id: number | null; district_code: string | null; district_name?: string | null; address: string; is_active: boolean; employee_count: number }
 interface CityRow { id: number; name: string; is_active: boolean }
+
+// The workplace's 城市: the 省-市 picker (antd Cascader). Picking a district by name: 浙江 opens its cities beside it,
+// 上海 is a municipality and an answer on its own.
+const cityPicker = (scope: Page | Locator) => scope.getByRole('combobox', { name: t('workplace.field.city'), exact: true })
+const cityBox = (scope: Page | Locator) => scope.locator('.ant-cascader')
+const pickCity = async (page: Page, picker: Locator, ...names: string[]) => {
+  if ((await picker.getAttribute('aria-expanded')) !== 'true') await picker.click()
+  const panel = page.locator('.ant-cascader-dropdown:not(.ant-select-dropdown-hidden)')
+  for (const name of names) await panel.getByTitle(name, { exact: true }).click()
+}
 
 // 系统设置 → 组织与数据 → 职场 / Base地
 test.describe('workplaces (system settings)', () => {
@@ -37,7 +47,7 @@ test.describe('workplaces (system settings)', () => {
     await pickOption(page, companyName)
   }
 
-  test('create with an address, edit (moving it to another company), refuse a duplicate name, and a workplace in use cannot be deleted', async ({ page }) => {
+  test('create with a province and a city and an address, edit (moving it to another company), refuse a duplicate name, and a workplace in use cannot be deleted', async ({ page }) => {
     const company = await makeCompany('WpCo')
     const name = uniq('Wp')
     await openWorkplaces(page, company.name)
@@ -48,28 +58,33 @@ test.describe('workplaces (system settings)', () => {
     let dialog = page.getByRole('dialog')
     await expect(selectBox(dialog, t('workplace.field.company'))).toContainText(company.name) // the toolbar filter is the starting choice
     await dialog.getByLabel(t('workplace.field.name')).fill(name)
+    await pickCity(page, cityPicker(dialog), '浙江', '杭州')
     await dialog.getByLabel(t('workplace.field.address')).fill('浦东新区世纪大道 1 号')
     await dialog.getByRole('button', { name: t('common.action.save') }).click()
     await expect(toast(page, t('workplace.toast.createSuccess'))).toBeVisible()
     const row = gridRow(page, name)
+    await expect(row).toContainText('浙江 / 杭州')
     await expect(row).toContainText('浦东新区世纪大道 1 号')
     await expect(row).toContainText(company.name)
     await expect(row).toContainText(t('workplace.status.active'))
     const [created] = await api.get<WorkplaceRow[]>(`/api/workplaces?company_id=${company.id}`)
     workplaceIds.push(created.id)
-    expect(created).toMatchObject({ name, type: 'own', address: '浦东新区世纪大道 1 号', is_active: true })
+    expect(created).toMatchObject({ name, type: 'own', district_code: '330100', district_name: '浙江 / 杭州', address: '浦东新区世纪大道 1 号', is_active: true })
 
-    // edit: the owner may move to another company
+    // edit: the owner may move to another company, and the city is read back into the picker and can move
     await row.getByRole('button', { name: t('workplace.action.edit') }).click()
     dialog = page.getByRole('dialog')
     await expect(selectBox(dialog, t('workplace.field.company'))).toContainText(company.name)
+    await expect(cityBox(dialog)).toContainText('浙江 / 杭州')
+    await pickCity(page, cityPicker(dialog), '浙江', '绍兴')
     await dialog.getByLabel(t('workplace.field.address')).fill('浦东新区世纪大道 2 号')
     await dialog.getByRole('switch', { name: t('workplace.field.active') }).click()
     await dialog.getByRole('button', { name: t('common.action.save') }).click()
     await expect(toast(page, t('workplace.toast.updateSuccess'))).toBeVisible()
+    await expect(row).toContainText('浙江 / 绍兴')
     await expect(row).toContainText('浦东新区世纪大道 2 号')
     await expect(row).toContainText(t('workplace.status.inactive'))
-    expect(await api.get<WorkplaceRow[]>(`/api/workplaces?company_id=${company.id}`)).toMatchObject([{ address: '浦东新区世纪大道 2 号', is_active: false }])
+    expect(await api.get<WorkplaceRow[]>(`/api/workplaces?company_id=${company.id}`)).toMatchObject([{ district_code: '330600', address: '浦东新区世纪大道 2 号', is_active: false }])
 
     // the same name in the same company is refused, and the dialog stays open
     await page.getByRole('button', { name: t('workplace.action.add') }).click()

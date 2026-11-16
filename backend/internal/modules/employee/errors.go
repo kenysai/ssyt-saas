@@ -48,7 +48,7 @@ var (
 
 	// The Base地 may be a dictionary city (district_code) or a hand-typed text (base_city), never both; a code that
 	// names no live row of the dictionary (000236) is refused rather than stored for a display that would be empty.
-	ErrEmployeeCityConflict    = apperrors.Def(http.StatusBadRequest, "EMPLOYEE_CITY_CONFLICT", "Base 地与手填城市只能填一个")
+	ErrEmployeeCityConflict    = apperrors.Def(http.StatusBadRequest, "EMPLOYEE_CITY_CONFLICT", "城市与手填城市只能填一个")
 	ErrEmployeeDistrictUnknown = apperrors.Def(http.StatusBadRequest, "EMPLOYEE_DISTRICT_UNKNOWN", "所选城市不存在")
 )
 

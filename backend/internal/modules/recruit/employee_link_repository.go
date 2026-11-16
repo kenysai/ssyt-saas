@@ -33,7 +33,7 @@ func (r *Repository) linkRow(ctx context.Context, q Querier, id int) (*linkRow, 
 	conds := []string{"c.id = " + a.Add(id), ownerCond(ctx, "c", &a), NotDeleted("c")}
 	row := &linkRow{}
 	err := q.QueryRow(ctx, `
-		SELECT c.id, c.name, c.phone, c.email, c.current_status, c.candidate_scope, c.base_city,
+		SELECT c.id, c.name, c.phone, c.email, c.current_status, c.candidate_scope, COALESCE(c.base_city, ''),
 		       COALESCE(j.title, ''), t.project_id, c.employee_id
 		FROM candidates c
 		LEFT JOIN job_vacancies j ON j.id = c.job_id

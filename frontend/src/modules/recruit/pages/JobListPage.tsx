@@ -94,7 +94,13 @@ export function JobListPage() {
       ),
     },
     { field: 'project_team_name', headerName: t('recruit.column.team'), width: 150 },
-    { field: 'base_location', headerName: t('recruit.column.base'), width: 96 },
+    {
+      field: 'base_location',
+      headerName: t('recruit.column.base'),
+      width: 110,
+      // A district is shown by the name the server composes (浙江 / 无锡); a city typed by hand by what was typed.
+      renderCell: ({ row }) => row.district_name || row.base_location,
+    },
     { field: 'headcount', headerName: t('recruit.column.headcount'), width: 76 },
     { field: 'candidate_count', headerName: t('recruit.column.candidateCount'), width: 84 },
     { field: 'onboarded_count', headerName: t('recruit.column.onboardedCount'), width: 84 },

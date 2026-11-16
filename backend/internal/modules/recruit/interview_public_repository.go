@@ -18,7 +18,7 @@ func (r *Repository) FindFeedbackTarget(ctx context.Context, token string) (*fee
 	t := &feedbackTarget{}
 	err := r.pool.QueryRow(ctx, `
 		SELECT i.id, i.candidate_id, i.round_number, i.appointment_time, i.interviewer_name, i.feedback_token_expiry,
-		       i.feedback_submitted_at, c.name, c.base_city, c.years_of_experience, c.education, c.work_experience,
+		       i.feedback_submitted_at, c.name, COALESCE(c.base_city, ''), c.years_of_experience, c.education, c.work_experience,
 		       c.project_experience, c.ai_parsed_info, c.interview_question_bank, j.title, tm.name
 		FROM interviews i
 		JOIN candidates c ON c.id = i.candidate_id
