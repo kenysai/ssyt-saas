@@ -37,10 +37,29 @@ export function HrPerformanceTab() {
   const failed = loadFailed(isError, res)
   const windowLabel = days === 3650 ? t('recruitReport.filter.windowAll') : t('recruitReport.filter.windowDays', { count: days })
 
+  // Eleven columns of numbers say who is producing only to someone who reads all of them; the first of them carries a
+  // bar against the busiest recruiter, so the row that is doing the work is the row that looks longest.
+  const busiest = Math.max(...(data?.rows ?? []).map((r) => r.new_resumes), 0)
   const num = (field: keyof HRPerfRow, headerName: string, width = 96): ColumnDef<HRPerfRow> => ({ field, headerName, width, type: 'number' })
   const columns: ColumnDef<HRPerfRow>[] = [
     { field: 'user_name', headerName: t('recruitReport.column.hr'), flex: 1, minWidth: 140 },
-    num('new_resumes', t('recruitReport.column.newResumes'), 100),
+    {
+      field: 'new_resumes',
+      headerName: t('recruitReport.column.newResumes'),
+      width: 150,
+      type: 'number',
+      renderCell: (params) => {
+        const n = Number(params.value) || 0
+        return (
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, justifyContent: 'flex-end' }}>
+            <Box sx={{ width: 48, height: 6, borderRadius: 3, bgcolor: 'action.hover', overflow: 'hidden', flexShrink: 0 }}>
+              <Box sx={{ height: '100%', width: `${busiest > 0 && n > 0 ? Math.max((n / busiest) * 100, 6) : 0}%`, bgcolor: 'primary.main' }} />
+            </Box>
+            <Text variant="caption">{n}</Text>
+          </Box>
+        )
+      },
+    },
     num('new_resumes_pool', t('recruitReport.column.newPool'), 120),
     num('interviews_scheduled', t('recruitReport.column.interviewsScheduled'), 100),
     num('offers_sent', t('recruitReport.column.offersSent'), 80),
