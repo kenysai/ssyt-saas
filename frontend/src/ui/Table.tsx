@@ -17,11 +17,16 @@ const CELL = {
   fontVariantNumeric: 'tabular-nums',
 } as const
 const ROW_HEIGHT = 44
+const HEAD_HEIGHT = 45
+// The header is what AntDataTable draws (theme/antdTheme.ts, components.Table): no band behind it, a 1px rule in
+// grey.100 under it, and one line of 19.5px text on 12px of padding = 45px. A sticky header has to paint its own
+// ground, or the rows scroll through it, so it takes the card's white instead of a grey.
 const HEAD = {
   ...CELL,
+  borderColor: 'grey.100',
   fontWeight: 600,
   color: 'text.secondary',
-  bgcolor: 'grey.50',
+  bgcolor: 'background.paper',
   position: 'sticky',
   top: 0,
   zIndex: 1,
@@ -50,7 +55,7 @@ export function Th({
     {
       ...rest,
       scope: 'col',
-      className: cx(sxClass(HEAD), sxClass({ textAlign: align, height: ROW_HEIGHT }), sxClass(sx), className),
+      className: cx(sxClass(HEAD), sxClass({ textAlign: align, height: HEAD_HEIGHT }), sxClass(sx), className),
     },
     children,
   )
