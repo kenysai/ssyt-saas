@@ -4162,6 +4162,7 @@
       "title": "Recruitment funnel",
       "weeklyTitle": "This week's funnel",
       "share": "{{count}} · {{rate}}% of intake",
+      "step": "Step {{pct}}%",
       "reached": "✓ {{count}} got this far",
       "lost": "✗ {{count}} {{label}} ({{pct}}%)",
       "noLoss": "Nobody lost at this step",

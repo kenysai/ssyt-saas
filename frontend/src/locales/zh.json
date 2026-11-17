@@ -4129,6 +4129,7 @@
       "title": "招聘漏斗转化",
       "weeklyTitle": "本周招聘漏斗",
       "share": "{{count}} 人 · 占入库 {{rate}}%",
+      "step": "环节 {{pct}}%",
       "reached": "✓ {{count}} 人走到这一步",
       "lost": "✗ {{count}} 人{{label}}（{{pct}}%）",
       "noLoss": "本环节无流失",

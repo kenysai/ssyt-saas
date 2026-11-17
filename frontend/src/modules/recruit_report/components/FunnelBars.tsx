@@ -47,9 +47,18 @@ export function FunnelBars({ funnel, onOpen }: FunnelBarsProps) {
           <Box key={f.stage}>
             <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', mb: 0.25 }}>
               <Text variant="body2" sx={{ fontWeight: 600 }}>{t(`recruitReport.stage.${f.stage}`)}</Text>
-              <Text variant="caption" color="text.secondary">
-                {t('recruitReport.funnel.share', { count: f.count, rate: f.rate_pct.toFixed(1) })}
-              </Text>
+              <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 0.75 }}>
+                <Text variant="caption" color="text.secondary">
+                  {t('recruitReport.funnel.share', { count: f.count, rate: f.rate_pct.toFixed(1) })}
+                </Text>
+                {/* How much of the level above this one came through: the share beside it is of the first level, which
+                    says how far the funnel has come, not where it is losing people. */}
+                {i > 0 && (funnel[i - 1]?.count ?? 0) > 0 && (
+                  <Text variant="caption" color="text.secondary">
+                    {t('recruitReport.funnel.step', { pct: ((f.count / funnel[i - 1].count) * 100).toFixed(1) })}
+                  </Text>
+                )}
+              </Box>
             </Box>
             <Box sx={{ height: 20, borderRadius: 1, bgcolor: 'action.hover', overflow: 'hidden' }}>
               <Box
