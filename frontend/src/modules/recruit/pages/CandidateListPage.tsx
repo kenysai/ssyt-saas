@@ -341,7 +341,8 @@ export function CandidateListPage() {
               { value: '', label: t('recruit.filter.allStatuses') },
               ...CANDIDATE_STATUSES.map((s) => ({ value: s, label: statusLabel(t, s) })),
             ]}
-            style={{ width: 120 }}
+            // wide enough for its own name inside the box plus the longest value: at 120 the value was cut to 全部状…
+            style={{ width: 150 }}
           />
           <FilterInput
             label={t('recruit.filter.searchKeyword')}
