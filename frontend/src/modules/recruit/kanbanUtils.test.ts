@@ -8,8 +8,8 @@ const cand = (over: Partial<CandidateListItem> = {}): CandidateListItem =>
   ({ id: ++seq, name: `候选人${seq}`, phone: `1380000${String(seq).padStart(4, '0')}`, current_status: '待审', ai_match_score: 0, job_id: 7, project_team_id: 1, ...over }) as CandidateListItem
 
 describe('the stages of the board', () => {
-  it('are the four from "to review" to "pending offer"', () => {
-    expect(KANBAN_STATUSES).toEqual(['待审', '待约面', '面试中', '待录用'])
+  it('are the four from "to review" to "pending offer", and the column a rejected candidate lands in', () => {
+    expect(KANBAN_STATUSES).toEqual(['待审', '待约面', '面试中', '待录用', '淘汰'])
   })
 })
 
@@ -42,7 +42,9 @@ describe('bucketByStatus', () => {
     expect(Object.keys(buckets)).toEqual(KANBAN_STATUSES)
     expect(buckets['面试中']).toHaveLength(1)
     expect(buckets['待审']).toEqual([])
-    expect(Object.values(buckets).flat()).toHaveLength(1)
+    // 淘汰 has a column of its own now, so a rejected candidate is on the board rather than gone from it
+    expect(buckets['淘汰']).toHaveLength(1)
+    expect(Object.values(buckets).flat()).toHaveLength(2)
   })
 
   it('orders "to review" by the AI score, highest first, and the others as the server sent them', () => {
