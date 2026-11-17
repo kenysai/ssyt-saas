@@ -586,10 +586,11 @@ export function AppLayout() {
             p: { xs: 1.5, sm: 2 },
             bgcolor: '#fff',
             borderRadius: '16px',
-            // A hairline plus a two-layer shadow: the line holds the card's edge against a grey page
-            // of almost the same value, and the shadow gives it the lift the sidebar no longer does.
-            border: '1px solid rgba(24,24,27,0.06)',
-            boxShadow: '0 1px 3px 0 rgba(16,24,40,0.08), 0 8px 24px -4px rgba(16,24,40,0.18)',
+            // A hairline plus a two-layer shadow: the line holds the card's edge against a grey page of almost the same
+            // value, and the shadow gives it the lift the sidebar no longer does. The line is a 0-blur ring of the
+            // shadow, not a border: a border would take 1px of the box and push every page 17px from the edge
+            // instead of the 16px the padding says (see e2e/layout-padding.spec.ts).
+            boxShadow: '0 0 0 1px rgba(24,24,27,0.06), 0 1px 3px 0 rgba(16,24,40,0.08), 0 8px 24px -4px rgba(16,24,40,0.18)',
             overflow: 'auto',
           }}
         >

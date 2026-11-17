@@ -204,7 +204,10 @@ export function AntDataTable<R extends object>({
   }
 
   const scrollX = columns.reduce((sum, column) => sum + widthFor(column), 0)
-  const scrollY = bodyHeight > 0 ? Math.max(bodyHeight - 108, 160) : undefined
+  // What the body leaves for the rest of the table: the header (45), the pager (28) and the 16px between them. The
+  // pager has no margin below it (see bodyClass), so the area ends where the pager ends.
+  const CHROME_HEIGHT = 45 + 28 + 16
+  const scrollY = bodyHeight > 0 ? Math.max(bodyHeight - CHROME_HEIGHT, 160) : undefined
   // One row height for every list table, and numbers in a column line up (tabular figures), which they
   // do not in a proportional face.
   const bodyClass = sxClass({
@@ -224,6 +227,10 @@ export function AntDataTable<R extends object>({
     // page. Pinning a floor at the same height keeps the body the size of the area, so the pager stays
     // at the bottom whatever the row count.
     '& .ant-table-body': { minHeight: 'var(--table-body-height)' },
+    // The pager sits flush with the bottom of its area. antd gives it 16px above and below, and the one below stacked
+    // on the panel's own 16px, so a table ended 36px from the card's edge while the filter row began 17px from it.
+    // The page margin is the panel's alone (AppLayout); nothing inside adds to it.
+    '& .ant-table-pagination.ant-pagination': { marginBottom: 0 },
     '& .ant-table-tbody > tr > td': {
       height: rowHeight ?? ROW_HEIGHT,
       ...(rowHeight ? { paddingTop: 6, paddingBottom: 6 } : {}),
