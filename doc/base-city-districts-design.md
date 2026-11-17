@@ -26,7 +26,7 @@ CREATE UNIQUE INDEX idx_districts_unique ON districts (parent_code, text_key(nam
 
 - **主键就是区划码**（`code`），所以「存 code」是直接存这个键，不需要另加自增 id。
 - 数据集：**34 个省级 + 342 个地级市**，生成一次、以一条 `INSERT` 写进 migration（不是运行时依赖）。
-- **没有拼音列**：数据集不含拼音，而需要在英文界面用拼音搜索的也是少数——先不做，搜索按中文名（antd `Cascader` 自带）。真要拼音可后加一列，不涉及结构变化。
+- **`en_name` 已有**（migration 000243）：英文界面显示的城市名，绝大多数是拼音（Hangzhou、Shijiazhuang），英文另有叫法的 19 个地名单独写（Hong Kong、Macao、Taiwan、Inner Mongolia、Tibet、Shaanxi、Xi'an、Lu'an、Hohhot、Urumqi、Lhasa、Harbin、Taipei、New Taipei、Taichung、Kaohsiung、Keelung、Hsinchu、Chiayi）；超过四个字的自治州/地区留空，界面回落中文。生成方式与例外表写在迁移头部。
 - 直辖市（北京/天津/上海/重庆）与**香港/澳门**只有 level 1（允许只选到这一级）；**台湾有 9 个市级行**。
 - 名称去尾缀：城市去「市」（石家庄市 → 石家庄），省级去省/市/自治区/特别行政区并连同民族修饰（内蒙古自治区 → 内蒙古、广西壮族自治区 → 广西）；**地区/自治州/盟 保留全名**（阿坝藏族羌族自治州、大兴安岭地区）。
 - 同名不冲突：「吉林」既是省 220000 又是其下的市 220200，唯一性规则是 (parent_code, 名称)。

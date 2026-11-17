@@ -9,13 +9,14 @@ import { CITY_NONE, EMPTY_CITY, cityFields, type CityValue } from './cityValue'
 
 // The dictionary as the API answers it: provinces, the cities under them, and a municipality with no cities of its own.
 const districts: District[] = [
-  { code: '110000', name: '北京', level: 1, parent_code: null },
-  { code: '330000', name: '浙江', level: 1, parent_code: null },
-  { code: '330100', name: '杭州', level: 2, parent_code: '330000' },
-  { code: '330200', name: '宁波', level: 2, parent_code: '330000' },
-  { code: '440000', name: '广东', level: 1, parent_code: null },
-  { code: '440100', name: '广州', level: 2, parent_code: '440000' },
-  { code: '810000', name: '香港', level: 1, parent_code: null },
+  { code: '110000', name: '北京', en_name: 'Beijing', level: 1, parent_code: null },
+  { code: '330000', name: '浙江', en_name: 'Zhejiang', level: 1, parent_code: null },
+  { code: '330100', name: '杭州', en_name: 'Hangzhou', level: 2, parent_code: '330000' },
+  { code: '330200', name: '宁波', en_name: 'Ningbo', level: 2, parent_code: '330000' },
+  { code: '440000', name: '广东', en_name: 'Guangdong', level: 1, parent_code: null },
+  { code: '440100', name: '广州', en_name: 'Guangzhou', level: 2, parent_code: '440000' },
+  // the English column is empty for the names that read better in their own language
+  { code: '810000', name: '香港', en_name: '', level: 1, parent_code: null },
 ]
 
 beforeEach(() => {
@@ -164,5 +165,22 @@ describe('CityField', () => {
     expect(cityFields({ code: null, text: '  ' })).toEqual({})
     // an edit says "no Base地" by sending the empty pair; a create says it by sending nothing
     expect(cityFields({ code: null, text: '' }, true)).toEqual({ district_code: null, base_city: '' })
+  })
+
+  it('offers the English name in the English interface, and the Chinese one where there is none', async () => {
+    // The app's own i18n: the English bundle is not loaded by the test setup, only Chinese (as in utils/list.test.ts).
+    const { default: i18n } = await import('i18next')
+    const { default: en } = await import('@/locales/en.json')
+    i18n.addResourceBundle('en', 'translation', en, true, true)
+    await i18n.changeLanguage('en')
+    try {
+      renderWithProviders(<Field />)
+      await openPicker()
+      expect(await screen.findByTitle('Zhejiang')).toBeInTheDocument()
+      // 香港 has no English name, so the Chinese one is offered rather than an empty row
+      expect(screen.getByTitle('香港')).toBeInTheDocument()
+    } finally {
+      await i18n.changeLanguage('zh')
+    }
   })
 })
