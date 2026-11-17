@@ -16,6 +16,7 @@ import { useAuthStore } from '@/store/authStore'
 import { apiErrorMessage } from '@/utils/apiError'
 import { formatDate } from '@/utils/date'
 import { listJoin } from '@/utils/list'
+import { clientLabel } from '@/components'
 
 interface DeptDetailPanelProps {
   departmentId?: number
@@ -150,7 +151,9 @@ export function DeptDetailPanel({ departmentId, departmentName, department, depa
       map[Number(empId)] = Object.values(byClient)
         .map((cert) => ({
           level: cert.level,
-          source: cert.client?.name || t('org.deptDetail.cert.clientFallback', { id: cert.client_id }),
+          // The short name the client is kept under, as everywhere else (the full legal name is a tooltip away in
+          // the client's own screens); a client without one keeps its full name.
+          source: clientLabel(cert.client?.short_name, cert.client?.name) || t('org.deptDetail.cert.clientFallback', { id: cert.client_id }),
           sourceType: 'client' as const,
           certifiedAt: cert.certified_at,
         }))

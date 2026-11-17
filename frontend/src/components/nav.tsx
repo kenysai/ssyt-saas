@@ -5,11 +5,11 @@ import {
   ContactsOutlined,
   ControlOutlined,
   DashboardOutlined,
-  FolderOutlined,
+  FolderIcon,
   InboxOutlined,
-  SettingOutlined,
-  SolutionOutlined,
-  TeamOutlined,
+  PeopleIcon,
+  RecruitIcon,
+  SettingsSuggestIcon,
   ToolOutlined,
 } from '@/ui/icons'
 import { tools, type ToolDef } from '@/modules/tools/registry'
@@ -48,7 +48,7 @@ export const menuGroups: MenuGroupDef[] = [
     key: 'org',
     labelKey: 'nav.groupOrg',
     items: [
-      { key: '/employees', icon: <TeamOutlined aria-hidden />, labelKey: 'nav.employees', menuCode: 'menu:employees' },
+      { key: '/employees', icon: <PeopleIcon aria-hidden />, labelKey: 'nav.employees', menuCode: 'menu:employees' },
       { key: '/departments', icon: <BankOutlined aria-hidden />, labelKey: 'nav.departments', menuCode: 'menu:departments' },
     ],
   },
@@ -58,7 +58,7 @@ export const menuGroups: MenuGroupDef[] = [
     items: [
       {
         key: '/projects',
-        icon: <FolderOutlined aria-hidden />,
+        icon: <FolderIcon aria-hidden />,
         labelKey: 'nav.projects',
         menuCode: 'menu:projects',
         children: [
@@ -87,7 +87,7 @@ export const menuGroups: MenuGroupDef[] = [
     items: [
       {
         key: 'hr-recruit',
-        icon: <SolutionOutlined aria-hidden />,
+        icon: <RecruitIcon aria-hidden />,
         labelKey: 'nav.hr',
         menuCode: 'menu:hr',
         to: '/hr/candidates',
@@ -175,7 +175,7 @@ export const menuGroups: MenuGroupDef[] = [
   {
     key: 'system',
     labelKey: 'nav.groupSystem',
-    items: [{ key: '/system-settings', icon: <SettingOutlined aria-hidden />, labelKey: 'nav.systemSettings', menuCode: 'menu:system-settings' }],
+    items: [{ key: '/system-settings', icon: <SettingsSuggestIcon aria-hidden />, labelKey: 'nav.systemSettings', menuCode: 'menu:system-settings' }],
   },
 ]
 

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { InfoCircleOutlined } from '@/ui/icons'
+import { InfoOutlinedIcon } from '@/ui/icons'
 import { Tooltip } from 'antd'
 import palette from '@/theme/palette'
 
@@ -9,7 +9,7 @@ import palette from '@/theme/palette'
 export function InfoHint({ title }: { title: ReactNode }) {
   return (
     <Tooltip title={title}>
-      <InfoCircleOutlined
+      <InfoOutlinedIcon
         data-testid="info-hint"
         aria-hidden
         style={{ fontSize: 14, color: palette.text.secondary, marginLeft: 4, verticalAlign: 'middle', cursor: 'help' }}

@@ -15,6 +15,7 @@ import type { FormDraft, ItemDraft } from '../draft'
 import { computeTotals, formatMoney, parseHundredths } from '../calc'
 import { draftFromInvoice, filterParties, findParty, initialForm, newItem } from '../draft'
 import { useFormValues } from '@/hooks/useFormValues'
+import { clientLabel } from '@/components'
 
 // MUI's 12-column grid as plain CSS: two and three fields to a row from `sm` and `md` up, one below.
 const GRID: Sx = { display: 'grid', gridTemplateColumns: 'repeat(12, minmax(0, 1fr))', columnGap: 2, rowGap: 2 }
@@ -543,7 +544,7 @@ export function InvoiceForm({ copyFrom }: { copyFrom?: InvoiceDetail }) {
         >
           <Form.Item name="project_id" label={t('projectLink.selectProject')}>
             <Select
-              options={projectList.map((p) => ({ value: String(p.id), label: `${p.name} ${p.client?.name ? `(${p.client.name})` : ''}` }))}
+              options={projectList.map((p) => ({ value: String(p.id), label: `${p.name} ${p.client?.name ? `(${clientLabel(p.client.short_name, p.client.name)})` : ''}` }))}
             />
           </Form.Item>
           <Form.Item name="month" label={t('projectLink.selectMonth')}>

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Alert, Button, Spin, Tooltip } from 'antd'
-import { DownloadOutlined, ReloadOutlined } from '@/ui/icons'
+import { DownloadIcon, RefreshIcon } from '@/ui/icons'
 import { useTranslation } from 'react-i18next'
 import { ListPageShell } from '@/components'
 import { FilterSelect } from '@/components/antd/FilterControls'
@@ -46,7 +46,7 @@ export function ReportLayout({
         <>
           {onRefresh && (
             <Tooltip title={t('common.action.refresh')}>
-              <Button size="small" type="text" onClick={onRefresh} aria-label={t('common.action.refresh')} icon={<ReloadOutlined aria-hidden />} />
+              <Button size="small" type="text" onClick={onRefresh} aria-label={t('common.action.refresh')} icon={<RefreshIcon aria-hidden />} />
             </Tooltip>
           )}
           {onFormatChange && (
@@ -61,7 +61,7 @@ export function ReportLayout({
           )}
           {onExport && (
             <Button
-              icon={exportLoading ? <Spin size="small" /> : <DownloadOutlined aria-hidden />}
+              icon={exportLoading ? <Spin size="small" /> : <DownloadIcon aria-hidden />}
               onClick={onExport}
               disabled={exportLoading}
             >

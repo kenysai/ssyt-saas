@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Button } from 'antd'
-import { CloseOutlined } from '@/ui/icons'
+import { CloseIcon } from '@/ui/icons'
 import { useTranslation } from 'react-i18next'
 import { Box, Text } from '@/ui'
 import palette from '@/theme/palette'
@@ -71,7 +71,7 @@ export function SelectionBar({ count, onClear, children }: SelectionBarProps) {
         <Button
           type="text"
           size="small"
-          icon={<CloseOutlined aria-hidden />}
+          icon={<CloseIcon aria-hidden />}
           aria-label={t('common.batch.clearSelection')}
           onClick={onClear}
           style={{ color: palette.text.secondary, minWidth: 'auto', paddingInline: 8, height: 28 }}

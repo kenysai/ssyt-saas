@@ -2,7 +2,7 @@ import { useCallback, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Button, Checkbox, Form, Input, Modal, Tag, Tooltip } from 'antd'
-import { DeleteOutlined, EditOutlined, PlusOutlined } from '@/ui/icons'
+import { AddIcon, DeleteIcon, EditIcon } from '@/ui/icons'
 import type { ColumnDef } from '@/components/table/types'
 import { ConfirmDialog, DataTable, useToast } from '@/components'
 import { Box, Text, type Sx } from '@/ui'
@@ -96,10 +96,10 @@ export function SellerManager() {
       field: 'actions', headerName: t('invoice.column.actions'), width: 80, sortable: false,
       renderCell: (params) => (
         <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
-          <Button type="text" size="small" title={t('invoice.action.editSeller')} aria-label={t('invoice.action.editSeller')} onClick={() => openEdit(params.row)} icon={<EditOutlined aria-hidden />} />
+          <Button type="text" size="small" title={t('invoice.action.editSeller')} aria-label={t('invoice.action.editSeller')} onClick={() => openEdit(params.row)} icon={<EditIcon aria-hidden />} />
           <Tooltip title={params.row.is_default ? t('invoice.message.defaultSellerHint') : t('invoice.action.deleteSeller')}>
             <span>
-              <Button type="text" size="small" danger disabled={params.row.is_default} aria-label={t('invoice.action.deleteSeller')} onClick={() => setDeleting(params.row)} icon={<DeleteOutlined aria-hidden />} />
+              <Button type="text" size="small" danger disabled={params.row.is_default} aria-label={t('invoice.action.deleteSeller')} onClick={() => setDeleting(params.row)} icon={<DeleteIcon aria-hidden />} />
             </span>
           </Tooltip>
         </Box>
@@ -110,7 +110,7 @@ export function SellerManager() {
   return (
     <Box>
       <Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 2 }}>
-        <Button type="primary" icon={<PlusOutlined aria-hidden />} onClick={openCreate}>{t('invoice.action.newSeller')}</Button>
+        <Button type="primary" icon={<AddIcon aria-hidden />} onClick={openCreate}>{t('invoice.action.newSeller')}</Button>
       </Box>
       <Box sx={{ height: 420 }}>
         <DataTable rows={sellers} columns={columns} loading={isFetching} hideFooter />

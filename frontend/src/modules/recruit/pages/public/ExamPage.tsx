@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Alert, Button, Modal, Spin } from 'antd'
-import { ClockCircleOutlined, FullscreenOutlined, ICON_SIZE, SafetyCertificateOutlined, SendOutlined } from '@/ui/icons'
+import { ClockIcon, FullscreenOutlined, ICON_SIZE, SafetyCertificateOutlined, SendIcon } from '@/ui/icons'
 import { useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { PublicLayout } from '@/layouts/PublicLayout'
@@ -124,7 +124,7 @@ export function ExamPage() {
                 data-testid="exam-countdown"
                 sx={{ display: 'flex', alignItems: 'center', gap: 0.5, fontWeight: 600, fontVariantNumeric: 'tabular-nums', color: s.remaining <= URGENT_SECONDS ? 'error.main' : 'text.primary' }}
               >
-                <ClockCircleOutlined aria-hidden style={{ fontSize: ICON_SIZE.xl }} />
+                <ClockIcon aria-hidden style={{ fontSize: ICON_SIZE.xl }} />
                 {formatClock(s.remaining)}
               </Box>
             )}
@@ -149,7 +149,7 @@ export function ExamPage() {
               type="primary"
               disabled={s.submitting}
               onClick={() => setConfirming(true)}
-              icon={s.submitting ? <Spin size="small" /> : <SendOutlined aria-hidden />}
+              icon={s.submitting ? <Spin size="small" /> : <SendIcon aria-hidden />}
             >
               {s.submitting ? t('recruit.exam.public.submitting') : t('recruit.exam.public.submit')}
             </Button>

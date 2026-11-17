@@ -19,19 +19,19 @@ import {
   TreeSelect as AntTreeSelect,
 } from 'antd'
 import {
-  DeleteOutlined,
-  DownloadOutlined,
-  EditOutlined,
-  FilterOutlined,
+  AddIcon,
+  DeleteIcon,
+  DownloadIcon,
+  EditIcon,
+  FilterIcon,
   ICON_SIZE,
   LaptopOutlined,
   LogoutOutlined,
-  PlusOutlined,
-  ProjectOutlined,
-  ReloadOutlined,
+  ProjectIcon,
+  RefreshIcon,
   SyncOutlined,
-  UploadOutlined,
-  WarningOutlined,
+  UploadIcon,
+  WarningIcon,
 } from '@/ui/icons'
 import type { ColumnsType } from 'antd/es/table'
 import { AntDataTable, type TableSort } from '@/components/antd/AntDataTable'
@@ -1092,7 +1092,7 @@ export function EmployeeListPage() {
               <AntTooltip title={t('employee.warning.editSuggestion', { warnings })}>
                 {/* The icon is the only carrier of the warning, so it keeps a name and takes focus (hover alone
                     never reaches it): a tooltip nobody can open is not a warning. */}
-                <WarningOutlined
+                <WarningIcon
                   tabIndex={0}
                   aria-label={t('employee.warning.editSuggestion', { warnings })}
                   style={{ fontSize: ICON_SIZE.md, color: palette.warning.main, cursor: 'help', flexShrink: 0 }}
@@ -1206,7 +1206,7 @@ export function EmployeeListPage() {
                   <AntButton
                     type="text"
                     size="small"
-                    icon={<EditOutlined aria-hidden />}
+                    icon={<EditIcon aria-hidden />}
                     data-testid="EditIcon"
                     aria-label={t('common.action.edit')}
                     title={t('common.action.edit')}
@@ -1218,7 +1218,7 @@ export function EmployeeListPage() {
                     <AntButton
                       type="text"
                       size="small"
-                      icon={<ProjectOutlined aria-hidden />}
+                      icon={<ProjectIcon aria-hidden />}
                       aria-label={t('employee.action.manageProjects')}
                       aria-haspopup="menu"
                       title={t('employee.action.manageProjects')}
@@ -1240,7 +1240,7 @@ export function EmployeeListPage() {
                     type="text"
                     size="small"
                     danger
-                    icon={<DeleteOutlined aria-hidden />}
+                    icon={<DeleteIcon aria-hidden />}
                     aria-label={t('common.action.delete')}
                     title={t('common.action.delete')}
                     onClick={() => setDeleteConfirm(row)}
@@ -1270,13 +1270,13 @@ export function EmployeeListPage() {
           <AntTooltip title={t('common.action.refresh')}>
             <AntButton
               type="text"
-              icon={<ReloadOutlined aria-hidden />}
+              icon={<RefreshIcon aria-hidden />}
               aria-label={t('common.action.refresh')}
               onClick={() => queryClient.invalidateQueries({ queryKey: ['employees'] })}
             />
           </AntTooltip>
           <AntButton
-            icon={<DownloadOutlined aria-hidden />}
+            icon={<DownloadIcon aria-hidden />}
             aria-label={t('common.action.export')}
             onClick={handleExport}
             loading={exporting}
@@ -1285,7 +1285,7 @@ export function EmployeeListPage() {
           </AntButton>
           {canEdit && (
             <AntButton
-              icon={<UploadOutlined aria-hidden />}
+              icon={<UploadIcon aria-hidden />}
               aria-label={t('employee.action.import')}
               onClick={() => {
                 setImportResult(null)
@@ -1301,7 +1301,7 @@ export function EmployeeListPage() {
           {canCreate && (
             <AntButton
               type="primary"
-              icon={<PlusOutlined aria-hidden />}
+              icon={<AddIcon aria-hidden />}
               aria-label={t('employee.action.add')}
               onClick={() => handleOpenModal()}
             >
@@ -1471,7 +1471,7 @@ export function EmployeeListPage() {
             >
               <AntButton
                 type={moreFilterCount > 0 ? 'primary' : 'default'}
-                icon={<FilterOutlined aria-hidden />}
+                icon={<FilterIcon aria-hidden />}
                 aria-label={t('common.filter.more')}
                 title={t('common.filter.more')}
                 aria-expanded={filtersOpen}
@@ -1488,7 +1488,7 @@ export function EmployeeListPage() {
             <AntButton
               type="primary"
               size="small"
-              icon={<EditOutlined aria-hidden />}
+              icon={<EditIcon aria-hidden />}
               aria-label={t('employee.action.batchUpdate')}
               onClick={openBatchDialog}
             >
@@ -2179,7 +2179,7 @@ export function EmployeeListPage() {
             }}
           >
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, minWidth: 0 }}>
-              <ProjectOutlined aria-hidden style={{ fontSize: ICON_SIZE.xl, color: palette.primary.main }} />
+              <ProjectIcon aria-hidden style={{ fontSize: ICON_SIZE.xl, color: palette.primary.main }} />
               <Box sx={{ minWidth: 0 }}>
                 <Text variant="subtitle2">{t('lifecycle.onboard.assignProjectTitle')}</Text>
                 <Text variant="caption" color="text.secondary">

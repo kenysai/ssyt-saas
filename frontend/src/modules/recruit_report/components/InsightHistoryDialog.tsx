@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Alert, Button, Modal, Tag } from 'antd'
-import { CloseOutlined } from '@/ui/icons'
+import { CloseIcon } from '@/ui/icons'
 import type { UseQueryResult } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { formatDateTime } from '@/utils/date'
@@ -41,7 +41,7 @@ export function InsightHistoryDialog({ period, start, end, history, items, onClo
             {detail ? t('recruitReport.insight.historyDetail', { version: detail.version }) : t('recruitReport.insight.history')}
             <Text variant="caption" color="text.secondary" component="div">{t(`recruitReport.insight.period_${period}`)} · {start} → {end}</Text>
           </Box>
-          <Button type="text" icon={<CloseOutlined aria-hidden />} onClick={onClose} aria-label={t('common.action.close')} />
+          <Button type="text" icon={<CloseIcon aria-hidden />} onClick={onClose} aria-label={t('common.action.close')} />
         </Box>
       }
       footer={[

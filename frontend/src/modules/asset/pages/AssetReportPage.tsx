@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Avatar, Button, Input, Tag, Tooltip } from 'antd'
-import { ICON_SIZE, SearchOutlined } from '@/ui/icons'
+import { ICON_SIZE, SearchIcon } from '@/ui/icons'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { FilterBar } from '../../../components/antd/FilterBar'
@@ -184,7 +184,7 @@ export function AssetReportPage() {
                   value={empQuery}
                   onChange={e => setEmpQuery(e.target.value)}
                   style={{ width: 220 }}
-                  prefix={<SearchOutlined aria-hidden style={{ fontSize: ICON_SIZE.sm }} />}
+                  prefix={<SearchIcon aria-hidden style={{ fontSize: ICON_SIZE.sm }} />}
                 />
               }
             >

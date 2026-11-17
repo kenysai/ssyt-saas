@@ -1,5 +1,5 @@
 import { Button } from 'antd'
-import { StarFilled, StarOutlined } from '@/ui/icons'
+import { StarFilledIcon, StarIcon } from '@/ui/icons'
 import { useTranslation } from 'react-i18next'
 import { toggleRating } from '../interviewUtils'
 import { Box, Text } from '@/ui'
@@ -29,7 +29,7 @@ export function StarRatingInput({ label, value, onChange, disabled }: StarRating
             aria-pressed={value === n}
             onClick={() => onChange(toggleRating(value, n))}
             style={{ padding: 2, color: n <= (value ?? 0) ? palette.warning.main : palette.grey[400] }}
-            icon={n <= (value ?? 0) ? <StarFilled aria-hidden /> : <StarOutlined aria-hidden />}
+            icon={n <= (value ?? 0) ? <StarFilledIcon aria-hidden /> : <StarIcon aria-hidden />}
           />
         ))}
       </Box>
