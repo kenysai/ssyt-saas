@@ -34,8 +34,6 @@ interface DepartmentTreeRowProps {
   onDelete: (dept: Department) => void
 }
 
-// The neutral fill of the MUI palette's `action.selected`, which the app's palette has no entry for.
-const SELECTED = 'rgba(0, 0, 0, 0.08)'
 
 // One department in the tree: pick it to see its people on the right. With the edit right its row can be picked up by
 // the handle and dropped on any other row (the top quarter puts it in front, the bottom quarter behind, the middle
@@ -82,7 +80,7 @@ export function DepartmentTreeRow(props: DepartmentTreeRowProps) {
           ml: `${depth * 16}px`,
           borderRadius: '8px',
           cursor: 'pointer',
-          bgcolor: zone === 'inside' ? SELECTED : selected ? 'primary.light' : 'transparent',
+          bgcolor: zone === 'inside' ? 'action.selected' : selected ? 'primary.light' : 'transparent',
           outline: zone === 'inside' ? '1px solid' : 'none',
           outlineColor: 'primary.main',
           opacity: isDragging ? 0.4 : 1,

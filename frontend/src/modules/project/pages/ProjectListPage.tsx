@@ -40,8 +40,6 @@ import { dateOnly, formatDate, formatDateTime } from '@/utils/date'
 import { sortParams } from '@/utils/tableSort'
 import palette from '@/theme/palette'
 
-// The fill of a group row in the member table, which the palette has no name for (MUI's `action.hover`).
-const GROUP_ROW_FILL = 'rgba(0, 0, 0, 0.04)'
 
 // The team tab lists every stint, so each group of the table carries the name of its status.
 const MEMBER_STATUSES = ['active', 'planned', 'suspended', 'left'] as const
@@ -2046,7 +2044,7 @@ export function ProjectListPage() {
                             {memberGroups.map((group) => (
                               <Fragment key={group.status}>
                                 <tr>
-                                  <Td colSpan={10} sx={{ py: 0.5, bgcolor: GROUP_ROW_FILL }}>
+                                  <Td colSpan={10} sx={{ py: 0.5, bgcolor: 'action.hover' }}>
                                     <Text variant="caption" sx={{ fontWeight: 600 }}>
                                       {t(MEMBER_GROUP_LABEL[group.status])} · {group.rows.length}
                                     </Text>

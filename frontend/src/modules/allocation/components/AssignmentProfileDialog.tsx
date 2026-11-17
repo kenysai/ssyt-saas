@@ -71,8 +71,6 @@ function noteValues(note?: AssignmentTrackingNote | null): NoteValues {
   }
 }
 
-// The fill of a pinned note, which the palette has no name for (MUI's `action.hover`).
-const PINNED_FILL = 'rgba(0, 0, 0, 0.04)'
 // A tag in a row of tags: the row's gap sets the spacing.
 const TAG = { marginInlineEnd: 0 } as const
 // The old `Grid` rows: three fields to a row from `sm` up (or four), one below it.
@@ -579,7 +577,7 @@ export function AssignmentProfileDialog({
                       border: '1px solid',
                       borderRadius: '12px',
                       borderColor: note.is_pinned ? 'primary.main' : 'divider',
-                      bgcolor: note.is_pinned ? PINNED_FILL : 'background.paper',
+                      bgcolor: note.is_pinned ? 'action.hover' : 'background.paper',
                     }}
                   >
                     <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, mb: 0.75 }}>

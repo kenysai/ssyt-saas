@@ -51,6 +51,7 @@ import { useAuthStore } from '@/store/authStore'
 import { apiClient } from '@/api/client'
 import type { ApiResponse } from '@/api/types'
 import { apiErrorMessage } from '@/utils/apiError'
+import palette from '@/theme/palette'
 import { assetApi, AssetCategory, type ImportAssetCategoryRow, type ImportAssetCategoryResult, type ImportAssetCategoryResultRow } from '@/modules/asset/api'
 import { techStackConfigApi, type TechStackConfig, type ImportTechStackRow, type ImportTechStackResult, type ImportTechStackResultRow } from '@/modules/tech_stack_config/api'
 import { listJoin } from '@/utils/list'
@@ -58,9 +59,6 @@ import { listJoin } from '@/utils/list'
 type NavItem = { key: string; label: string; adminOnly?: boolean; permission?: string }
 type NavGroup = { header: string; items: NavItem[] }
 
-// The fills MUI drew for `action.hover` and `action.selected`; the palette has no name for either.
-const HOVER_FILL = 'rgba(0, 0, 0, 0.04)'
-const SELECTED_FILL = 'rgba(0, 0, 0, 0.08)'
 // What MUI's `Paper variant="outlined"` drew: a hairline panel on the paper colour.
 const PANEL = { border: '1px solid', borderColor: 'divider', borderRadius: '12px', bgcolor: 'background.paper' }
 // An entry of the left-hand nav: a full-width button, filled while it is the open one.
@@ -79,8 +77,8 @@ const NAV_ITEM = {
   fontSize: '0.8125rem',
   // A `<button>` does not inherit the page font the way MUI's list item did.
   fontFamily: 'inherit',
-  '&:hover': { bgcolor: HOVER_FILL },
-  '&[aria-current="page"]': { bgcolor: SELECTED_FILL },
+  '&:hover': { bgcolor: 'action.hover' },
+  '&[aria-current="page"]': { bgcolor: 'action.selected' },
 }
 // The caption above a group of entries (MUI's overline).
 const NAV_HEADING = { px: 1.5, mt: 2, mb: 0.5, display: 'block', fontSize: '0.75rem' }
@@ -902,7 +900,7 @@ function DataManagement() {
 
       {/* Top category switcher: System Config vs Application Business Data */}
       <Box sx={{ ...PANEL, mb: 3, overflow: 'hidden' }}>
-        <Box sx={{ px: 2, pt: 1, borderBottom: '1px solid', borderColor: 'divider', bgcolor: HOVER_FILL }}>
+        <Box sx={{ px: 2, pt: 1, borderBottom: '1px solid', borderColor: 'divider', bgcolor: 'action.hover' }}>
           <Tabs
             activeKey={activeCategory}
             onChange={(key) => handleCategoryChange(key as AdminDomainCategory)}
@@ -952,7 +950,7 @@ function DataManagement() {
                     justifyContent: 'space-between',
                     border: '1px solid',
                     borderColor: checked ? 'primary.main' : 'divider',
-                    bgcolor: checked ? SELECTED_FILL : 'background.paper',
+                    bgcolor: checked ? 'action.selected' : 'background.paper',
                     transition: 'border-color 0.15s, background-color 0.15s',
                     '&:hover': { borderColor: 'primary.main' },
                   }}
@@ -990,7 +988,7 @@ function DataManagement() {
                     {domain.tables.map((tbl) => (
                       <Tag
                         key={tbl}
-                        style={{ height: 18, lineHeight: '18px', fontSize: '0.675rem', fontFamily: 'monospace', background: HOVER_FILL }}
+                        style={{ height: 18, lineHeight: '18px', fontSize: '0.675rem', fontFamily: 'monospace', background: palette.action.hover }}
                       >
                         {domain.table_rows?.[tbl] !== undefined ? `${tbl} (${domain.table_rows[tbl]})` : tbl}
                       </Tag>
@@ -1051,7 +1049,7 @@ function DataManagement() {
               <Text variant="body2" color="text.secondary" sx={{ mb: 2 }}>
                 {t('settings.data.exportDesc')}
               </Text>
-              <Box sx={{ ...PANEL, p: 1.5, mb: 2, bgcolor: HOVER_FILL, borderRadius: 1.5 }}>
+              <Box sx={{ ...PANEL, p: 1.5, mb: 2, bgcolor: 'action.hover', borderRadius: 1.5 }}>
                 <Text variant="caption" color="text.secondary" sx={{ display: 'block' }}>
                   {t('settings.data.selectedSummary', selectionStats)}
                 </Text>
@@ -1154,7 +1152,7 @@ function DataManagement() {
                 <input ref={fileInput} type="file" accept=".json" hidden onChange={handleFileSelect} />
               </Box>
             ) : (
-              <Box sx={{ ...PANEL, p: 1.75, borderRadius: 1.5, bgcolor: HOVER_FILL }}>
+              <Box sx={{ ...PANEL, p: 1.75, borderRadius: 1.5, bgcolor: 'action.hover' }}>
                 <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1 }}>
                   <Text variant="subtitle2" sx={{ fontWeight: 600 }}>
                     {t('settings.data.filePreviewTitle')} — <Box component="span" sx={{ fontFamily: 'monospace' }}>{pendingFile.name}</Box>
