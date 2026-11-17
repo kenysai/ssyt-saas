@@ -8,7 +8,11 @@ import { EmployeeProjectInfo } from './EmployeeProjectInfo'
 
 const ok = <T,>(data: T) => ({ success: true as const, data })
 
-const clientCert = { id: 1, employee_id: 7, client_id: 5, level: 'L2', certified_at: '2026-03-01T00:00:00Z', notes: '通过面谈', client: { id: 5, name: '甲客户' } }
+const clientCert = {
+  id: 1, employee_id: 7, client_id: 5, level: 'L2', certified_at: '2026-03-01T00:00:00Z', notes: '通过面谈',
+  // The legal name is what the API carries; the short name is what every screen shows.
+  client: { id: 5, name: '甲客户科技有限公司', short_name: '甲客户' },
+}
 const projectCert = { id: 2, employee_id: 7, project_id: 9, level: 'L3', certified_at: '2026-04-02T00:00:00Z', project: { id: 9, name: '乙项目' } }
 
 function mockCerts(data: Partial<EmployeeAllCertifications>) {
@@ -24,7 +28,9 @@ describe('EmployeeProjectInfo', () => {
   it('lists the client certifications grouped by client, with level, date and notes', async () => {
     mockCerts({ client_certifications: [clientCert], client_certifications_by_client: { 5: [clientCert] } } as never)
     renderWithProviders(<EmployeeProjectInfo employeeId={7} employeeName="张三" />)
+    // the group title is the client's short name, not its legal one
     expect(await screen.findByText('甲客户')).toBeInTheDocument()
+    expect(screen.queryByText('甲客户科技有限公司')).not.toBeInTheDocument()
     expect(screen.getByText('L2')).toBeInTheDocument()
     expect(screen.getByText('2026-03-01')).toBeInTheDocument()
     expect(screen.getByText('通过面谈')).toBeInTheDocument()
