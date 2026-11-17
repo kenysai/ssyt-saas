@@ -99,6 +99,12 @@ const { data } = useQuery({
 
 **列表用 `listJoin`**（`src/utils/list.ts`）拼名字，不要写死 `、` 或 `, `：英文界面里的 `、` 是错字，中文界面里的 `, ` 是没写完的句子。例外：拼出来还要被解析回去的（人才库标签输入框、导入告警代码）和后端/SQL 标识符（设置页表名）保留普通分隔符。
 
+## 客户名的显示
+
+客户一律用 `@/components` 的 `ClientName`（或非 JSX 处用 `clientLabel(short_name, name)`）：桌面显示**简称**，`title` 挂了全名，鼠标停一下就能看到法定全称；没有简称的客户回落成全名，不报错也不留空。接口字段名是 `client_short_name`（嵌套时是 `short_name`）。这条与 i18n 的「一个词一份实现」同一个道理：同一个客户在列表、报表、认证、项目里必须读起来是同一个名字。
+
+**唯一的例外是发票的常用抬头（`invoice/components/PartyManager.tsx`）**：那里显示客户的**法定全名**，因为抬头就是开给谁的正式名称（发票是要交给客户与税务的文书），简称在那里是无效的。**不要再把它「对齐」成简称**——想做的话要连同保存时的「按名字反查 client_id」（`clientOptions.find((o) => o.name === client_text)`）一起改，否则选完保存会把 `client_id` 悄悄清空。例外只有这一处；发票之外的任何屏幕都走简称。
+
 ## 表单（antd `Form`）
 
 弹窗和页面里的可编辑值用 antd `Form` + `Form.Item`，校验写在 `rules` 里，错误信息显示在字段下面：
