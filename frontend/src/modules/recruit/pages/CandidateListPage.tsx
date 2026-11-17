@@ -5,7 +5,7 @@ import { AddIcon, DeleteIcon, FilterIcon, RefreshIcon, StarIcon, UploadIcon } fr
 import type { ColumnDef, RowSelection, SortModel } from '@/components/table/types'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { ConfirmDialog, CityField, DataTable, ListPageShell, SelectionBar, useToast, DEFAULT_PAGE_SIZE, EMPTY_CITY, type CityValue } from '@/components'
+import { ConfirmDialog, CityField, CityName, DataTable, ListPageShell, SelectionBar, useToast, DEFAULT_PAGE_SIZE, EMPTY_CITY, type CityValue } from '@/components'
 import { FilterInput, FilterSelect } from '@/components/antd/FilterControls'
 import { Box, Field, Text } from '@/ui'
 import palette from '@/theme/palette'
@@ -230,8 +230,9 @@ export function CandidateListPage() {
       headerName: t('recruit.column.base'),
       width: 110,
       sortable: false,
-      // A district is shown by the name the server composes (浙江 / 杭州); a city typed by hand by what was typed.
-      renderCell: ({ row }) => row.district_name || row.base_city || '-',
+      // A district is shown by the name the server composes (浙江 / 杭州) in the language of the screen; a city typed
+      // by hand by what was typed.
+      renderCell: ({ row }) => <CityName name={row.district_name} nameEn={row.district_name_en} text={row.base_city} />,
     },
     { field: 'expected_salary', headerName: t('recruit.column.expectedSalary'), width: 110, sortable: false },
     {

@@ -104,22 +104,23 @@ func TestFunnelCandidatesWordTheBaseCity(t *testing.T) {
 	mk("None", `UPDATE candidates SET base_city = NULL WHERE id = $1`)
 
 	page := repGet(t, env, testutil.Admin, "/funnel-candidates?stage=intake&page_size=100")
-	city := map[string][2]string{} // name: {district_name, base_city}
+	city := map[string][3]string{} // name: {district_name, district_name_en, base_city}
 	for _, it := range dig(t, page, "items").([]any) {
 		row := it.(map[string]any)
 		name, _ := row["name"].(string)
 		district, _ := row["district_name"].(string)
+		districtEn, _ := row["district_name_en"].(string)
 		base, _ := row["base_city"].(string)
-		city[name] = [2]string{district, base}
+		city[name] = [3]string{district, districtEn, base}
 	}
-	for name, want := range map[string][2]string{
-		"Coded":    {"浙江 / 杭州", ""},
-		"Province": {"香港", ""},
-		"Typed":    {"", "伦敦"},
-		"None":     {"", ""},
+	for name, want := range map[string][3]string{
+		"Coded":    {"浙江 / 杭州", "Zhejiang / Hangzhou", ""},
+		"Province": {"香港", "Hong Kong", ""},
+		"Typed":    {"", "", "伦敦"},
+		"None":     {"", "", ""},
 	} {
 		if got := city[name]; got != want {
-			t.Errorf("%s: district_name, base_city = %v, want %v (the list: %v)", name, got, want, city)
+			t.Errorf("%s: district_name, district_name_en, base_city = %v, want %v (the list: %v)", name, got, want, city)
 		}
 	}
 	if len(city) != 4 {

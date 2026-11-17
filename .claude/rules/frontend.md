@@ -25,7 +25,7 @@
 
 - 值是 `{ code, text }`；`code` 是区划码，`text` 只在没有 code 时才有意义（「其他（手填）」，海外/别名/未知）。提交换城市时用 `cityFields()` 拆成**二选一**的请求参数（有 code 就只发 `district_code`，否则只发文本）。
 - `allowOther={false}` 用于没有手填通道的地方（职场：它的详细地址才是自由的）。`includeNone` 给筛选用（「未填」哨兵 `CITY_NONE`）。
-- 显示城市一律 `district_name || base_city`（后端省份拼接成 `省 / 市`）——不要只看文本列，否则选了字典的人会显示为空。
+- 显示城市一律用共享的 `cityLabel(name, nameEn, text)` 或 `<CityName name nameEn text />`（`@/components`）：英文界面取 `district_name_en`，中文取 `district_name`，两者都没有时回落手填的文本列（英文名缺失就回落中文名）。**不要只看文本列**，否则选了字典的人会显示为空；后端省份已经拼成 `省 / 市`。
 - 字典数据集的来源、许可与再生成办法写在 `backend/migrations/000236_districts.up.sql` 头部；不要手改字典，也不要凭记忆加城市码。
 
 ## 图标

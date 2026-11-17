@@ -281,9 +281,9 @@ func (r *Repository) queryList(ctx context.Context, sql string, args []any) ([]C
 	return items, nil
 }
 
-// loadCandidateDistricts fills DistrictName on the given rows with one query, through the district package, so every
-// screen words a stored code the same way ("浙江 / 杭州" for a city, "香港" for a province). A row without a code is
-// left alone.
+// loadCandidateDistricts fills DistrictName and DistrictNameEn on the given rows with one query, through the
+// district package, so every screen words a stored code the same way ("浙江 / 杭州" for a city, "香港" for a
+// province, and "Zhejiang / Hangzhou" / "Hong Kong" in English). A row without a code is left alone.
 func (r *Repository) loadCandidateDistricts(ctx context.Context, items ...*CandidateListItem) error {
 	codes := make([]string, 0, len(items))
 	for _, it := range items {
@@ -294,7 +294,7 @@ func (r *Repository) loadCandidateDistricts(ctx context.Context, items ...*Candi
 	if len(codes) == 0 {
 		return nil
 	}
-	names, err := district.DisplayNames(ctx, r.pool, codes)
+	names, err := district.NamesOf(ctx, r.pool, codes)
 	if err != nil {
 		return err
 	}
@@ -303,8 +303,9 @@ func (r *Repository) loadCandidateDistricts(ctx context.Context, items ...*Candi
 			continue
 		}
 		if name, ok := names[*it.DistrictCode]; ok {
-			n := name
-			it.DistrictName = &n
+			zh := name.Zh
+			it.DistrictName = &zh
+			it.DistrictNameEn = name.En
 		}
 	}
 	return nil

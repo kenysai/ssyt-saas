@@ -4,7 +4,7 @@ import { BatchRestoreIcon, DeleteIcon, RefreshIcon, RestoreIcon, WarningIcon } f
 import type { ColumnDef, RowSelection, SortModel } from '@/components/table/types'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { ConfirmDialog, DataTable, ListPageShell, SelectionBar, useToast, DEFAULT_PAGE_SIZE } from '@/components'
+import { ConfirmDialog, CityName, DataTable, ListPageShell, SelectionBar, useToast, DEFAULT_PAGE_SIZE } from '@/components'
 import { FilterInput } from '@/components/antd/FilterControls'
 import { Box, Text } from '@/ui'
 import { useAuthStore } from '@/store/authStore'
@@ -168,7 +168,7 @@ export function TrashPage() {
       sortable: false,
       valueGetter: (_, row) => row.job_title || t('recruit.label.noJob'),
     },
-    { field: 'base_city', headerName: t('recruit.column.base'), width: 96, sortable: false, renderCell: ({ row }) => row.district_name || row.base_city },
+    { field: 'base_city', headerName: t('recruit.column.base'), width: 96, sortable: false, renderCell: ({ row }) => <CityName name={row.district_name} nameEn={row.district_name_en} text={row.base_city} /> },
     {
       field: 'deleted_at',
       headerName: t('recruit.column.deletedAt'),

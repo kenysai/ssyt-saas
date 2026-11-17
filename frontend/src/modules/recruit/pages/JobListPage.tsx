@@ -5,7 +5,7 @@ import type { ColumnDef } from '@/components/table/types'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router-dom'
-import { ConfirmDialog, DataTable, ListPageShell, useToast } from '@/components'
+import { ConfirmDialog, CityName, DataTable, ListPageShell, useToast } from '@/components'
 import { FilterSelect } from '@/components/antd/FilterControls'
 import { useAuthStore } from '@/store/authStore'
 import { Box, Text } from '@/ui'
@@ -95,8 +95,9 @@ export function JobListPage() {
       field: 'base_location',
       headerName: t('recruit.column.base'),
       width: 110,
-      // A district is shown by the name the server composes (浙江 / 无锡); a city typed by hand by what was typed.
-      renderCell: ({ row }) => row.district_name || row.base_location,
+      // A district is shown by the name the server composes (浙江 / 无锡) in the language of the screen; a city typed
+      // by hand by what was typed.
+      renderCell: ({ row }) => <CityName name={row.district_name} nameEn={row.district_name_en} text={row.base_location} />,
     },
     { field: 'headcount', headerName: t('recruit.column.headcount'), width: 76 },
     { field: 'candidate_count', headerName: t('recruit.column.candidateCount'), width: 84 },

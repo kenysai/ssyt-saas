@@ -179,8 +179,10 @@ type FunnelCandidate struct {
 	JobTitle      *string `json:"job_title"`
 	BaseCity      string  `json:"base_city"`
 	// The candidate's Base地 as the 省-市 dictionary words it ("浙江 / 杭州", or "香港" for a province); a city typed
-	// by hand lives in base_city, and only one of the two is ever set. A screen shows `district_name || base_city`.
-	DistrictName string `json:"district_name"`
+	// by hand lives in base_city, and only one of the two is ever set. A screen shows `district_name || base_city`, and
+	// `district_name_en` in English — "" for a typed city, since it is the dictionary's name alone.
+	DistrictName   string `json:"district_name"`
+	DistrictNameEn string `json:"district_name_en"`
 }
 
 // FunnelCandidatePage is GET /funnel-candidates.

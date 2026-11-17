@@ -46,14 +46,14 @@ func TestCandidateDistrictCodeCreateAndUpdate(t *testing.T) {
 	if code, city := stored(idOf(c)); code != "330100" || city != "<nil>" {
 		t.Fatalf("stored district_code=%q base_city=%q", code, city)
 	}
-	// a province on its own (香港 has no city level): the name is the province
+	// a province on its own (香港 has no city level): the name is the province, and English names it Hong Kong
 	hk := created(map[string]any{"name": "乙", "phone": "13800001002", "resume_text": "r", "district_code": "810000"})
-	if hk["district_code"] != "810000" || hk["district_name"] != "香港" {
+	if hk["district_code"] != "810000" || hk["district_name"] != "香港" || hk["district_name_en"] != "Hong Kong" {
 		t.Fatalf("created %v", hk)
 	}
 	// the "other" channel
 	other := created(map[string]any{"name": "丙", "phone": "13800001003", "resume_text": "r", "base_city": "  伦敦 "})
-	if other["base_city"] != "伦敦" || other["district_code"] != nil || other["district_name"] != nil {
+	if other["base_city"] != "伦敦" || other["district_code"] != nil || other["district_name"] != nil || other["district_name_en"] != "" {
 		t.Fatalf("created %v", other)
 	}
 	if code, city := stored(idOf(other)); code != "<nil>" || city != "伦敦" {
@@ -221,11 +221,11 @@ func TestJobDistrictCodeCreateAndUpdate(t *testing.T) {
 	if code, loc := stored(id); code != "330100" || loc != "<nil>" {
 		t.Fatalf("stored district_code=%q base_location=%q", code, loc)
 	}
-	// a text vacancy keeps its text
+	// a text vacancy keeps its text (and carries no English name: the dictionary is not in it)
 	r = env.Do(t, full, "POST", "/api/jobs", map[string]any{"title": "海外岗", "project_team_id": team, "base_location": "新加坡"})
 	want(t, r, 201)
 	txt := r.Map(t)
-	if txt["base_location"] != "新加坡" || txt["district_code"] != nil || txt["district_name"] != nil {
+	if txt["base_location"] != "新加坡" || txt["district_code"] != nil || txt["district_name"] != nil || txt["district_name_en"] != "" {
 		t.Fatalf("created %v", txt)
 	}
 

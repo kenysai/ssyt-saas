@@ -113,22 +113,35 @@ func TestEmployeeDistrictCodeCreateAndUpdate(t *testing.T) {
 		return str(code), str(city)
 	}
 
-	// a city: the display name is "省 / 市"
+	// a city: the display name is "省 / 市", and the text channel is empty
 	e := createEmp(t, env, map[string]any{"name": "甲", "district_code": "330100"})
 	if e["district_code"] != "330100" || e["district_name"] != "浙江 / 杭州" || e["base_city"] != nil {
+		t.Fatalf("created %v", e)
+	}
+	// the English name is the same 省 / 市 with the English names of the two rows
+	if e["district_name_en"] != "Zhejiang / Hangzhou" {
 		t.Fatalf("created %v", e)
 	}
 	if code, city := stored(idOf(e)); code != "330100" || city != "<nil>" {
 		t.Fatalf("stored district_code=%q base_city=%q", code, city)
 	}
+	// a part whose English column is empty keeps its Chinese name inside the English name (阿坝藏族羌族自治州 is one)
+	ab := createEmp(t, env, map[string]any{"name": "己", "district_code": "513200"})
+	if ab["district_name"] != "四川 / 阿坝藏族羌族自治州" || ab["district_name_en"] != "Sichuan / 阿坝藏族羌族自治州" {
+		t.Fatalf("created %v", ab)
+	}
 	// a province on its own (香港 has no city level): the name is the province
 	hk := createEmp(t, env, map[string]any{"name": "乙", "district_code": "810000"})
-	if hk["district_name"] != "香港" || hk["district_code"] != "810000" {
+	if hk["district_name"] != "香港" || hk["district_code"] != "810000" || hk["district_name_en"] != "Hong Kong" {
 		t.Fatalf("created %v", hk)
 	}
 	// the "other" channel
 	other := createEmp(t, env, map[string]any{"name": "丙", "base_city": "  太平洋某岛 "})
 	if other["base_city"] != "太平洋某岛" || other["district_code"] != nil || other["district_name"] != nil {
+		t.Fatalf("created %v", other)
+	}
+	// no code: the English name is there and empty (a screen falls back to the text above, not to a missing field)
+	if other["district_name_en"] != "" {
 		t.Fatalf("created %v", other)
 	}
 	if code, city := stored(idOf(other)); code != "<nil>" || city != "太平洋某岛" {

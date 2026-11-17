@@ -31,8 +31,9 @@ func scanJob(row pgx.Row) (*Job, error) {
 	return j, err
 }
 
-// loadJobDistricts fills DistrictName on the given vacancies with one query, through the district package, so a
-// vacancy and a candidate word a stored code the same way. A vacancy without a code is left alone.
+// loadJobDistricts fills DistrictName and DistrictNameEn on the given vacancies with one query, through the
+// district package, so a vacancy and a candidate word a stored code the same way. A vacancy without a code is left
+// alone.
 func (r *Repository) loadJobDistricts(ctx context.Context, jobs ...*Job) error {
 	codes := make([]string, 0, len(jobs))
 	for _, j := range jobs {
@@ -43,7 +44,7 @@ func (r *Repository) loadJobDistricts(ctx context.Context, jobs ...*Job) error {
 	if len(codes) == 0 {
 		return nil
 	}
-	names, err := district.DisplayNames(ctx, r.pool, codes)
+	names, err := district.NamesOf(ctx, r.pool, codes)
 	if err != nil {
 		return err
 	}
@@ -52,8 +53,9 @@ func (r *Repository) loadJobDistricts(ctx context.Context, jobs ...*Job) error {
 			continue
 		}
 		if name, ok := names[*j.DistrictCode]; ok {
-			n := name
-			j.DistrictName = &n
+			zh := name.Zh
+			j.DistrictName = &zh
+			j.DistrictNameEn = name.En
 		}
 	}
 	return nil

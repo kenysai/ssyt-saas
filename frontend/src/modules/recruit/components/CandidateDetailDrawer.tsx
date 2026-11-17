@@ -15,7 +15,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
-import { ConfirmDialog, DetailDrawer, useToast } from '@/components'
+import { ConfirmDialog, DetailDrawer, useToast, cityLabel } from '@/components'
 import { useAuthStore } from '@/store/authStore'
 import { Box, Text } from '@/ui'
 import { CANDIDATE_STATUSES, candidateApi, candidateEmployeeApi, type CandidateStatus } from '../api'
@@ -192,8 +192,9 @@ export function CandidateDetailDrawer({ candidateId, onClose, initialTab = 'inte
               <Text variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
                 {[
                   c.phone,
-                  // A district is shown by the name the server composes (浙江 / 杭州); a city typed by hand by what was typed.
-                  c.district_name || c.base_city,
+                  // A district is shown by the name the server composes (浙江 / 杭州) in the language of the screen; a
+                  // city typed by hand by what was typed.
+                  cityLabel(c.district_name, c.district_name_en, c.base_city),
                   c.years_of_experience != null && t('recruit.label.yearsOfExperience', { count: c.years_of_experience }),
                   c.age != null && t('recruit.label.age', { count: c.age }),
                   c.expected_salary && t('recruit.label.expectedSalary', { salary: c.expected_salary }),

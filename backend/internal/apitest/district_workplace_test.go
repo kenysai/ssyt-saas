@@ -45,10 +45,10 @@ func TestWorkplaceDistrictCodeSaveAndShow(t *testing.T) {
 	if wm := hk.Map(t); wm["district_code"] != "810000" || wm["district_name"] != "香港" {
 		t.Fatalf("created %v", wm)
 	}
-	// no code at all: nothing shown, as before
+	// no code at all: nothing shown, as before (the English name is there and empty)
 	plain := env.Do(t, testutil.Admin, "POST", "/api/workplaces", map[string]any{"company_id": cid, "name": "无地职场"})
 	want(t, plain, 201)
-	if pm := plain.Map(t); pm["district_code"] != nil || pm["district_name"] != nil {
+	if pm := plain.Map(t); pm["district_code"] != nil || pm["district_name"] != nil || pm["district_name_en"] != "" {
 		t.Fatalf("created %v", pm)
 	}
 
@@ -109,6 +109,9 @@ func TestWorkplaceDistrictCodeSaveAndShow(t *testing.T) {
 			found = true
 			if it["district_name"] != "浙江 / 杭州" {
 				t.Errorf("list district_name = %v, want 浙江 / 杭州", it["district_name"])
+			}
+			if it["district_name_en"] != "Zhejiang / Hangzhou" {
+				t.Errorf("list district_name_en = %v, want Zhejiang / Hangzhou", it["district_name_en"])
 			}
 		}
 	}

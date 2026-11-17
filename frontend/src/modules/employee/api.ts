@@ -49,9 +49,11 @@ export interface Employee {
   workplace?: EmployeeWorkplace
   base_city?: string
   // The Base地 as the 省-市 dictionary has it (`district_code`); a name typed by hand lives in `base_city`, and only
-  // one of the two is ever set. `district_name` is what a list shows: 浙江 / 杭州, or 香港 for a province.
+  // one of the two is ever set. `district_name` is what a list shows: 浙江 / 杭州, or 香港 for a province; the screen
+  // takes `district_name_en` instead when it is English (empty for a row with no code).
   district_code: string | null
   district_name?: string | null
+  district_name_en?: string | null
   // Running project assignments; the list endpoint fills these, other endpoints leave them out.
   projects?: EmployeeProject[]
 }
@@ -122,6 +124,7 @@ export interface EmployeeOption {
   department_name: string // the primary department's name
   district_code?: string | null
   district_name?: string | null
+  district_name_en?: string | null
 }
 
 export interface CreateEmployeeRequest {

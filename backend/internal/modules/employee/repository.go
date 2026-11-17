@@ -950,12 +950,13 @@ func (r *Repository) districtExists(ctx context.Context, code string) (bool, err
 
 // districtDisplayNames reads how a reader writes each dictionary code: "省 / 市" for a city, the name alone for a
 // province (北京, 香港). The one function lives in the district package, so the employee, candidate, vacancy and
-// workplace screens all show a stored code the same way.
+// workplace screens all show a stored code the same way. The change trail it feeds is written once, in Chinese, so it
+// asks for that reading alone.
 func (r *Repository) districtDisplayNames(ctx context.Context, codes []string) (map[string]string, error) {
 	return district.DisplayNames(ctx, r.pool, codes)
 }
 
-// loadDistricts fills emp.DistrictName for the given employees with one query.
+// loadDistricts fills emp.DistrictName and emp.DistrictNameEn for the given employees with one query.
 func (r *Repository) loadDistricts(ctx context.Context, emps ...*Employee) error {
 	codes := make([]string, 0, len(emps))
 	for _, e := range emps {
@@ -966,7 +967,7 @@ func (r *Repository) loadDistricts(ctx context.Context, emps ...*Employee) error
 	if len(codes) == 0 {
 		return nil
 	}
-	names, err := r.districtDisplayNames(ctx, codes)
+	names, err := district.NamesOf(ctx, r.pool, codes)
 	if err != nil {
 		return err
 	}
@@ -975,8 +976,9 @@ func (r *Repository) loadDistricts(ctx context.Context, emps ...*Employee) error
 			continue
 		}
 		if name, ok := names[*e.DistrictCode]; ok {
-			n := name
-			e.DistrictName = &n
+			zh := name.Zh
+			e.DistrictName = &zh
+			e.DistrictNameEn = name.En
 		}
 	}
 	return nil

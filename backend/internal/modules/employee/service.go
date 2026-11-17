@@ -359,7 +359,7 @@ func (s *Service) ListOptions(ctx context.Context, filter *EmployeeFilter) ([]*E
 	out := make([]*EmployeeOption, 0, len(items))
 	for _, e := range items {
 		opt := &EmployeeOption{ID: e.ID, Name: e.Name, EmployeeNo: e.EmployeeNo, Status: string(e.Status), DepartmentIDs: []int{},
-			DistrictCode: e.DistrictCode, DistrictName: e.DistrictName}
+			DistrictCode: e.DistrictCode, DistrictName: e.DistrictName, DistrictNameEn: e.DistrictNameEn}
 		if e.Position != nil {
 			opt.Position = *e.Position
 		}
