@@ -57,7 +57,7 @@ const palette = {
     900: '#18181B',
   },
   background: {
-    default: '#F7F7F9',
+    default: '#EBEDF1',
     paper: '#FFFFFF',
   },
   text: {

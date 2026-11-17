@@ -1324,7 +1324,7 @@ export function ProjectListPage() {
     {
       field: 'client_owner',
       headerName: t('project.column.clientOwner'),
-      width: 110,
+      width: 140,
       valueGetter: (_, row) => row.client_owner_name || '-',
       renderCell: (params) => {
         const row = params.row as Project

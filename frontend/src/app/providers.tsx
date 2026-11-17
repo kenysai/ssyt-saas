@@ -35,7 +35,18 @@ function ThemeAndLocaleProvider({ children }: ProvidersProps) {
   return (
     // autoInsertSpace is off so a two-character label stays one word ("删除", not "删 除").
     // form carries what every form in the app agrees on: the required mark as a span, not generated content.
-    <ConfigProvider theme={antdTheme} locale={lang === 'zh' ? zhCNantd : enUSantd} button={{ autoInsertSpace: false }} form={formConfig}>
+    // The shape language of HeroUI: controls are a soft fill with no resting outline, and buttons
+    // are filled rather than drawn as rectangles. Set once here rather than on every call site.
+    <ConfigProvider
+      theme={antdTheme}
+      locale={lang === 'zh' ? zhCNantd : enUSantd}
+      button={{ autoInsertSpace: false, variant: 'filled' }}
+      input={{ variant: 'filled' }}
+      select={{ variant: 'filled' }}
+      modal={{ mask: { blur: true } }}
+      drawer={{ mask: { blur: true } }}
+      form={formConfig}
+    >
       <ToastProvider>{children}</ToastProvider>
     </ConfigProvider>
   )

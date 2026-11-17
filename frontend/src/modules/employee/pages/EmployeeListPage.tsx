@@ -1110,7 +1110,7 @@ export function EmployeeListPage() {
       key: 'base_city',
       dataIndex: 'base_city',
       title: t('employee.field.baseCity'),
-      width: 90,
+      width: 110,
       sorter: true,
       // a district shows as 省 / 市 (or just the province) in the language of the screen, a hand-typed city as it was
       // typed
