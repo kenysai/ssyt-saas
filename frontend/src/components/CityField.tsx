@@ -23,6 +23,9 @@ interface CityFieldProps {
   // The name of the picker. The box 其他（手填）opens is named after it too (其他城市), so a screen reader - and a
   // test - can tell the two apart.
   label: string
+  // What the empty box says. Where a form draws the name above the field, this stays the hint ("choose or type a
+  // city"); in a filter panel, which shows no name of its own, the caller passes the name here instead.
+  placeholder?: string
   // Offer 「未填」: a filter asks "nobody" as well as "somewhere".
   includeNone?: boolean
   // Offer 「其他（手填）」. Off for a field whose owner has nowhere to keep a typed city (a workplace's own address is
@@ -62,7 +65,7 @@ function cityTree(districts: District[], english: boolean): CityOption[] {
   return tree
 }
 
-export function CityField({ value, onChange, label, includeNone, allowOther = true, disabled }: CityFieldProps) {
+export function CityField({ value, onChange, label, placeholder, includeNone, allowOther = true, disabled }: CityFieldProps) {
   const { t, i18n } = useTranslation()
   const english = i18n.language.startsWith('en')
   // The dictionary is the same for every control on the page and changes once in a while, so it is fetched once and
@@ -115,8 +118,7 @@ export function CityField({ value, onChange, label, includeNone, allowOther = tr
         allowClear
         disabled={disabled}
         aria-label={label}
-        // the name is what the empty box says: a cascader has no room for one inside it
-        placeholder={label}
+        placeholder={placeholder ?? t('common.placeholder.city')}
         style={{ width: '100%' }}
       />
       {allowOther && value.code === null && (

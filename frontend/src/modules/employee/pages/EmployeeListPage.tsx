@@ -1431,6 +1431,7 @@ export function EmployeeListPage() {
                       />
                       <CityField
                         label={t('employee.filter.baseCity')}
+                        placeholder={t('employee.filter.baseCity')}
                         value={search.city}
                         onChange={(city) => updateSearch({ city })}
                         includeNone

@@ -400,6 +400,7 @@ export function CandidateListPage() {
                       city typed as 其他（手填）. The name is its placeholder: a cascader has no room for one. */}
                   <CityField
                     label={t('recruit.field.base_city')}
+                    placeholder={t('recruit.field.base_city')}
                     value={filters.city}
                     onChange={(city) => updateFilters({ city })}
                   />
