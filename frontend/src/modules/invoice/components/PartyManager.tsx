@@ -109,6 +109,8 @@ export function PartyManager() {
 
   const columns: ColumnDef<SavedParty>[] = useMemo(() => [
     // The client the entity is invoiced for (a client can have several entities); filled in by the projects.
+    // The full legal name on purpose: a 抬头 is what the invoice is issued to, so it is the name that goes on the
+    // document, not the short name the rest of the app shows (`clientLabel`). See frontend.md › 客户名的显示.
     { field: 'client_name', headerName: t('invoice.column.client'), width: 160 },
     { field: 'name', headerName: t('invoice.column.partyName'), flex: 1, minWidth: 200 },
     { field: 'address', headerName: t('invoice.column.partyAddress'), flex: 1.4, minWidth: 260, valueGetter: (_, row) => row.address.replace(/\n/g, ' · ') },
