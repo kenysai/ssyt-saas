@@ -125,8 +125,11 @@ test.describe('recruitment report', () => {
     await expect(row.locator('[data-field="total"]')).toHaveText('4')
     await expect(row.locator('[data-field="onboarded"]')).toHaveText('1')
     await expect(row.locator('[data-field="rate_pct"]')).toHaveText('25.0%')
-    // the status of the candidates: one in review, one interviewing, one at the offer, one hired
-    await expect(page.getByTestId('status-distribution')).toHaveText('待审1待约面0面试中1待录用1待入职0已入职1淘汰0')
+    // the status of the candidates: one in review, one interviewing, one at the offer, one hired. Each row reads its
+    // count and then the share of the four that count is.
+    await expect(page.getByTestId('status-distribution')).toHaveText(
+      '待审125%待约面00%面试中125%待录用125%待入职00%已入职125%淘汰00%',
+    )
 
     // the efficiency tab is for who holds recruit:report-hr
     await expect(page.getByRole('tab', { name: t('recruitReport.tab.team') })).toHaveCount(0)
