@@ -34,9 +34,8 @@ interface DepartmentTreeRowProps {
   onDelete: (dept: Department) => void
 }
 
-// The two neutral fills of the MUI palette's `action` group, which the app's palette has no entry for.
+// The neutral fill of the MUI palette's `action.selected`, which the app's palette has no entry for.
 const SELECTED = 'rgba(0, 0, 0, 0.08)'
-const HOVER = 'rgba(0, 0, 0, 0.04)'
 
 // One department in the tree: pick it to see its people on the right. With the edit right its row can be picked up by
 // the handle and dropped on any other row (the top quarter puts it in front, the bottom quarter behind, the middle
@@ -91,9 +90,11 @@ export function DepartmentTreeRow(props: DepartmentTreeRowProps) {
           boxShadow: zone === 'before'
             ? `0 -3px 0 0 ${palette.primary.main}`
             : zone === 'after' ? `0 3px 0 0 ${palette.primary.main}` : 'none',
-          '&:hover': { bgcolor: selected ? 'primary.light' : HOVER },
+          '&:hover': { bgcolor: selected ? 'primary.light' : 'grey.50' },
           '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main' },
-          '&:hover .dept-row-actions, &:focus-within .dept-row-actions': { opacity: 1 },
+          // the grip and the buttons stay in the layout and fade in, so nothing shifts when the pointer arrives
+          '& .dept-row-handle': { opacity: isDragging ? 1 : 0, transition: 'opacity 120ms' },
+          '&:hover .dept-row-actions, &:focus-within .dept-row-actions, &:hover .dept-row-handle, &:focus-within .dept-row-handle': { opacity: 1 },
           ...(selected || menuOpen ? { '& .dept-row-actions': { opacity: 1 } } : {}),
         }}
       >
@@ -104,7 +105,7 @@ export function DepartmentTreeRow(props: DepartmentTreeRowProps) {
               type="text"
               style={{ padding: 0, width: 20, height: 20 }}
               onClick={(e) => { stop(e); onToggle(dept.id) }}
-              icon={open ? <ExpandMoreIcon aria-hidden style={{ fontSize: ICON_SIZE.xl }} /> : <ChevronRightIcon aria-hidden style={{ fontSize: ICON_SIZE.xl }} />}
+              icon={open ? <ExpandMoreIcon aria-hidden style={{ fontSize: ICON_SIZE.lg }} /> : <ChevronRightIcon aria-hidden style={{ fontSize: ICON_SIZE.lg }} />}
               aria-label={t(open ? 'org.tree.collapse' : 'org.tree.expand', { name: dept.name })}
             />
           )}
@@ -113,6 +114,7 @@ export function DepartmentTreeRow(props: DepartmentTreeRowProps) {
         {canEdit && (
           <Button
             ref={setActivatorNodeRef}
+            className="dept-row-handle"
             {...attributes}
             {...listeners}
             size="small"
