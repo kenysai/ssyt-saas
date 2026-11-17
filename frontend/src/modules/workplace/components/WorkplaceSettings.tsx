@@ -4,7 +4,7 @@ import { AddIcon, DeleteIcon, EditIcon } from '@/ui/icons'
 import type { ColumnDef } from '@/components/table/types'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { ConfirmDialog, DataTable, CityField, useToast, DEFAULT_PAGE_SIZE, ClientName, clientLabel, CITY_NONE, EMPTY_CITY, type CityValue } from '@/components'
+import { ConfirmDialog, DataTable, CityField, useToast, DEFAULT_PAGE_SIZE, ClientName, clientLabel, cityLabel, CITY_NONE, EMPTY_CITY, type CityValue } from '@/components'
 import { FilterInput, FilterSelect } from '@/components/antd/FilterControls'
 import { Box, Text } from '@/ui'
 import { companyApi } from '@/modules/company/api'
@@ -131,7 +131,7 @@ export function WorkplaceSettings() {
       ),
     },
     { field: 'company_name', headerName: t('workplace.column.owner'), width: 220, minWidth: 180, valueGetter: (_, row) => (row.type === 'onsite' ? clientLabel(row.client_short_name, row.client_name) : row.company_name), renderCell: (p) => (p.row.type === 'onsite' ? <ClientName shortName={p.row.client_short_name} name={p.row.client_name} /> : p.row.company_name) },
-    { field: 'district_name', headerName: t('workplace.column.city'), width: 120, minWidth: 100, valueGetter: (_, row) => row.district_name || '-' },
+    { field: 'district_name', headerName: t('workplace.column.city'), width: 120, minWidth: 100, valueGetter: (_, row) => cityLabel(row.district_name, row.district_name_en) || '-' },
     { field: 'address', headerName: t('workplace.column.address'), flex: 1.2, minWidth: 160, valueGetter: (_, row) => row.address || '-' },
     {
       field: 'is_active',

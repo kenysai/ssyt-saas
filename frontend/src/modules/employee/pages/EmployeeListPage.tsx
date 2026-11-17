@@ -59,7 +59,7 @@ import { companyApi } from '@/modules/company/api'
 import { workplaceApi, type WorkplaceType } from '@/modules/workplace/api'
 import { positionConfigApi } from '@/modules/position_config/api'
 import { projectApi } from '@/modules/project/api'
-import { useToast, ConfirmDialog, StatusChip, WeComStatusChip, ImportDialog, DepartmentCascader, CityField, DetailDrawer, DetailSection, DetailField, ListPageShell, SelectionBar, DEFAULT_PAGE_SIZE, clientLabel, EMPTY_CITY, CITY_NONE, cityFields, type CityValue } from '@/components'
+import { useToast, ConfirmDialog, StatusChip, WeComStatusChip, ImportDialog, DepartmentCascader, CityField, CityName, cityLabel, DetailDrawer, DetailSection, DetailField, ListPageShell, SelectionBar, DEFAULT_PAGE_SIZE, clientLabel, EMPTY_CITY, CITY_NONE, cityFields, type CityValue } from '@/components'
 import { useAuthStore } from '@/store/authStore'
 import { parseTableFile, cleanText, exportToExcel, type SampleColumn } from '@/utils/importFile'
 import { apiErrorBody, apiErrorMessage } from '@/utils/apiError'
@@ -989,7 +989,7 @@ export function EmployeeListPage() {
           { header: t('employee.field.techStack'), value: (r) => listJoin(r.tech_stack ?? []) },
           { header: t('common.label.department'), value: (r) => r.departments?.map((d) => deptPathMap[d.department_id] || d.department?.name).join(' | ') || '' },
           { header: t('employee.field.company'), value: (r) => r.company?.display_name || r.company?.name || '' },
-          { header: t('employee.field.baseCity'), value: (r) => r.district_name || r.base_city || '' },
+          { header: t('employee.field.baseCity'), value: (r) => cityLabel(r.district_name, r.district_name_en, r.base_city) },
           { header: t('employee.field.workplace'), value: (r) => r.workplace?.name || '' },
           { header: t('employee.field.hireDate'), value: (r) => r.hire_date ? r.hire_date.substring(0, 10) : '' },
           ...(isLeftView
@@ -1115,8 +1115,9 @@ export function EmployeeListPage() {
       title: t('employee.field.baseCity'),
       width: 90,
       sorter: true,
-      // a district shows as 省 / 市 (or just the province), a hand-typed city as it was typed
-      render: (_, row) => row.district_name || row.base_city || '-',
+      // a district shows as 省 / 市 (or just the province) in the language of the screen, a hand-typed city as it was
+      // typed
+      render: (_, row) => <CityName name={row.district_name} nameEn={row.district_name_en} text={row.base_city} />,
     },
     {
       key: 'workplace',
@@ -1929,7 +1930,7 @@ export function EmployeeListPage() {
               <DetailField label={t('employee.field.company')}>{selectedEmp.company?.display_name || selectedEmp.company?.name}</DetailField>
               <DetailField label={t('common.label.department')}>{listJoin((selectedEmp.departments ?? []).map((d) => d.department?.name ?? ''))}</DetailField>
               <DetailField label={t('employee.field.workplace')}>{selectedEmp.workplace?.name}</DetailField>
-              <DetailField label={t('employee.field.baseCity')}>{selectedEmp.district_name || selectedEmp.base_city}</DetailField>
+              <DetailField label={t('employee.field.baseCity')}>{cityLabel(selectedEmp.district_name, selectedEmp.district_name_en, selectedEmp.base_city) || null}</DetailField>
               <DetailField label={t('employee.field.hireDate')}>{selectedEmp.hire_date ? selectedEmp.hire_date.substring(0, 10) : null}</DetailField>
               <DetailField label={t('employee.field.displayTitle')}>{(() => {
                 const levelLabel = t(`employee.baseLevel.${selectedEmp.base_level}`, { defaultValue: selectedEmp.base_level })

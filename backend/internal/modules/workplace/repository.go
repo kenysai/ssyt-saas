@@ -35,8 +35,8 @@ func scanWorkplace(row pgx.Row) (*Workplace, error) {
 	return w, err
 }
 
-// loadDistricts fills DistrictName on the given workplaces with one query, through the district package, so a
-// workplace words a stored code the way an employee, a candidate and a vacancy do.
+// loadDistricts fills DistrictName and DistrictNameEn on the given workplaces with one query, through the district
+// package, so a workplace words a stored code the way an employee, a candidate and a vacancy do.
 func (r *Repository) loadDistricts(ctx context.Context, items ...*Workplace) error {
 	codes := make([]string, 0, len(items))
 	for _, w := range items {
@@ -47,7 +47,7 @@ func (r *Repository) loadDistricts(ctx context.Context, items ...*Workplace) err
 	if len(codes) == 0 {
 		return nil
 	}
-	names, err := district.DisplayNames(ctx, r.pool, codes)
+	names, err := district.NamesOf(ctx, r.pool, codes)
 	if err != nil {
 		return err
 	}
@@ -56,8 +56,9 @@ func (r *Repository) loadDistricts(ctx context.Context, items ...*Workplace) err
 			continue
 		}
 		if name, ok := names[*w.DistrictCode]; ok {
-			n := name
-			w.DistrictName = &n
+			zh := name.Zh
+			w.DistrictName = &zh
+			w.DistrictNameEn = name.En
 		}
 	}
 	return nil

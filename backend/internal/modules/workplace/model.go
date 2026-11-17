@@ -17,9 +17,11 @@ type Workplace struct {
 	Type            string    `json:"type"`    // TypeOwn (我司), TypeISV or TypeOnsite (驻场)
 	Address         string    `json:"address"` // optional, "" when none
 	// DistrictCode is the dictionary province/city the workplace sits in (a province on its own is allowed: 北京,
-	// 香港); DistrictName is how a reader writes it. The detailed address stays in Address.
+	// 香港); DistrictName is how a reader writes it and DistrictNameEn the same name for an English screen. The
+	// detailed address stays in Address.
 	DistrictCode    *string   `json:"district_code"`
 	DistrictName    *string   `json:"district_name,omitempty"`
+	DistrictNameEn  string    `json:"district_name_en"`
 	IsActive        bool      `json:"is_active"`
 	EmployeeCount   int       `json:"employee_count"` // people employed today whose workplace it is
 	CreatedAt       time.Time `json:"created_at"`

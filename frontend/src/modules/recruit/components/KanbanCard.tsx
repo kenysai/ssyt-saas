@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next'
 import type { CandidateListItem } from '../api'
 import { scoreTone } from '../utils'
 import { Box, Text } from '@/ui'
+import { CityName } from '@/components'
 
 interface CardBodyProps extends HTMLAttributes<HTMLDivElement> {
   candidate: CandidateListItem
@@ -40,7 +41,7 @@ const CardBody = forwardRef<HTMLElement, CardBodyProps>(function CardBody({ cand
           <JobIcon style={{ fontSize: ICON_SIZE.md }} aria-hidden /> <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.job_title || t('recruit.label.noJob')}</span>
         </Box>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
-          <PlaceIcon style={{ fontSize: ICON_SIZE.md }} aria-hidden /> <span>{c.district_name || c.base_city}</span> <span>·</span> <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.project_team_name || '-'}</span>
+          <PlaceIcon style={{ fontSize: ICON_SIZE.md }} aria-hidden /> <CityName name={c.district_name} nameEn={c.district_name_en} text={c.base_city} /> <span>·</span> <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.project_team_name || '-'}</span>
         </Box>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
           <PhoneIcon style={{ fontSize: ICON_SIZE.md }} aria-hidden /> <span>{c.phone}</span>

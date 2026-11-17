@@ -4,7 +4,7 @@ import type { ColumnsType } from 'antd/es/table'
 import { CloseIcon, SearchIcon } from '@/ui/icons'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { useToast } from '@/components'
+import { useToast, cityLabel } from '@/components'
 import { Box, Field, HiddenLabel, Loading, Text } from '@/ui'
 import { candidateApi, type Job, type PoolCandidate } from '../api'
 import { degreeOf, matchTier, passesSalary, passesYears, ruleMatcher, type MatchTier, type PoolMatchResult, type PoolMatcher, type SalaryFilter, type YearsFilter } from '../poolMatch'
@@ -48,9 +48,10 @@ const TAG = { marginInlineEnd: 0 } as const
 
 const unique = (values: (string | null | undefined)[]) => [...new Set(values.filter((v): v is string => !!v))]
 const isCity = (city: string | null | undefined) => !!city && city !== '未知'
-// The city a person of the pool is in, as a screen shows it: the name of the district they have (浙江 / 杭州), else
-// the city that was typed. One reader for the filter, the search box and the column, so the three always agree.
-const cityOf = (c: PoolCandidate) => c.district_name || c.base_city
+// The city a person of the pool is in, as a screen shows it: the name of the district they have (浙江 / 杭州, in
+// English Zhejiang / Hangzhou), else the city that was typed. One reader for the filter, the search box and the column,
+// so the three always agree.
+const cityOf = (c: PoolCandidate) => cityLabel(c.district_name, c.district_name_en, c.base_city)
 // antd's Checkbox takes no `aria-label`; the name of the box that picks a person is the hidden label of its id.
 const pickId = (id: number) => `pool-find-pick-${id}`
 
@@ -153,7 +154,7 @@ export function FindFromPoolDialog({ job, onClose, matcher = ruleMatcher }: Find
   }
 
   const separator = t('recruit.pool.find.separator')
-  const subtitle = [job.project_team_name, job.district_name || job.base_location, formatSalaryRange(job.salary_min, job.salary_max) || t('recruit.pool.find.salaryTbd'), t('recruit.pool.find.headcount', { count: job.headcount })]
+  const subtitle = [job.project_team_name, cityLabel(job.district_name, job.district_name_en, job.base_location), formatSalaryRange(job.salary_min, job.salary_max) || t('recruit.pool.find.salaryTbd'), t('recruit.pool.find.headcount', { count: job.headcount })]
     .filter(Boolean).join(' · ')
   const counts = OUTCOMES.map((o) => ({ outcome: o, count: results.filter((r) => r.outcome === o).length }))
 

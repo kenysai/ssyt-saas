@@ -14,10 +14,12 @@ export interface Workplace {
   name: string // unique across all workplaces, ignoring case and spaces
   type: WorkplaceType
   // Where the workplace is, as the 省-市 dictionary (districts) has it: a city, or a province on its own (北京/香港).
-  // null = no dictionary city; `district_name` is what a list shows (浙江 / 杭州, or 香港 for a province). The street
-  // stays in `address`: a workplace has no hand-typed city column of its own.
+  // null = no dictionary city; `district_name` is what a list shows (浙江 / 杭州, or 香港 for a province), and
+  // `district_name_en` in English (empty for a workplace with no dictionary city). The street stays in `address`: a
+  // workplace has no hand-typed city column of its own.
   district_code: string | null
   district_name?: string | null
+  district_name_en?: string | null
   address: string // the 详细地址; '' when none
   // What an offer taking this workplace as its base starts with; '' = nothing is filled in
   offer_salary_structure: string

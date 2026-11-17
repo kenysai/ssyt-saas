@@ -16,7 +16,7 @@ import { useAuthStore } from '@/store/authStore'
 import { apiErrorMessage } from '@/utils/apiError'
 import { formatDate } from '@/utils/date'
 import { listJoin } from '@/utils/list'
-import { clientLabel } from '@/components'
+import { CityName, cityLabel, clientLabel } from '@/components'
 
 interface DeptDetailPanelProps {
   departmentId?: number
@@ -227,7 +227,7 @@ export function DeptDetailPanel({ departmentId, departmentName, department, depa
         return `${levelLabel}${position}`
       },
     },
-    { title: t('employee.field.baseCity'), width: 90, render: (_, emp) => emp.district_name || emp.base_city || '-' },
+    { title: t('employee.field.baseCity'), width: 90, render: (_, emp) => <CityName name={emp.district_name} nameEn={emp.district_name_en} text={emp.base_city} /> },
     { title: t('employee.field.workplace'), width: 120, render: (_, emp) => emp.workplace?.name || '-' },
     {
       title: t('org.deptDetail.col.certification'),
@@ -421,7 +421,7 @@ export function DeptDetailPanel({ departmentId, departmentName, department, depa
                 {listJoin((selectedEmp.departments ?? []).map((d) => deptPathMap[d.department_id] || d.department?.name).filter((n): n is string => !!n))}
               </DetailField>
               <DetailField label={t('employee.field.workplace')}>{selectedEmp.workplace?.name}</DetailField>
-              <DetailField label={t('employee.field.baseCity')}>{selectedEmp.district_name || selectedEmp.base_city}</DetailField>
+              <DetailField label={t('employee.field.baseCity')}>{cityLabel(selectedEmp.district_name, selectedEmp.district_name_en, selectedEmp.base_city) || null}</DetailField>
               <DetailField label={t('employee.field.position')}>{selectedEmp.position}</DetailField>
               <DetailField label={t('employee.field.baseLevel')}>{BASE_LEVEL_LABELS[selectedEmp.base_level as BaseLevel] || selectedEmp.base_level}</DetailField>
             </DetailSection>

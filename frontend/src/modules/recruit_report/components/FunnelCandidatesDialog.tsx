@@ -4,7 +4,7 @@ import { CloseIcon } from '@/ui/icons'
 import type { ColumnDef } from '@/components/table/types'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { DataTable } from '@/components'
+import { DataTable, cityLabel } from '@/components'
 import { Box, Text } from '@/ui'
 import { statusLabel } from '@/modules/recruit/utils'
 import { LoadErrorAlert } from '@/modules/recruit/components/LoadErrorAlert'
@@ -51,7 +51,7 @@ export function FunnelCandidatesDialog({ stage, loss, range, onOpenCandidate, on
     { field: 'phone', headerName: t('recruitReport.column.phone'), width: 140, sortable: false },
     { field: 'current_status', headerName: t('recruitReport.column.status'), width: 110, sortable: false, valueGetter: (_, row) => statusLabel(t, row.current_status) },
     { field: 'job_title', headerName: t('recruitReport.column.job'), flex: 1, minWidth: 160, sortable: false, valueGetter: (_, row) => row.job_title || '—' },
-    { field: 'base_city', headerName: t('recruitReport.column.baseCity'), width: 110, sortable: false, valueGetter: (_, row) => row.district_name || row.base_city || '—' },
+    { field: 'base_city', headerName: t('recruitReport.column.baseCity'), width: 110, sortable: false, valueGetter: (_, row) => cityLabel(row.district_name, row.district_name_en, row.base_city) || '—' },
   ]
 
   return (

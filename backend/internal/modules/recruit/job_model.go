@@ -11,9 +11,11 @@ type Job struct {
 	ProjectTeamName string    `json:"project_team_name"`
 	BaseLocation    string    `json:"base_location"`
 	// DistrictCode is the dictionary province/city of the vacancy; DistrictName is how a reader writes it ("浙江 /
-	// 杭州" for a city, "香港" for a province). The two channels are exclusive: a code means BaseLocation is empty.
+	// 杭州" for a city, "香港" for a province) and DistrictNameEn the same name for an English screen ("Zhejiang /
+	// Hangzhou", "Hong Kong"). The two channels are exclusive: a code means BaseLocation is empty.
 	DistrictCode    *string   `json:"district_code"`
 	DistrictName    *string   `json:"district_name,omitempty"`
+	DistrictNameEn  string    `json:"district_name_en"`
 	JobDescription  string    `json:"job_description"`
 	Status          JobStatus `json:"status"`
 	Headcount       int       `json:"headcount"`

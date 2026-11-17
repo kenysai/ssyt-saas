@@ -484,9 +484,10 @@ func (r *Repository) recruitFunnelCandidates(ctx context.Context, stage string, 
 	return out, nil
 }
 
-// loadFunnelDistricts fills DistrictName on the rows of the list with one query, through the district package, so
-// the report words a stored code the way every other screen does ("浙江 / 杭州" for a city, "香港" for a province).
-// codes is the dictionary code of each row of items, in the same order; a row without one is left alone.
+// loadFunnelDistricts fills DistrictName and DistrictNameEn on the rows of the list with one query, through the
+// district package, so the report words a stored code the way every other screen does ("浙江 / 杭州" for a city,
+// "香港" for a province, and "Zhejiang / Hangzhou" / "Hong Kong" in English). codes is the dictionary code of each
+// row of items, in the same order; a row without one is left alone.
 func (r *Repository) loadFunnelDistricts(ctx context.Context, items []FunnelCandidate, codes []*string) error {
 	present := make([]string, 0, len(codes))
 	for _, c := range codes {
@@ -497,7 +498,7 @@ func (r *Repository) loadFunnelDistricts(ctx context.Context, items []FunnelCand
 	if len(present) == 0 {
 		return nil
 	}
-	names, err := district.DisplayNames(ctx, r.pool, present)
+	names, err := district.NamesOf(ctx, r.pool, present)
 	if err != nil {
 		return fmt.Errorf("funnel candidates district names: %w", err)
 	}
@@ -506,7 +507,8 @@ func (r *Repository) loadFunnelDistricts(ctx context.Context, items []FunnelCand
 			continue
 		}
 		if name, ok := names[*c]; ok {
-			items[i].DistrictName = name
+			items[i].DistrictName = name.Zh
+			items[i].DistrictNameEn = name.En
 		}
 	}
 	return nil

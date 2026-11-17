@@ -102,10 +102,11 @@ export interface CandidateListItem {
   current_status: CandidateStatus
   base_city: string
   // The candidate's Base地 as the 省-市 dictionary has it; a city typed by hand lives in `base_city`, and only one of
-  // the two is ever set. `district_name` is what a screen shows (浙江 / 杭州, or 香港 for a province), so a column
-  // draws `district_name || base_city`.
+  // the two is ever set. `district_name` is what a screen shows (浙江 / 杭州, or 香港 for a province), `district_name_en`
+  // when it is English (empty for a row with no code), so a column draws those over `base_city` (see `cityLabel`).
   district_code: string | null
   district_name?: string | null
+  district_name_en?: string | null
   job_id: number | null
   job_title: string | null
   project_team_id: number | null
@@ -293,9 +294,11 @@ export interface Job {
   project_team_name: string
   base_location: string
   // The vacancy's Base城市 as the dictionary has it; the text column is the 其他（手填）channel, and only one of the
-  // two is ever set. A screen shows `district_name || base_location`.
+  // two is ever set. A screen shows `district_name || base_location` (in English `district_name_en`, empty for a
+  // vacancy with no code) - see `cityLabel`.
   district_code: string | null
   district_name?: string | null
+  district_name_en?: string | null
   job_description: string
   status: JobStatus
   headcount: number

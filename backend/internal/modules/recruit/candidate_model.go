@@ -15,10 +15,12 @@ type CandidateListItem struct {
 	CurrentStatus     Status          `json:"current_status"`
 	BaseCity          string          `json:"base_city"`
 	// DistrictCode is the dictionary province/city this candidate is based in; DistrictName is how a reader writes
-	// it ("浙江 / 杭州" for a city, "香港" for a province). The two channels are exclusive: a code means BaseCity
-	// is empty, a text means there is no code.
+	// it ("浙江 / 杭州" for a city, "香港" for a province) and DistrictNameEn the same name for an English screen
+	// ("Zhejiang / Hangzhou", "Hong Kong"). The two channels are exclusive: a code means BaseCity is empty, a
+	// text means there is no code.
 	DistrictCode      *string         `json:"district_code"`
 	DistrictName      *string         `json:"district_name,omitempty"`
+	DistrictNameEn    string          `json:"district_name_en"`
 	JobID             *int            `json:"job_id"`
 	JobTitle          *string         `json:"job_title"`
 	ProjectTeamID     *int            `json:"project_team_id"`

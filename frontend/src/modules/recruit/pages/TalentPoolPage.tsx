@@ -4,7 +4,7 @@ import { ActivateIcon, BatchUploadIcon, DeleteIcon, EditIcon, FilterIcon, Refres
 import type { ColumnDef, RowSelection, SortModel } from '@/components/table/types'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { ConfirmDialog, DataTable, ListPageShell, PageStats, SelectionBar, useToast, DEFAULT_PAGE_SIZE } from '@/components'
+import { ConfirmDialog, DataTable, ListPageShell, PageStats, SelectionBar, useToast, DEFAULT_PAGE_SIZE, cityLabel } from '@/components'
 import { FilterInput, FilterSelect } from '@/components/antd/FilterControls'
 import { Box, Field, Text } from '@/ui'
 import { useAuthStore } from '@/store/authStore'
@@ -210,7 +210,7 @@ export function TalentPoolPage() {
         <Box sx={{ minWidth: 0, lineHeight: 1.4 }}>
           <Button type="link" style={CELL_LINK} onClick={() => setDrawerId(row.id)}>{row.name}</Button>
           <Text variant="caption" color="text.secondary" component="div" noWrap>
-            {[row.phone, row.age != null && t('recruit.label.age', { count: row.age }), row.district_name || row.base_city].filter(Boolean).join(' · ')}
+            {[row.phone, row.age != null && t('recruit.label.age', { count: row.age }), cityLabel(row.district_name, row.district_name_en, row.base_city)].filter(Boolean).join(' · ')}
           </Text>
         </Box>
       ),

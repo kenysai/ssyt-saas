@@ -100,5 +100,5 @@ CREATE UNIQUE INDEX idx_districts_unique ON districts (parent_code, text_key(nam
 
 ## 9. 明确不做
 
-- 不做区县（三级）；不改 `employee_count`/统计口径；不为英文界面编城市英文名（现状英文界面也是中文城市名，不是退化，后续可加 `en_name` 一列）。
+- 不做区县（三级）；不改 `employee_count`/统计口径。**英文名已补上**：`districts.en_name`（000243）给字典，四条业务响应的 `district_name_en` 给每条记录（同一个 `district` 拼接函数，缺英文名回落中文名），前端 `CityName`/`cityLabel` 按界面语言取——英文界面从字典到列表全是英文城市名。
 - 不动 `candidates`/`jobs` 之外的城市类文本（客户/项目无城市字段）。

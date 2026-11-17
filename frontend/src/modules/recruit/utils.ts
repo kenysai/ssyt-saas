@@ -2,6 +2,7 @@ import type { TFunction } from 'i18next'
 import { apiErrorMessage } from '@/utils/apiError'
 import { CANDIDATE_STATUS_KEYS, DIRECTION_KEYS, JOB_STATUS_KEYS, REASON_KEYS, SOURCE_KEYS, type JobStatus } from './api'
 import { listJoin } from '@/utils/list'
+import { cityLabel } from '@/components'
 
 // ---------------------------------------------------------------- labels of the stored Chinese words
 
@@ -207,7 +208,7 @@ export function alignStabilityQA(
 // The plain text the "copy" button puts on the clipboard (to paste into a chat or a mail).
 export function buildStabilityCopyText(
   t: TFunction,
-  c: { name: string; phone: string; project_team_name: string | null; job_title: string | null; expected_salary: string; base_city: string; district_name?: string | null },
+  c: { name: string; phone: string; project_team_name: string | null; job_title: string | null; expected_salary: string; base_city: string; district_name?: string | null; district_name_en?: string | null },
   qa: { question: string; answer: string }[] | null,
   freeText: string,
 ): string {
@@ -215,8 +216,9 @@ export function buildStabilityCopyText(
   const job = [c.project_team_name, c.job_title].filter(Boolean).join(' · ')
   if (job) lines.push(t('recruit.label.copyJob', { job }))
   if (c.expected_salary) lines.push(t('recruit.label.copySalary', { salary: c.expected_salary }))
-  // The Base地 the way the screens word it: the dictionary's name when the candidate has a code, else the typed city.
-  const baseCity = c.district_name || c.base_city
+  // The Base地 the way the screens word it: the dictionary's name when the candidate has a code (in the language being
+  // copied in, which is the one of the screen), else the typed city.
+  const baseCity = cityLabel(c.district_name, c.district_name_en, c.base_city)
   if (baseCity) lines.push(t('recruit.label.copyCity', { city: baseCity }))
   lines.push('', t('recruit.label.copyHeading'))
   if (qa) {
