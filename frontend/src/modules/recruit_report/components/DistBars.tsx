@@ -17,15 +17,15 @@ export function DistBars({ rows, empty, testId, fill = false }: { rows: DistRow[
   }
   const max = Math.max(...rows.map((r) => r.count))
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, height: fill ? '100%' : undefined }} data-testid={testId}>
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, height: fill ? '100%' : undefined }} data-testid={testId}>
       {rows.map((r) => (
         <Box key={r.key} sx={fill ? { flex: '1 0 auto', display: 'flex', flexDirection: 'column', justifyContent: 'center' } : undefined}>
           <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 0.25 }}>
             <Text variant="caption" color="text.secondary">{r.label}</Text>
             <Text variant="caption" sx={{ fontWeight: 600 }}>{r.count}</Text>
           </Box>
-          <Box sx={{ height: 8, borderRadius: 4, bgcolor: 'action.hover', overflow: 'hidden' }}>
-            <Box sx={{ height: '100%', width: `${r.count > 0 ? Math.max(barWidth(r.count, max), 2) : 0}%`, bgcolor: 'primary.main', borderRadius: 4 }} />
+          <Box sx={{ height: 6, borderRadius: 3, bgcolor: 'action.hover', overflow: 'hidden' }}>
+            <Box sx={{ height: '100%', width: `${r.count > 0 ? Math.max(barWidth(r.count, max), 2) : 0}%`, bgcolor: 'primary.main', borderRadius: 3 }} />
           </Box>
         </Box>
       ))}
