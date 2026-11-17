@@ -115,7 +115,8 @@ export function CityField({ value, onChange, label, includeNone, allowOther = tr
         allowClear
         disabled={disabled}
         aria-label={label}
-        placeholder={t('common.placeholder.city')}
+        // the name is what the empty box says: a cascader has no room for one inside it
+        placeholder={label}
         style={{ width: '100%' }}
       />
       {allowOther && value.code === null && (

@@ -7,7 +7,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { useTranslation } from 'react-i18next'
 import { ConfirmDialog, CityField, CityName, DataTable, ListPageShell, SelectionBar, useToast, DEFAULT_PAGE_SIZE, EMPTY_CITY, type CityValue } from '@/components'
 import { FilterInput, FilterSelect } from '@/components/antd/FilterControls'
-import { Box, Field, Text } from '@/ui'
+import { Box, Text } from '@/ui'
 import palette from '@/theme/palette'
 import { useAuthStore } from '@/store/authStore'
 import { CANDIDATE_STATUSES, EXAM_RECOMMENDATIONS, OFFER_STATUSES, RESERVE_DIRECTIONS, RESERVE_REASONS, candidateApi, jobApi, teamApi, type CandidateListItem, type CandidateSort, type Job, type ProjectTeam } from '../api'
@@ -352,6 +352,19 @@ export function CandidateListPage() {
             onKeyDown={(e) => e.key === 'Enter' && applyKeyword()}
             style={{ width: 200 }}
           />
+          {/* 项目组 and 录入人 are on the board's row too: the two views of one set of candidates keep them in the same
+              place, instead of one hiding them behind a 筛选 button. */}
+          <FilterSelect
+            label={t('recruit.filter.team')}
+            value={filters.teamId}
+            onChange={(value: string) => updateFilters({ teamId: value })}
+            options={[
+              { value: '', label: t('recruit.filter.allTeams') },
+              ...teams.map((tm) => ({ value: String(tm.id), label: tm.name })),
+            ]}
+            style={{ width: 150 }}
+          />
+          <CreatorFilter value={filters.creatorIds} onChange={(ids) => updateFilters({ creatorIds: ids })} />
           <Badge dot={activeFilterCount > 0} color="blue">
             <Popover
               open={filterOpen}
@@ -360,58 +373,48 @@ export function CandidateListPage() {
               placement="bottomLeft"
               content={
                 <Box sx={{ width: 320, display: 'flex', flexDirection: 'column', gap: 2 }}>
-                  <CreatorFilter value={filters.creatorIds} onChange={(ids) => updateFilters({ creatorIds: ids })} />
-                  <Field label={t('recruit.filter.team')}>
-                    <Select
-                      value={filters.teamId}
-                      onChange={(value: string) => updateFilters({ teamId: value })}
-                      options={[
-                        { value: '', label: t('recruit.filter.allTeams') },
-                        ...teams.map((tm) => ({ value: String(tm.id), label: tm.name })),
-                      ]}
-                    />
-                  </Field>
-                  <Field label={t('recruit.filter.offerStatus')}>
-                    <Select
-                      value={filters.offerStatus}
-                      onChange={(value: string) => updateFilters({ offerStatus: value })}
-                      options={[
-                        { value: '', label: t('common.option.all') },
-                        ...OFFER_STATUSES.map((s) => ({ value: s, label: offerStatusLabel(t, s) })),
-                      ]}
-                    />
-                  </Field>
-                  <Field label={t('recruit.exam.filter')}>
-                    <Select
-                      value={filters.examRec}
-                      onChange={(value: string) => updateFilters({ examRec: value })}
-                      options={[
-                        { value: '', label: t('recruit.exam.filterAll') },
-                        ...EXAM_RECOMMENDATIONS.map((r) => ({ value: r, label: t(`recruit.exam.recommendation.${r}`) })),
-                        { value: 'none', label: t('recruit.exam.filterNone') },
-                      ]}
-                    />
-                  </Field>
+                  {/* No name over these: a name over a box costs the panel a line each and reads as a form, while the
+                      control carries its own name here as it does in the strip (FilterSelect). */}
+                  <FilterSelect
+                    label={t('recruit.filter.offerStatus')}
+                    value={filters.offerStatus}
+                    onChange={(value: string) => updateFilters({ offerStatus: value })}
+                    options={[
+                      { value: '', label: t('common.option.all') },
+                      ...OFFER_STATUSES.map((s) => ({ value: s, label: offerStatusLabel(t, s) })),
+                    ]}
+                    style={{ width: '100%' }}
+                  />
+                  <FilterSelect
+                    label={t('recruit.exam.filter')}
+                    value={filters.examRec}
+                    onChange={(value: string) => updateFilters({ examRec: value })}
+                    options={[
+                      { value: '', label: t('recruit.exam.filterAll') },
+                      ...EXAM_RECOMMENDATIONS.map((r) => ({ value: r, label: t(`recruit.exam.recommendation.${r}`) })),
+                      { value: 'none', label: t('recruit.exam.filterNone') },
+                    ]}
+                    style={{ width: '100%' }}
+                  />
                   {/* Where somebody is based: a district of the 省-市 dictionary (a province takes in its cities), or a
-                      city typed as 其他（手填）. */}
-                  <Field label={t('recruit.field.base_city')}>
-                    <CityField
-                      label={t('recruit.field.base_city')}
-                      value={filters.city}
-                      onChange={(city) => updateFilters({ city })}
-                    />
-                  </Field>
+                      city typed as 其他（手填）. The name is its placeholder: a cascader has no room for one. */}
+                  <CityField
+                    label={t('recruit.field.base_city')}
+                    value={filters.city}
+                    onChange={(city) => updateFilters({ city })}
+                  />
                   {/* A vacancy title is typed freely or picked from the titles in use, each with how many candidates it has. */}
-                  <Field label={t('recruit.filter.jobTitle')}>
-                    <AutoComplete
+                  <AutoComplete
+                    placeholder={t('recruit.filter.jobTitle')}
+                    aria-label={t('recruit.filter.jobTitle')}
                       value={filters.jobTitle}
                       options={titleOptions.map((o) => ({
                         value: o.title,
                         label: t('recruit.label.titleWithCount', { title: o.title, count: o.count }),
                       }))}
                       onChange={(value: string) => updateFilters({ jobTitle: value })}
-                    />
-                  </Field>
+                    style={{ width: '100%' }}
+                  />
                   <Button type="link" style={CLEAR_LINK}
                     onClick={() => updateFilters({ creatorIds: [], teamId: '', jobTitle: '', examRec: '', offerStatus: '', city: EMPTY_CITY })}>
                     {t('recruit.action.clearFilters')}
