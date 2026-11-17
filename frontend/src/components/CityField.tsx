@@ -39,25 +39,32 @@ interface CityOption {
 
 // The flat list the API answers with, as the two columns the picker walks. A province with no city under it (北京/
 // 天津/上海/重庆, 香港/澳门) is a leaf: picking it is the whole answer.
-function cityTree(districts: District[]): CityOption[] {
+/** What a district is called here: the English name in the English interface, the Chinese one otherwise (and
+ *  whenever the English column is empty — a long name an autonomous prefecture reads better in its own language). */
+function labelOf(d: District, english: boolean): string {
+  return (english ? d.en_name : '') || d.name
+}
+
+function cityTree(districts: District[], english: boolean): CityOption[] {
   const cities = new Map<string, CityOption[]>()
   for (const d of districts) {
     if (d.level !== 2 || !d.parent_code) continue
     const under = cities.get(d.parent_code) ?? []
-    under.push({ value: d.code, label: d.name })
+    under.push({ value: d.code, label: labelOf(d, english) })
     cities.set(d.parent_code, under)
   }
   const tree: CityOption[] = []
   for (const d of districts) {
     if (d.level !== 1) continue
     const under = cities.get(d.code)
-    tree.push(under?.length ? { value: d.code, label: d.name, children: under } : { value: d.code, label: d.name })
+    tree.push(under?.length ? { value: d.code, label: labelOf(d, english), children: under } : { value: d.code, label: labelOf(d, english) })
   }
   return tree
 }
 
 export function CityField({ value, onChange, label, includeNone, allowOther = true, disabled }: CityFieldProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const english = i18n.language.startsWith('en')
   // The dictionary is the same for every control on the page and changes once in a while, so it is fetched once and
   // shared through the cache.
   const { data } = useQuery({ queryKey: ['districts'], queryFn: districtApi.list, staleTime: 30 * 60 * 1000 })
@@ -68,9 +75,9 @@ export function CityField({ value, onChange, label, includeNone, allowOther = tr
     () => [
       ...(allowOther ? [{ value: CITY_OTHER, label: t('common.option.other') }] : []),
       ...(includeNone ? [{ value: CITY_NONE, label: t('common.option.noData') }] : []),
-      ...cityTree(districts),
+      ...cityTree(districts, english),
     ],
-    [districts, includeNone, allowOther, t],
+    [districts, includeNone, allowOther, english, t],
   )
 
   const provinces = useMemo(() => {

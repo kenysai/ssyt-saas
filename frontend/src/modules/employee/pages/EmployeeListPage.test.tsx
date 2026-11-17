@@ -55,10 +55,10 @@ const wang = emp(3, '王五', {
 
 // The 省-市 dictionary as the API answers it: provinces and the cities under them, a municipality being a leaf.
 const districts: District[] = [
-  { code: '110000', name: '北京', level: 1, parent_code: null },
-  { code: '310000', name: '上海', level: 1, parent_code: null },
-  { code: '330000', name: '浙江', level: 1, parent_code: null },
-  { code: '330100', name: '杭州', level: 2, parent_code: '330000' },
+  { code: '110000', en_name: 'Beijing', name: '北京', level: 1, parent_code: null },
+  { code: '310000', en_name: 'Shanghai', name: '上海', level: 1, parent_code: null },
+  { code: '330000', en_name: 'Zhejiang', name: '浙江', level: 1, parent_code: null },
+  { code: '330100', en_name: 'Hangzhou', name: '杭州', level: 2, parent_code: '330000' },
   { code: '330600', name: '绍兴', level: 2, parent_code: '330000' },
 ]
 
