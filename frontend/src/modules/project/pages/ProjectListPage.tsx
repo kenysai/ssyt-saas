@@ -796,7 +796,7 @@ export function ProjectListPage() {
         [
           { header: t('project.column.code'), value: (r) => r.code || '' },
           { header: t('project.column.name'), value: (r) => r.name },
-          { header: t('project.column.client'), value: (r) => r.client?.name || '' },
+          { header: t('project.column.client'), value: (r) => clientLabel(r.client?.short_name, r.client?.name) },
           { header: t('project.column.bu'), value: (r) => r.bu?.name || '' },
           { header: t('common.label.status'), value: (r) => projectStatusText[r.status] || r.status },
           { header: t('project.column.owner'), value: (r) => r.owner?.name || '' },
