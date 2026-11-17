@@ -43,14 +43,21 @@ describe('HrPerformanceTab', () => {
     expect(row.querySelector('[data-field="resume_to_onboard_rate_pct"]')?.textContent).toBe('—')
   })
 
-  it('sums the team up on one line and says how many of the recruiters produced anything', async () => {
+  it('sums the team up in the same cards the overview uses, and says how many of the recruiters produced anything', async () => {
     renderWithProviders(<HrPerformanceTab />)
     await screen.findByText('小林')
-    expect(screen.getByText(/近 30 天新增简历/).textContent).toContain('12')
-    expect(screen.getByText(/近 30 天入职/).textContent).toContain('1')
-    expect(screen.getByText(/^简历→入职转化:/).textContent).toContain('8.3%')
-    expect(screen.getByText(/停滞超 14 天/).textContent).toContain('2')
-    expect(screen.getByText(/有产出 HR/).textContent).toContain('1/2')
+    // each figure in its own card: the value and its name have to land together, not in one line of text
+    const card = (id: string) => screen.getByTestId(id)
+    expect(card('kpi-team-resumes')).toHaveTextContent('近 30 天新增简历')
+    expect(card('kpi-team-resumes')).toHaveTextContent('12')
+    expect(card('kpi-team-onboarded')).toHaveTextContent('近 30 天入职')
+    expect(card('kpi-team-onboarded')).toHaveTextContent('1')
+    expect(card('kpi-team-conversion')).toHaveTextContent('简历→入职转化')
+    expect(card('kpi-team-conversion')).toHaveTextContent('8.3%')
+    expect(card('kpi-team-stale')).toHaveTextContent('停滞超 14 天')
+    expect(card('kpi-team-stale')).toHaveTextContent('2')
+    expect(card('kpi-team-active-hr')).toHaveTextContent('有产出 HR')
+    expect(card('kpi-team-active-hr')).toHaveTextContent('1/2')
   })
 
   it('asks again for the window chosen, and says "all" for 3650 days', async () => {

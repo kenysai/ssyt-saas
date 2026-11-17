@@ -3,7 +3,7 @@ import { Button } from 'antd'
 import type { ColumnDef } from '@/components/table/types'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { DataTable, PageStats } from '@/components'
+import { DataTable } from '@/components'
 import { FilterSelect } from '@/components/antd/FilterControls'
 import { Box, Text } from '@/ui'
 import { LoadErrorAlert } from '@/modules/recruit/components/LoadErrorAlert'
@@ -11,6 +11,12 @@ import { ReportLayout } from '@/modules/report/components/ReportLayout'
 import { recruitReportApi, type HRPerfRow } from '../api'
 import { dataOf, loadFailed, REPORT_KEY, useFreshRefresh, useRecruitExport } from '../hooks'
 import { fmtPct, HR_WINDOWS, STALE_OPTIONS } from '../utils'
+import { KpiCard } from '../components/KpiCard'
+import { DoneIcon, PeopleIcon, ResumeIcon, RiskIcon, TrendingUpIcon } from '@/ui/icons'
+
+// The figures of this tab, as the cards the overview tab uses: the same five were a line of plain text here and
+// coloured cards next door, in one dashboard.
+const KPI_GRID = { display: 'grid', gap: 2, gridTemplateColumns: { xs: 'repeat(2, 1fr)', md: 'repeat(5, 1fr)' } } as const
 
 
 // What each recruiter produced in a window and what they hold now. Only for who holds recruit:report-hr.
@@ -82,15 +88,13 @@ export function HrPerformanceTab() {
       summary={
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
           {failed && <LoadErrorAlert onRetry={refresh} />}
-          <PageStats
-            items={[
-              { label: t('recruitReport.label.teamNewResumes', { window: windowLabel }), value: data?.team_new_resumes ?? '—' },
-              { label: t('recruitReport.label.teamOnboarded', { window: windowLabel }), value: data?.team_onboarded ?? '—', color: 'success' },
-              { label: t('recruitReport.label.teamConversion'), value: fmtPct(data?.team_resume_to_onboard_rate_pct) },
-              { label: t('recruitReport.label.teamStale', { days: staleDays }), value: data?.team_stale_candidates ?? '—', color: 'warning' },
-              { label: t('recruitReport.label.activeHr'), value: data ? `${data.active_user_count}/${data.rows.length}` : '—' },
-            ]}
-          />
+          <Box sx={KPI_GRID}>
+            <KpiCard testId="kpi-team-resumes" label={t('recruitReport.label.teamNewResumes', { window: windowLabel })} value={data?.team_new_resumes ?? '—'} color="secondary.main" icon={<ResumeIcon aria-hidden />} />
+            <KpiCard testId="kpi-team-onboarded" label={t('recruitReport.label.teamOnboarded', { window: windowLabel })} value={data?.team_onboarded ?? '—'} color="success.main" icon={<DoneIcon aria-hidden />} />
+            <KpiCard testId="kpi-team-conversion" label={t('recruitReport.label.teamConversion')} value={fmtPct(data?.team_resume_to_onboard_rate_pct)} color="info.main" icon={<TrendingUpIcon aria-hidden />} />
+            <KpiCard testId="kpi-team-stale" label={t('recruitReport.label.teamStale', { days: staleDays })} value={data?.team_stale_candidates ?? '—'} color="warning.main" icon={<RiskIcon aria-hidden />} />
+            <KpiCard testId="kpi-team-active-hr" label={t('recruitReport.label.activeHr')} value={data ? `${data.active_user_count}/${data.rows.length}` : '—'} color="primary.main" icon={<PeopleIcon aria-hidden />} />
+          </Box>
           <Text variant="caption" color="text.secondary">{t('recruitReport.message.hrHint', { window: windowLabel })}</Text>
         </Box>
       }

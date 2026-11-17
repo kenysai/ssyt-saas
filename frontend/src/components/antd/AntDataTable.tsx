@@ -225,7 +225,9 @@ export function AntDataTable<R extends object>({
     '& .ant-table-thead .ant-table-column-title': { overflow: 'hidden', textOverflow: 'ellipsis' },
     // scroll.y is only a ceiling for the body: with a few rows the body shrinks and the pager rides up the
     // page. Pinning a floor at the same height keeps the body the size of the area, so the pager stays
-    // at the bottom whatever the row count.
+    // at the bottom whatever the row count. The floor is the body's *empty* space when the rows are few, which is
+    // why clipping it (see the box below) costs no rows: the analysis tab's cards are as tall as their rows, and
+    // only the blank part of the body is what used to hang past their edge.
     '& .ant-table-body': { minHeight: 'var(--table-body-height)' },
     // The pager sits flush with the bottom of its area. antd gives it 16px above and below, and the one below stacked
     // on the panel's own 16px, so a table ended 36px from the card's edge while the filter row began 17px from it.
@@ -245,7 +247,10 @@ export function AntDataTable<R extends object>({
     <div
       ref={areaRef}
       className={cx(bodyClass, wrapClass)}
-      style={{ height: '100%', minHeight: 0, ['--table-body-height' as string]: scrollY ? `${scrollY}px` : 'auto' }}
+      // `overflow: hidden` because the floor below (`--table-body-height`) is a floor, not a ceiling for a table that
+      // is handed a container shorter than it asked for: in a card whose height its own content decides, the body
+      // kept its 160px minimum and painted 113px past the card's edge, over the gap and over the next card.
+      style={{ height: '100%', minHeight: 0, overflow: 'hidden', ['--table-body-height' as string]: scrollY ? `${scrollY}px` : 'auto' }}
     >
       <Table<R>
         size="middle"
