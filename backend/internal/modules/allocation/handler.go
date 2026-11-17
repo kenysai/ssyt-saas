@@ -77,7 +77,7 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup, rbacMiddleware *auth.RBACMi
 		allocations.GET("/unallocated", view, h.GetUnallocatedEmployees)
 		allocations.GET("/anomalies", view, h.GetAllocationAnomalies)
 		allocations.POST("/rebalance", edit, h.RebalanceEmployee)
-			// 聚合查询：获取员工所有认证（客户认证 + 项目认证）
+		// 聚合查询：获取员工所有认证（客户认证 + 项目认证）
 		allocations.GET("/certifications/employee/:employee_id", view, h.GetEmployeeAllCertifications)
 		// the same for several employees at once: ?ids=1,2,3
 		allocations.GET("/certifications/employees", view, h.GetCertificationsOfEmployees)
@@ -154,9 +154,10 @@ func (h *Handler) GetAssignment(c *gin.Context) {
 
 func (h *Handler) ListAssignments(c *gin.Context) {
 	filter := &AssignmentFilter{
-		Status:   AssignmentStatus(c.Query("status")),
-		Page:     parseIntParam(c, "page", 1),
-		PageSize: parseIntParam(c, "page_size", 20),
+		Status:        AssignmentStatus(c.Query("status")),
+		ExcludeStatus: AssignmentStatus(c.Query("exclude_status")),
+		Page:          parseIntParam(c, "page", 1),
+		PageSize:      parseIntParam(c, "page_size", 20),
 	}
 	filter.Page, filter.PageSize = pagination.Normalize(filter.Page, filter.PageSize)
 

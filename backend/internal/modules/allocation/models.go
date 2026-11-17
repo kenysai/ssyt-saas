@@ -177,8 +177,10 @@ type AssignmentFilter struct {
 	EmployeeID *int             `json:"employee_id,omitempty"`
 	ProjectID  *int             `json:"project_id,omitempty"`
 	Status     AssignmentStatus `json:"status,omitempty"`
-	Page       int              `json:"page,omitempty"`
-	PageSize   int              `json:"page_size,omitempty"`
+	// ExcludeStatus leaves one status out of the list, e.g. the stints that already ended.
+	ExcludeStatus AssignmentStatus `json:"exclude_status,omitempty"`
+	Page          int              `json:"page,omitempty"`
+	PageSize      int              `json:"page_size,omitempty"`
 }
 
 type AllocationFilter struct {

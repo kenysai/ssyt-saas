@@ -149,7 +149,7 @@ export function AssignmentProfileDialog({
     noteForm.setFieldsValue(noteValues())
   }, [id, assignment, initialTab, profileForm, noteForm])
 
-  const { data: notesRes, isLoading: notesLoading } = useQuery({
+  const { data: notesRes } = useQuery({
     queryKey: ['allocations', 'tracking-notes', id],
     queryFn: () => allocationApi.listTrackingNotes({ assignment_id: id! }),
     enabled: !!id,
@@ -569,9 +569,7 @@ export function AssignmentProfileDialog({
               </Form>
             )}
 
-            {!notesLoading && trackingNotes.length === 0 ? (
-              <Alert type="info" showIcon title={t('project.members.tracking.empty')} />
-            ) : (
+            {trackingNotes.length > 0 && (
               <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
                 {trackingNotes.map((note) => (
                   <Box

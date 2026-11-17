@@ -287,6 +287,7 @@ export const allocationApi = {
     employee_id?: number
     project_id?: number
     status?: string
+    exclude_status?: string
     page?: number
     page_size?: number
   }): Promise<ApiResponse<PaginatedResponse<ProjectAssignment>>> => {
@@ -294,6 +295,7 @@ export const allocationApi = {
     if (params?.employee_id) query.set('employee_id', String(params.employee_id))
     if (params?.project_id) query.set('project_id', String(params.project_id))
     if (params?.status) query.set('status', params.status)
+    if (params?.exclude_status) query.set('exclude_status', params.exclude_status)
     if (params?.page) query.set('page', String(params.page))
     if (params?.page_size) query.set('page_size', String(params.page_size))
     return apiClient.get(`/api/allocations/assignments?${query}`) as Promise<ApiResponse<PaginatedResponse<ProjectAssignment>>>

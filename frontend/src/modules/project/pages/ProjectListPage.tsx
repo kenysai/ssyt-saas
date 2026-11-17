@@ -571,6 +571,8 @@ export function ProjectListPage() {
   const [selectedProject, setSelectedProject] = useState<Project | null>(null)
   const [detailTab, setDetailTab] = useState<'overview' | 'team'>('overview')
   const [memberSearch, setMemberSearch] = useState('')
+  // The stints that ended are not fetched with the team: they are asked for, once, from the button under the table.
+  const [showLeft, setShowLeft] = useState(false)
   // The member being taken off the project (to put right a wrong assignment)
   const [removing, setRemoving] = useState<ProjectAssignment | null>(null)
   const [editingMember, setEditingMember] = useState<{ assignment: ProjectAssignment; tab: 0 | 1 } | null>(null)
@@ -1101,14 +1103,23 @@ export function ProjectListPage() {
     updateMutation.mutate({ project: selectedProject, data })
   }
 
-  // Every stint of the project, not only the active ones: a project also holds people who are planned,
-  // paused or gone, and a manager who cannot see them cannot tell a free seat from an ended stint.
+  // The people who are on the project or will be: planned and paused stints count, a manager who cannot see them
+  // cannot tell a free seat from an ended one. The ones who left are a second query, made only when asked for.
+  const teamOpen = detailDrawerOpen && detailTab === 'team' && !!selectedProject
   const { data: membersData, isFetching: membersLoading } = useQuery({
-    queryKey: ['allocations', 'assignments', { project_id: selectedProject?.id }],
-    queryFn: () => allocationApi.listAssignments({ project_id: selectedProject!.id, page_size: 200 }),
-    enabled: detailDrawerOpen && detailTab === 'team' && !!selectedProject,
+    queryKey: ['allocations', 'assignments', { project_id: selectedProject?.id, exclude_status: 'left' }],
+    queryFn: () => allocationApi.listAssignments({ project_id: selectedProject!.id, exclude_status: 'left', page_size: 200 }),
+    enabled: teamOpen,
   })
-  const members = membersData?.success ? membersData.data.items : []
+  const { data: leftData, isFetching: leftLoading } = useQuery({
+    queryKey: ['allocations', 'assignments', { project_id: selectedProject?.id, status: 'left' }],
+    queryFn: () => allocationApi.listAssignments({ project_id: selectedProject!.id, status: 'left', page_size: 200 }),
+    enabled: teamOpen && showLeft,
+  })
+  // A different project, or a closed drawer, starts again without the ones who left.
+  useEffect(() => { setShowLeft(false) }, [selectedProject?.id, detailDrawerOpen])
+  const leftMembers = showLeft && leftData?.success ? leftData.data.items : []
+  const members = [...(membersData?.success ? membersData.data.items : []), ...leftMembers]
   const memberQuery = memberSearch.trim().toLowerCase()
   const visibleMembers = memberQuery
     ? members.filter((m) =>
@@ -1638,7 +1649,7 @@ export function ProjectListPage() {
       <Modal
         open={matchDialogOpen}
         title={t('projectLink.matchDialogTitle', { name: selectedProject?.name ?? '' })}
-        width={640}
+        width={880}
         onCancel={() => setMatchDialogOpen(false)}
         // the dialog's own "close" is the footer button; a second one in the corner would share its name
         closable={false}
@@ -1802,7 +1813,27 @@ export function ProjectListPage() {
                 { key: 'overview', label: t('project.detail.tabOverview') },
                 { key: 'team', label: t('project.detail.tabTeam') },
               ]}
-              style={{ marginBottom: 16 }}
+              tabBarExtraContent={detailTab === 'team' && (
+                <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+                  <Input
+                    placeholder={t('project.members.searchPlaceholder')}
+                    value={memberSearch}
+                    onChange={(e) => setMemberSearch(e.target.value)}
+                    prefix={<SearchIcon aria-hidden style={{ color: palette.text.secondary }} />}
+                    style={{ width: 240 }}
+                  />
+                  {canAllocate && (
+                    <Button
+                      icon={<MatchIcon aria-hidden />}
+                      onClick={() => setMatchDialogOpen(true)}
+                      style={{ whiteSpace: 'nowrap' }}
+                    >
+                      {t('projectLink.matchInternal')}
+                    </Button>
+                  )}
+                </Box>
+              )}
+              style={{ marginBottom: detailTab === 'team' ? 8 : 16 }}
             />
 
             {detailTab === 'overview' && (
@@ -1978,40 +2009,20 @@ export function ProjectListPage() {
 
             {detailTab === 'team' && (
               <Box>
-                <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', mb: 1.5 }}>
-                  <Input
-                    placeholder={t('project.members.searchPlaceholder')}
-                    value={memberSearch}
-                    onChange={(e) => setMemberSearch(e.target.value)}
-                    prefix={<SearchIcon aria-hidden style={{ color: palette.text.secondary }} />}
-                  />
-                  {canAllocate && (
-                    <Button
-                      icon={<MatchIcon aria-hidden />}
-                      onClick={() => setMatchDialogOpen(true)}
-                      style={{ whiteSpace: 'nowrap' }}
-                    >
-                      {t('projectLink.matchInternal')}
-                    </Button>
-                  )}
-                </Box>
                 {!membersLoading && members.length === 0 ? (
                   <Text color="text.secondary" sx={{ py: 3, textAlign: 'center', display: 'block' }}>{t('project.members.empty')}</Text>
                 ) : (
                   <>
-                    <Text variant="body2" color="text.secondary" sx={{ mb: 1, display: 'block' }}>
-                      {t('project.members.total', { count: activeMembers.length, fte: (activeMembers.reduce((n, m) => n + m.allocation_pct, 0) / 100).toFixed(1) })}
-                    </Text>
-                    {positionSummary.length > 0 && (
-                      <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.75, mb: 1.5 }}>
-                        <Text variant="caption" color="text.secondary">{t('project.members.positionCounts')}</Text>
-                        {positionSummary.map(([position, count]) => (
-                          <Tag key={position} variant="outlined" style={{ marginInlineEnd: 0 }}>
-                            {position} · {count}
-                          </Tag>
-                        ))}
-                      </Box>
-                    )}
+                    <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.75, mb: 1 }}>
+                      <Text variant="body2" color="text.secondary" sx={{ mr: 0.75 }}>
+                        {t('project.members.total', { count: activeMembers.length, fte: (activeMembers.reduce((n, m) => n + m.allocation_pct, 0) / 100).toFixed(1) })}
+                      </Text>
+                      {positionSummary.map(([position, count]) => (
+                        <Tag key={position} variant="outlined" style={{ marginInlineEnd: 0 }}>
+                          {position} · {count}
+                        </Tag>
+                      ))}
+                    </Box>
                     {!membersLoading && memberGroups.length === 0 ? (
                       <Text color="text.secondary" sx={{ py: 3, textAlign: 'center', display: 'block' }}>{t('project.members.noMatch')}</Text>
                     ) : (
@@ -2050,6 +2061,11 @@ export function ProjectListPage() {
                     )}
                   </>
                 )}
+                <Box sx={{ mt: 1.5, textAlign: 'center' }}>
+                  <Button type="link" size="small" loading={leftLoading} onClick={() => setShowLeft((v) => !v)}>
+                    {t(showLeft ? 'project.members.hideLeft' : 'project.members.showLeft')}
+                  </Button>
+                </Box>
               </Box>
             )}
           </>
