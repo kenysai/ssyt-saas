@@ -286,7 +286,9 @@ export function CandidateListPage() {
     ...(canEdit ? [{
       field: 'actions',
       headerName: t('common.label.actions'),
-      width: 80,
+      // Wide enough for the two icon buttons side by side: at 80 they wrapped onto a second line and the
+      // row grew to 81px, taller than every other list in the app.
+      width: 96,
       sortable: false,
       renderCell: ({ row }: { row: CandidateListItem }) => (
         <Box>

@@ -30,7 +30,7 @@ const CardBody = forwardRef<HTMLElement, CardBodyProps>(function CardBody({ cand
       ref={ref}
       data-testid="kanban-card"
       {...rest}
-      sx={{ p: 1.5, border: '1px solid', borderColor: 'divider', borderRadius: 1, bgcolor: 'background.paper', cursor: overlay ? 'grabbing' : draggable ? 'grab' : 'pointer', opacity: dragging ? 0.35 : 1, boxShadow: overlay ? OVERLAY_SHADOW : 'none', touchAction: 'none', '&:hover': { borderColor: 'primary.main' } }}
+      sx={{ p: 1.5, border: '1px solid', borderColor: 'divider', borderRadius: '10px', bgcolor: 'background.paper', cursor: overlay ? 'grabbing' : draggable ? 'grab' : 'pointer', opacity: dragging ? 0.35 : 1, boxShadow: overlay ? OVERLAY_SHADOW : 'none', touchAction: 'none', '&:hover': { borderColor: 'primary.main' } }}
     >
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, mb: 1 }}>
         <Text variant="body2" sx={{ fontWeight: 600 }} noWrap>{c.name}</Text>
