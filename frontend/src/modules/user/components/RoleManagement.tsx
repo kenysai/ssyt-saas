@@ -25,8 +25,6 @@ const MENU_RESOURCES: Record<string, string[]> = {
 
 // An outlined block of the editor: what MUI's `Paper variant="outlined"` drew.
 const PANEL = { p: 2, border: '1px solid', borderColor: 'divider', borderRadius: '12px', bgcolor: 'background.paper' }
-// The fill of a menu that is granted, which the palette has no name for (MUI's `action.hover`).
-const TINTED = 'rgba(0, 0, 0, 0.04)'
 // The caption above a row of radios: MUI's `FormLabel`, which belongs to no single control.
 const GROUP_LABEL = { fontSize: '0.8125rem', fontWeight: 600, display: 'flex', alignItems: 'center', mb: 0.5 }
 // The three fields of the basic info block: three to a row from `sm` up, one below it.
@@ -283,7 +281,7 @@ export function RoleManagement() {
                 border: '1px solid',
                 borderColor: 'divider',
                 borderRadius: '12px',
-                bgcolor: menuChecked ? TINTED : 'background.paper',
+                bgcolor: menuChecked ? 'action.hover' : 'background.paper',
               }}
             >
               <Box sx={{ width: { xs: '100%', sm: 170 }, flexShrink: 0, display: 'flex', alignItems: 'center' }}>

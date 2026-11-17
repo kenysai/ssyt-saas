@@ -32,10 +32,15 @@ const antdTheme: ThemeConfig = {
     fontSizeHeading4: 16,
     fontSizeHeading5: 14,
     lineHeight: 1.5,
-    borderRadius: 6,
-    borderRadiusSM: 4,
-    borderRadiusLG: 12,
-    borderRadiusXS: 2,
+    // The shape language, not the density: a 32px control at 10px radius reads soft while staying
+    // as tight as the tables need. Panels, modals and cards go to 16, small chips to 8.
+    borderRadius: 10,
+    borderRadiusSM: 8,
+    borderRadiusLG: 16,
+    // The checkbox radius too: 6 on a 16px box is a circle, which reads as a radio.
+    borderRadiusXS: 4,
+    // The scrim the MUI theme used: a dark neutral at 45%, blurred by the modal/drawer mask config.
+    colorBgMask: 'rgba(24, 24, 27, 0.45)',
     controlHeight: 32,
     controlHeightSM: 28,
     controlHeightLG: 40,
@@ -56,17 +61,26 @@ const antdTheme: ThemeConfig = {
       fontWeight: 500,
       defaultShadow: 'none',
       primaryShadow: 'none',
-      defaultBorderColor: palette.grey[200],
+      // No outline: the default button is a soft fill, not a 1px rectangle. The border is kept
+      // transparent rather than removed so the box does not change size on hover or focus.
+      defaultBorderColor: 'transparent',
       defaultColor: palette.text.primary,
+      defaultBg: palette.grey[100],
+      defaultHoverBg: palette.grey[200],
+      defaultHoverBorderColor: 'transparent',
+      defaultActiveBg: palette.grey[200],
+      defaultActiveBorderColor: 'transparent',
     },
     Card: {
-      borderRadiusLG: 12,
+      borderRadiusLG: 16,
       headerFontSize: 14,
       headerFontSizeSM: 13,
       paddingLG: 16,
     },
     Table: {
-      headerBg: palette.grey[50],
+      // The grey header strip is what made a list read as an admin grid; the header sits on the
+      // same surface as the rows and is separated by weight, not by a band.
+      headerBg: 'transparent',
       headerColor: palette.text.secondary,
       headerSplitColor: 'transparent',
       rowHoverBg: palette.grey[50],
@@ -83,13 +97,12 @@ const antdTheme: ThemeConfig = {
       stickyScrollBarBg: palette.grey[300],
     },
     Breadcrumb: {
-      // The breadcrumb is the only one in the app, and it sits on the #0F172A top bar. antd's
-      // defaults (colorTextDescription) put the parent links at 3.69:1 there.
-      itemColor: 'rgba(255,255,255,0.55)',
-      linkColor: 'rgba(255,255,255,0.55)',
-      linkHoverColor: '#FFFFFF',
-      lastItemColor: '#FFFFFF',
-      separatorColor: 'rgba(255,255,255,0.3)',
+      // The breadcrumb sits on the light top bar, over the page's own grey.
+      itemColor: 'rgba(24,24,27,0.5)',
+      linkColor: 'rgba(24,24,27,0.5)',
+      linkHoverColor: '#18181B',
+      lastItemColor: '#18181B',
+      separatorColor: 'rgba(24,24,27,0.3)',
     },
     Layout: {
       headerBg: palette.background.paper,
@@ -109,7 +122,7 @@ const antdTheme: ThemeConfig = {
       titleFontSize: 15,
       headerBg: palette.background.paper,
       contentBg: palette.background.paper,
-      borderRadiusLG: 12,
+      borderRadiusLG: 16,
     },
     Drawer: {
       footerPaddingBlock: 12,
@@ -137,6 +150,12 @@ const antdTheme: ThemeConfig = {
     },
     Tag: {
       defaultBg: palette.grey[100],
+      // A pill, like a chip: the tag's own radius token, so it follows the theme rather than a CSS override.
+      borderRadiusSM: 999,
+    },
+    Checkbox: {
+      // Checkbox reads borderRadiusSM, which is 8 above: on a 16px box that is a circle, and a circle reads as a radio.
+      borderRadiusSM: 4,
     },
     Segmented: {
       itemSelectedBg: palette.background.paper,

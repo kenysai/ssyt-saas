@@ -163,8 +163,10 @@ test.describe('projects', () => {
     await leave.getByRole('button', { name: t('allocation.dialog.confirmLeave') }).click()
 
     // (the toast is outside the open drawer, so it is not reachable by role here: check the result instead)
-    // they are not erased from the project: the row moves to the group of stints that ended, with its last day,
-    // and the leave action goes with the active group it left
+    // they are not erased from the project, but the list shows only who is on it: the ended stint is one click away,
+    // in the group of stints that ended, with its last day, and the leave action went with the active group it left
+    await expect(members.getByRole('row').filter({ hasText: emp.name })).toHaveCount(0)
+    await members.getByRole('button', { name: t('project.members.showLeft') }).click()
     await expect(members.getByRole('row').filter({ hasText: t('project.members.groupLeft') })).toContainText('1')
     await expect(members.getByRole('row').filter({ hasText: emp.name })).toContainText('2026-10-01')
     await expect(members.getByRole('button', { name: `${t('project.members.leave')} ${emp.name}` })).toHaveCount(0)
@@ -232,7 +234,10 @@ test.describe('projects', () => {
     await dialog.getByRole('button', { name: t('allocation.remove.confirmTransfer') }).click()
 
     // (while the second dialog is open the member table is hidden from the accessibility tree, so "no rows" is true at
-    // once: wait for the ended stint, which only appears after the list has been reloaded)
+    // once: wait for the person to leave the list, which only happens after it has been reloaded, then ask for the
+    // stints that ended)
+    await expect(members.getByRole('row').filter({ hasText: emp.name })).toHaveCount(0)
+    await members.getByRole('button', { name: t('project.members.showLeft') }).click()
     await expect(members.getByRole('row').filter({ hasText: emp.name })).toContainText('2026-10-01')
     const oldOne = await api.get<{ items: { status: string; leave_date: string }[] }>(`/api/allocations/assignments?project_id=${from.id}&employee_id=${emp.id}`)
     expect(oldOne.items).toHaveLength(1)

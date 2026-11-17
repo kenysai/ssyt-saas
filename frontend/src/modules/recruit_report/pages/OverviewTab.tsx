@@ -35,7 +35,8 @@ const hintedKpi: Sx = { gridColumn: { xs: 'span 2', md: 'span 4', xl: 'span 1' }
 // The outlined panel of a card: the border, radius and padding the theme gave MUI's cards.
 const CARD = { border: '1px solid', borderColor: 'divider', borderRadius: '12px', p: 2 }
 // A link into another page, in the colour of the theme's links.
-const linkClass = sxClass({ color: 'primary.main', textDecoration: 'none', '&:hover': { textDecoration: 'underline' } })
+// A link inside a coloured card: it takes the card's white and carries its own underline.
+const linkOnFill = sxClass({ color: 'inherit', fontWeight: 600, textDecoration: 'underline', textUnderlineOffset: '2px' })
 
 // The recruitment dashboard: the figures that matter now, the funnel, the candidates by status and the project teams.
 // The dates limit only the funnel and the project teams (the batch of resumes that entered in them).
@@ -92,12 +93,11 @@ export function OverviewTab({ onOpenFunnel }: TabProps) {
               color="error.main"
               icon={<RiskIcon aria-hidden />}
               hint={
-                <>
-                  <Box component="span" sx={{ display: 'block' }}>
-                    {t('recruitReport.kpi.onboardingBreakdown', { overdue: kpi.onboarding.overdue, within7: kpi.onboarding.within7, noDate: kpi.onboarding.no_date })}
-                  </Box>
-                  <RouterLink to="/hr/onboarding" className={linkClass}>{t('recruitReport.kpi.onboardingView')}</RouterLink>
-                </>
+                // The note is the link. It already says what is waiting, so a "查看" beside it said nothing the
+                // reader could not see, and it was one more thing that had to fit on the line.
+                <RouterLink to="/hr/onboarding" className={linkOnFill}>
+                  {t('recruitReport.kpi.onboardingBreakdown', { overdue: kpi.onboarding.overdue, within7: kpi.onboarding.within7, noDate: kpi.onboarding.no_date })}
+                </RouterLink>
               }
             />
           </Box>
@@ -107,12 +107,12 @@ export function OverviewTab({ onOpenFunnel }: TabProps) {
             {(from || to) && <Alert type="info" showIcon title={t('recruitReport.message.rangeOnlyFunnel')} />}
             <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: '2fr 1fr' }, gap: 2 }}>
               <Box sx={CARD}>
-                <Text variant="subtitle1" sx={{ fontWeight: 600, mb: 2 }}>{t('recruitReport.funnel.title')}</Text>
+                <Text variant="subtitle1" sx={{ fontWeight: 600, mb: 1.5 }}>{t('recruitReport.funnel.title')}</Text>
                 <FunnelBars funnel={data.funnel} onOpen={onOpenFunnel && ((stage, loss) => onOpenFunnel(stage, loss, range))} />
               </Box>
               <Box sx={[CARD, { display: 'flex', flexDirection: 'column' }]}>
                 <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
-                  <Text variant="subtitle1" sx={{ fontWeight: 600, mb: 2 }}>{t('recruitReport.label.statusDistribution')}</Text>
+                  <Text variant="subtitle1" sx={{ fontWeight: 600, mb: 1.5 }}>{t('recruitReport.label.statusDistribution')}</Text>
                   <DistBars
                     fill
                     testId="status-distribution"

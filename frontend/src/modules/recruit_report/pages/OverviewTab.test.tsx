@@ -25,8 +25,8 @@ describe('OverviewTab', () => {
     await figure('kpi-onboarded', '累计入职', '12')
     await figure('kpi-offers-awaiting', '待答复的 Offer', '3')
     await figure('kpi-onboarding', '待入职', '3')
-    expect(screen.getByText('已逾期 1 · 7 天内 2 · 日期待确认 0')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: '查看' })).toHaveAttribute('href', '/hr/onboarding')
+    // the note itself is the link into the page that holds those people: no separate "查看" beside it
+    expect(screen.getByRole('link', { name: '已逾期 1 · 7 天内 2 · 日期待确认 0' })).toHaveAttribute('href', '/hr/onboarding')
   })
 
   it('puts the four steps of the pipeline on the first line and the three outcomes on the second, in one grid', async () => {

@@ -85,10 +85,6 @@ export function DepartmentsPage() {
           height: '100%',
           display: 'flex',
           flexDirection: { xs: 'column', md: 'row' },
-          border: '1px solid',
-          borderColor: 'divider',
-          borderRadius: '12px',
-          overflow: 'hidden',
         }}
       >
         <Box
@@ -103,7 +99,7 @@ export function DepartmentsPage() {
             borderWidth: 0,
             borderRightWidth: { xs: 0, md: 1 },
             borderBottomWidth: { xs: 1, md: 0 },
-            borderColor: 'divider',
+            borderColor: 'grey.100',
           }}
         >
           <DepartmentTree

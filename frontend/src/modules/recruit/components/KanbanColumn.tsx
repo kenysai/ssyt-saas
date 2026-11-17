@@ -1,11 +1,11 @@
 import { useDroppable } from '@dnd-kit/core'
+import { Tag } from 'antd'
 import { useTranslation } from 'react-i18next'
 import type { CandidateListItem, CandidateStatus } from '../api'
 import { statusLabel } from '../utils'
+import { candidateStatusColor } from '../stageColors'
 import { KanbanCard } from './KanbanCard'
 import { Box, Text } from '@/ui'
-
-const HEADER_COLORS: Record<string, string> = { 待审: 'grey.600', 待约面: 'secondary.main', 面试中: 'info.main', 待录用: 'success.main' }
 
 interface KanbanColumnProps {
   status: CandidateStatus
@@ -24,11 +24,16 @@ export function KanbanColumn({ status, candidates, canDrag, onOpen }: KanbanColu
       role="region"
       aria-label={statusLabel(t, status)}
       data-testid={`kanban-column-${status}`}
-      sx={{ flex: '1 1 0', minWidth: 260, display: 'flex', flexDirection: 'column', minHeight: 0, overflow: 'hidden', border: '1px solid', borderColor: isOver ? 'primary.main' : 'divider', borderRadius: 1, bgcolor: isOver ? 'action.hover' : 'background.paper' }}
+      sx={{ flex: '1 1 260px', minWidth: 260, maxWidth: 320, display: 'flex', flexDirection: 'column', minHeight: 0,
+        // 16px is the panel radius the rest of the app uses; the sx scale (1 = 6px) predates the restyle.
+        overflow: 'hidden', border: '1px solid', borderColor: isOver ? 'primary.main' : 'divider', borderRadius: '16px',
+        bgcolor: isOver ? 'action.hover' : 'background.paper' }}
     >
-      <Box sx={{ flexShrink: 0, px: 1.5, py: 1, display: 'flex', alignItems: 'center', justifyContent: 'space-between', color: '#fff', bgcolor: HEADER_COLORS[status] ?? 'grey.600' }}>
-        <Text variant="subtitle2">{statusLabel(t, status)}</Text>
-        <Box component="span" sx={{ bgcolor: 'rgba(255,255,255,0.25)', px: 1, borderRadius: 4, fontSize: 12, lineHeight: 1.4 }}>{candidates.length}</Box>
+      {/* The stage reads the same way it does on the list: a light chip. A band of solid colour over every column
+          pulled the eye off the cards, and it painted the same stage a different colour from the chip. */}
+      <Box sx={{ flexShrink: 0, px: 1.5, py: 0.75, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, borderBottom: '1px solid', borderColor: 'divider', bgcolor: 'action.hover' }}>
+        <Tag color={candidateStatusColor(status)} style={{ marginInlineEnd: 0 }}>{statusLabel(t, status)}</Tag>
+        <Text variant="caption" color="text.secondary">{candidates.length}</Text>
       </Box>
       <Box ref={setNodeRef} sx={{ flex: 1, minHeight: 0, overflowY: 'auto', p: 1, display: 'flex', flexDirection: 'column', gap: 1 }}>
         {candidates.length === 0 && (

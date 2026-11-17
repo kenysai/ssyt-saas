@@ -35,7 +35,7 @@ import {
 } from '@/ui/icons'
 import type { ColumnsType } from 'antd/es/table'
 import { AntDataTable, type TableSort } from '@/components/antd/AntDataTable'
-import { FilterInput } from '@/components/antd/FilterControls'
+import { FilterInput, FilterSelect } from '@/components/antd/FilterControls'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -178,17 +178,6 @@ function FilterField({ label, children }: { label: string; children: ReactNode }
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
       <span style={{ fontSize: 12, color: palette.text.secondary, whiteSpace: 'nowrap' }}>{label}</span>
-      {children}
-    </div>
-  )
-}
-
-// The same name, above the control: the 更多筛选 panel is a grid, so a name to the left would have to be as wide
-// as the longest one and would push the dropdowns out of their columns.
-function PopoverField({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
-      <span style={{ fontSize: 12, color: palette.text.secondary }}>{label}</span>
       {children}
     </div>
   )
@@ -1113,7 +1102,7 @@ export function EmployeeListPage() {
       key: 'base_city',
       dataIndex: 'base_city',
       title: t('employee.field.baseCity'),
-      width: 90,
+      width: 110,
       sorter: true,
       // a district shows as 省 / 市 (or just the province) in the language of the screen, a hand-typed city as it was
       // typed
@@ -1364,8 +1353,8 @@ export function EmployeeListPage() {
                 // which one was 公司 and which was 岗位.
                 <div style={{ width: 400 }}>
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-                    <PopoverField label={t('employee.filter.company')}>
-                      <AntSelect
+                    <FilterSelect
+                      label={t('employee.filter.company')}
                         style={{ width: '100%' }}
                         id="employee-filter-company"
                         aria-label={t('employee.filter.company')}
@@ -1376,9 +1365,8 @@ export function EmployeeListPage() {
                           ...companies.map((c) => ({ value: String(c.id), label: c.display_name || c.name })),
                         ]}
                       />
-                    </PopoverField>
-                    <PopoverField label={t('employee.filter.project')}>
-                      <AntSelect
+                    <FilterSelect
+                      label={t('employee.filter.project')}
                         style={{ width: '100%' }}
                         id="employee-filter-project"
                         aria-label={t('employee.filter.project')}
@@ -1390,9 +1378,8 @@ export function EmployeeListPage() {
                           { value: '-1', label: t('common.option.noData') },
                         ]}
                       />
-                    </PopoverField>
-                    <PopoverField label={t('employee.filter.position')}>
-                      <AntSelect
+                    <FilterSelect
+                      label={t('employee.filter.position')}
                         style={{ width: '100%' }}
                         id="employee-filter-position"
                         aria-label={t('employee.filter.position')}
@@ -1403,9 +1390,8 @@ export function EmployeeListPage() {
                           ...activePositions.map((position) => ({ value: position, label: position })),
                         ]}
                       />
-                    </PopoverField>
-                    <PopoverField label={t('employee.filter.level')}>
-                      <AntSelect
+                    <FilterSelect
+                      label={t('employee.filter.level')}
                         style={{ width: '100%' }}
                         id="employee-filter-level"
                         aria-label={t('employee.filter.level')}
@@ -1417,9 +1403,8 @@ export function EmployeeListPage() {
                           ...Object.keys(BASE_LEVEL_LABELS).map((level) => ({ value: level, label: t(`employee.baseLevel.${level}`) })),
                         ]}
                       />
-                    </PopoverField>
-                    <PopoverField label={t('employee.filter.workplace')}>
-                      <AntSelect
+                    <FilterSelect
+                      label={t('employee.filter.workplace')}
                         style={{ width: '100%' }}
                         id="employee-filter-workplace"
                         aria-label={t('employee.filter.workplace')}
@@ -1434,9 +1419,8 @@ export function EmployeeListPage() {
                           { value: '-1', label: t('common.option.noData') },
                         ]}
                       />
-                    </PopoverField>
-                    <PopoverField label={t('common.label.gender')}>
-                      <AntSelect
+                    <FilterSelect
+                      label={t('common.label.gender')}
                         style={{ width: '100%' }}
                         id="employee-filter-gender"
                         aria-label={t('common.label.gender')}
@@ -1448,15 +1432,13 @@ export function EmployeeListPage() {
                           { value: 'female', label: t('common.gender.female') },
                         ]}
                       />
-                    </PopoverField>
-                    <PopoverField label={t('employee.filter.baseCity')}>
                       <CityField
                         label={t('employee.filter.baseCity')}
+                        placeholder={t('employee.filter.baseCity')}
                         value={search.city}
                         onChange={(city) => updateSearch({ city })}
                         includeNone
                       />
-                    </PopoverField>
                   </div>
                   {moreFilterCount > 0 && (
                     <AntButton

@@ -57,8 +57,16 @@ const palette = {
     900: '#18181B',
   },
   background: {
-    default: '#F7F7F9',
+    default: '#EBEDF1',
     paper: '#FFFFFF',
+  },
+  // MUI's neutral washes, which `sx` call sites have been asking for by name all along
+  // (`bgcolor: 'action.hover'`). Without an entry here `resolveToken` returns the string as it is and the
+  // declaration is dropped, so those fills painted nothing; six modules worked around it with their own
+  // rgba constants. Translucent on purpose: they sit on white cards and on the page ground alike.
+  action: {
+    hover: 'rgba(0, 0, 0, 0.04)',
+    selected: 'rgba(0, 0, 0, 0.08)',
   },
   text: {
     primary: '#18181B',

@@ -255,9 +255,9 @@ describe('ProjectListPage: project status display and menu', () => {
         employee: { id: 3, name: '王五', employee_no: 'E003' },
       },
     ] as ProjectAssignment[]
-    vi.spyOn(allocationApi, 'listAssignments').mockResolvedValue({
-      success: true,
-      data: { items: members, total: 3, page: 1, pageSize: 200 },
+    const listAssignments = vi.spyOn(allocationApi, 'listAssignments').mockImplementation(async (params) => {
+      const items = members.filter((m) => (params?.status ? m.status === params.status : m.status !== params?.exclude_status))
+      return { success: true, data: { items, total: items.length, page: 1, pageSize: 200 } }
     })
     vi.spyOn(projectApi, 'get').mockResolvedValue({ success: true, data: sampleProjects[1] })
     vi.spyOn(projectApi, 'getStatusLogs').mockResolvedValue({ success: true, data: [] })
@@ -267,10 +267,15 @@ describe('ProjectListPage: project status display and menu', () => {
     await userEvent.click(within(activeRow).getByText('2'))
     const dialog = await screen.findByRole('dialog')
 
-    // the count opens the drawer on the team tab, and the tab keeps the stints that ended next to the live ones
+    // the count opens the drawer on the team tab; the stints that ended are not fetched until the button asks for them
     expect(within(dialog).getByRole('tab', { name: '团队' })).toHaveAttribute('aria-selected', 'true')
-    expect(within(dialog).getByText('在项目 · 2')).toBeInTheDocument()
-    expect(within(dialog).getByText('已离场 · 1')).toBeInTheDocument()
+    expect(await within(dialog).findByText('在项目 · 2')).toBeInTheDocument()
+    expect(within(dialog).queryByText('王五')).toBeNull()
+    expect(listAssignments).not.toHaveBeenCalledWith(expect.objectContaining({ status: 'left' }))
+    expect(listAssignments).toHaveBeenCalledWith(expect.objectContaining({ project_id: 2, exclude_status: 'left' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: '查看已离场人员' }))
+    expect(await within(dialog).findByText('已离场 · 1')).toBeInTheDocument()
+    expect(listAssignments).toHaveBeenCalledWith(expect.objectContaining({ project_id: 2, status: 'left' }))
     expect(within(dialog).getByText('共 2 人，合计 1.0 人')).toBeInTheDocument()
     const leftRow = within(dialog).getByText('王五').closest('tr') as HTMLElement
     expect(leftRow).toHaveTextContent('2026-03-31')
@@ -348,7 +353,6 @@ describe('ProjectListPage: project status display and menu', () => {
     const liRow = within(dialog).getByText('李四').closest('tr') as HTMLElement
     expect(within(liRow).getByText('TL')).toBeInTheDocument()
     expect(within(liRow).getByText('研发工程师')).toBeInTheDocument()
-    expect(within(dialog).getByText('岗位人数')).toBeInTheDocument()
 
     // one compact line above the table: how many people each 岗位 holds
     expect(within(dialog).getByText('研发工程师 · 2')).toBeInTheDocument()

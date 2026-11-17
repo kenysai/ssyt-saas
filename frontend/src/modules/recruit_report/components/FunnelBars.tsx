@@ -40,18 +40,27 @@ export function FunnelBars({ funnel, onOpen }: FunnelBarsProps) {
     )
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }} data-testid="funnel-bars">
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }} data-testid="funnel-bars">
       {funnel.map((f, i) => {
         const stage = FUNNEL_STAGES[i] ?? f.stage
         return (
           <Box key={f.stage}>
-            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', mb: 0.5 }}>
+            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', mb: 0.25 }}>
               <Text variant="body2" sx={{ fontWeight: 600 }}>{t(`recruitReport.stage.${f.stage}`)}</Text>
-              <Text variant="caption" color="text.secondary">
-                {t('recruitReport.funnel.share', { count: f.count, rate: f.rate_pct.toFixed(1) })}
-              </Text>
+              <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 0.75 }}>
+                <Text variant="caption" color="text.secondary">
+                  {t('recruitReport.funnel.share', { count: f.count, rate: f.rate_pct.toFixed(1) })}
+                </Text>
+                {/* How much of the level above this one came through: the share beside it is of the first level, which
+                    says how far the funnel has come, not where it is losing people. */}
+                {i > 0 && (funnel[i - 1]?.count ?? 0) > 0 && (
+                  <Text variant="caption" color="text.secondary">
+                    {t('recruitReport.funnel.step', { pct: ((f.count / funnel[i - 1].count) * 100).toFixed(1) })}
+                  </Text>
+                )}
+              </Box>
             </Box>
-            <Box sx={{ height: 28, borderRadius: 1, bgcolor: 'action.hover', overflow: 'hidden' }}>
+            <Box sx={{ height: 20, borderRadius: 1, bgcolor: 'action.hover', overflow: 'hidden' }}>
               <Box
                 role="img"
                 aria-label={`${t(`recruitReport.stage.${f.stage}`)} ${f.count}`}
@@ -60,7 +69,7 @@ export function FunnelBars({ funnel, onOpen }: FunnelBarsProps) {
                 {f.count > 0 && f.count}
               </Box>
             </Box>
-            <Box sx={{ display: 'flex', gap: 2, mt: 0.5, minHeight: 20 }}>
+            <Box sx={{ display: 'flex', gap: 1.5, mt: 0.25, minHeight: 18 }}>
               {i === 0 ? (
                 open(stage, false, t('recruitReport.funnel.viewList'))
               ) : (

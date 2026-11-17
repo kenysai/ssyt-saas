@@ -71,8 +71,6 @@ function noteValues(note?: AssignmentTrackingNote | null): NoteValues {
   }
 }
 
-// The fill of a pinned note, which the palette has no name for (MUI's `action.hover`).
-const PINNED_FILL = 'rgba(0, 0, 0, 0.04)'
 // A tag in a row of tags: the row's gap sets the spacing.
 const TAG = { marginInlineEnd: 0 } as const
 // The old `Grid` rows: three fields to a row from `sm` up (or four), one below it.
@@ -149,7 +147,7 @@ export function AssignmentProfileDialog({
     noteForm.setFieldsValue(noteValues())
   }, [id, assignment, initialTab, profileForm, noteForm])
 
-  const { data: notesRes, isLoading: notesLoading } = useQuery({
+  const { data: notesRes } = useQuery({
     queryKey: ['allocations', 'tracking-notes', id],
     queryFn: () => allocationApi.listTrackingNotes({ assignment_id: id! }),
     enabled: !!id,
@@ -569,9 +567,7 @@ export function AssignmentProfileDialog({
               </Form>
             )}
 
-            {!notesLoading && trackingNotes.length === 0 ? (
-              <Alert type="info" showIcon title={t('project.members.tracking.empty')} />
-            ) : (
+            {trackingNotes.length > 0 && (
               <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
                 {trackingNotes.map((note) => (
                   <Box
@@ -581,7 +577,7 @@ export function AssignmentProfileDialog({
                       border: '1px solid',
                       borderRadius: '12px',
                       borderColor: note.is_pinned ? 'primary.main' : 'divider',
-                      bgcolor: note.is_pinned ? PINNED_FILL : 'background.paper',
+                      bgcolor: note.is_pinned ? 'action.hover' : 'background.paper',
                     }}
                   >
                     <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, mb: 0.75 }}>

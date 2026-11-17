@@ -41,13 +41,13 @@ export function SidebarFlyout({ anchorEl, title, items, background, onSelect, on
     <div style={position} onMouseEnter={onEnter} onMouseLeave={onLeave}>
       <Box
         sx={{
-          minWidth: 176, p: 0.75, bgcolor: background, color: '#fff', borderRadius: '12px',
-          border: '1px solid rgba(255,255,255,0.1)', boxShadow: '0 12px 32px -6px rgba(0,0,0,0.4)',
+          minWidth: 176, p: 0.75, bgcolor: background, color: '#18181B', borderRadius: '12px',
+          border: '1px solid rgba(24,24,27,0.08)', boxShadow: '0 12px 32px -6px rgba(24,24,27,0.18)',
         }}
       >
         <Box
           component="span"
-          sx={{ display: 'block', px: 1.25, pt: 0.5, color: 'rgba(255,255,255,0.4)', fontSize: '0.625rem', lineHeight: 1.8, letterSpacing: '0.08em' }}
+          sx={{ display: 'block', px: 1.25, pt: 0.5, color: 'rgba(24,24,27,0.5)', fontSize: '0.625rem', lineHeight: 1.8, letterSpacing: '0.08em' }}
         >
           {title}
         </Box>
@@ -62,9 +62,9 @@ export function SidebarFlyout({ anchorEl, title, items, background, onSelect, on
               display: 'block', width: '100%', border: 0, textAlign: 'left', cursor: 'pointer',
               borderRadius: '6px', py: 0.625, px: 1.25, mb: 0.25, fontSize: '0.8125rem', whiteSpace: 'nowrap',
               bgcolor: item.selected ? 'rgba(79,70,229,0.3)' : 'transparent',
-              color: item.selected ? '#fff' : 'rgba(255,255,255,0.65)',
+              color: item.selected ? '#18181B' : 'rgba(24,24,27,0.65)',
               fontWeight: item.selected ? 500 : 400,
-              '&:hover': { bgcolor: item.selected ? 'rgba(79,70,229,0.35)' : 'rgba(255,255,255,0.08)', color: '#fff' },
+              '&:hover': { bgcolor: item.selected ? 'rgba(79,70,229,0.12)' : 'rgba(24,24,27,0.06)', color: '#18181B' },
             }}
           >
             {item.label}

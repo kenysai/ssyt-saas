@@ -10,12 +10,13 @@ import { ErrorBoundary } from './ErrorBoundary'
 import { PageFallback } from './PageFallback'
 import { MockIdentitySwitcher } from './MockIdentitySwitcher'
 import { SidebarFlyout } from './SidebarFlyout'
-import logo from '@/assets/logo.png'
-import logoIcon from '@/assets/logo-icon.png'
+// The sidebar is a light surface, so it carries the colour wordmark; the white one is for the dark bar.
+import logo from '@/assets/logo-color.png'
+import logoIcon from '@/assets/logo-icon-color.png'
 import { childMatches, menuGroups, resolveNav, type ChildItem } from './nav'
 import { listJoin } from '@/utils/list'
 
-const SIDEBAR_BG = '#0F172A'
+const SIDEBAR_BG = '#EBEDF1'
 const SIDEBAR_WIDTH = 220
 const SIDEBAR_COLLAPSED_WIDTH = 56
 // Inner width of an icon-rail item: the rail minus the List's 6px padding on each side.
@@ -118,8 +119,8 @@ export function AppLayout() {
   // The marker of the page the user is on: an attribute, not a style class, so both the styling
   // and the tests read the same thing.
   const selectedSx = {
-    bgcolor: 'rgba(79,70,229,0.25)',
-    color: '#fff',
+    bgcolor: 'rgba(79,70,229,0.10)',
+    color: '#18181B',
     '&::before': {
       content: '""',
       position: 'absolute',
@@ -135,7 +136,7 @@ export function AppLayout() {
 
   const groupHeadingSx = {
     display: 'block', px: 1.5, mb: 0.5,
-    color: 'rgba(255,255,255,0.55)', fontSize: '0.6875rem', lineHeight: 1.6, letterSpacing: '0.08em',
+    color: 'rgba(24,24,27,0.55)', fontSize: '0.6875rem', lineHeight: 1.6, letterSpacing: '0.08em',
   }
 
   const drawerContent = (
@@ -160,7 +161,7 @@ export function AppLayout() {
           src={logo}
           alt="盛世云图"
           sx={{
-            height: 26,
+            height: 22,
             width: 'auto',
             flexShrink: 0,
             opacity: rail ? 0 : 1,
@@ -176,9 +177,9 @@ export function AppLayout() {
             alt=""
             sx={{
               position: 'absolute',
-              left: (SIDEBAR_COLLAPSED_WIDTH - 28) / 2,
+              left: (SIDEBAR_COLLAPSED_WIDTH - 27) / 2,
               height: 26,
-              width: 28,
+              width: 27,
               objectFit: 'contain',
               pointerEvents: 'none',
               transition: `opacity ${SLIDE}`,
@@ -194,10 +195,10 @@ export function AppLayout() {
             onClick={() => setCollapsed(!collapsed)}
             sx={{
               display: 'flex', alignItems: 'center', justifyContent: 'center', border: 0, cursor: 'pointer',
-              borderRadius: '4px', color: 'rgba(255,255,255,0.4)', bgcolor: 'transparent', p: 0.5,
+              borderRadius: '4px', color: 'rgba(24,24,27,0.55)', bgcolor: 'transparent', p: 0.5,
               // In the icon rail the toggle sits over the logo mark, centred in the 56px strip, and shows on hover.
               ...(rail ? { position: 'absolute', left: (SIDEBAR_COLLAPSED_WIDTH - 28) / 2, width: 28, height: 28, opacity: 0, transition: `opacity ${SLIDE}` } : {}),
-              '&:hover': { color: 'rgba(255,255,255,0.9)', bgcolor: 'rgba(255,255,255,0.08)' },
+              '&:hover': { color: 'rgba(24,24,27,0.9)', bgcolor: 'rgba(24,24,27,0.06)' },
             }}
           >
             {rail ? <ChevronRightIcon aria-hidden style={{ fontSize: ICON_SIZE.xl }} /> : <PrevIcon aria-hidden style={{ fontSize: ICON_SIZE.lg }} />}
@@ -205,7 +206,7 @@ export function AppLayout() {
         )}
       </Box>
 
-      <Box sx={{ borderTop: '1px solid rgba(255,255,255,0.08)' }} />
+      <Box sx={{ borderTop: '1px solid rgba(24,24,27,0.06)' }} />
 
       {/* Menu */}
       <Box component="ul" sx={{ flex: 1, listStyle: 'none', m: 0, pt: 1, px: 0.75, overflowY: 'auto', overflowX: 'hidden' }}>
@@ -250,7 +251,7 @@ export function AppLayout() {
                     display: 'flex', alignItems: 'center', width: '100%', border: 0, cursor: 'pointer', textAlign: 'left',
                     borderRadius: '6px',
                     mb: 0.25,
-                    color: isParentActive ? '#fff' : 'rgba(255,255,255,0.55)',
+                    color: isParentActive ? '#18181B' : 'rgba(24,24,27,0.55)',
                     bgcolor: 'transparent',
                     py: 1,
                     px: 0,
@@ -260,7 +261,7 @@ export function AppLayout() {
                     position: 'relative',
                     fontSize: '0.8125rem',
                     '&[aria-current="page"]': selectedSx,
-                    '&:hover': { bgcolor: 'rgba(255,255,255,0.06)', color: 'rgba(255,255,255,0.85)' },
+                    '&:hover': { bgcolor: 'rgba(24,24,27,0.06)', color: 'rgba(24,24,27,0.9)' },
                     ...(isParentActive && item.children ? { bgcolor: 'rgba(79,70,229,0.15)', '&:hover': { bgcolor: 'rgba(79,70,229,0.2)' } } : {}),
                   }}
                 >
@@ -326,12 +327,12 @@ export function AppLayout() {
                                 px: 1.25,
                                 bgcolor: 'transparent',
                                 fontSize: '0.75rem',
-                                color: isChildSelected ? '#fff' : 'rgba(255,255,255,0.5)',
+                                color: isChildSelected ? '#18181B' : 'rgba(24,24,27,0.55)',
                                 position: 'relative',
                                 fontWeight: isChildSelected ? 500 : 400,
                                 '&[aria-current="page"]': {
                                   bgcolor: 'rgba(79,70,229,0.3)',
-                                  color: '#fff',
+                                  color: '#18181B',
                                   '&::before': {
                                     content: '""',
                                     position: 'absolute',
@@ -344,7 +345,7 @@ export function AppLayout() {
                                   },
                                   '&:hover': { bgcolor: 'rgba(79,70,229,0.35)' },
                                 },
-                                '&:hover': { bgcolor: 'rgba(255,255,255,0.06)', color: 'rgba(255,255,255,0.85)' },
+                                '&:hover': { bgcolor: 'rgba(24,24,27,0.06)', color: 'rgba(24,24,27,0.9)' },
                               }}
                             >
                               {childLabel}
@@ -361,7 +362,7 @@ export function AppLayout() {
         ))}
       </Box>
 
-      <Box sx={{ borderTop: '1px solid rgba(255,255,255,0.08)' }} />
+      <Box sx={{ borderTop: '1px solid rgba(24,24,27,0.06)' }} />
 
       {/* Development only: switch the mock login between roles (renders nothing otherwise) */}
       <Box sx={{ px: 0.75, pt: 1 }}>
@@ -389,7 +390,7 @@ export function AppLayout() {
               bgcolor: 'transparent',
               px: 1.25,
               py: 1,
-              '&:hover': { bgcolor: 'rgba(255,255,255,0.06)' },
+              '&:hover': { bgcolor: 'rgba(24,24,27,0.06)' },
             }}
           >
             <Avatar
@@ -413,7 +414,7 @@ export function AppLayout() {
                 component="span"
                 sx={{
                   display: 'block',
-                  color: '#fff',
+                  color: '#18181B',
                   fontWeight: 500,
                   fontSize: '0.75rem',
                   overflow: 'hidden',
@@ -428,7 +429,7 @@ export function AppLayout() {
                 component="span"
                 sx={{
                   display: 'block',
-                  color: 'rgba(255,255,255,0.55)',
+                  color: 'rgba(24,24,27,0.55)',
                   fontSize: '0.6875rem',
                   overflow: 'hidden',
                   textOverflow: 'ellipsis',
@@ -451,9 +452,9 @@ export function AppLayout() {
               sx={{
                 display: 'flex', alignItems: 'center', justifyContent: 'center', border: 0, cursor: 'pointer',
                 borderRadius: '4px', bgcolor: 'transparent', p: 0.5,
-                color: 'rgba(255,255,255,0.45)',
+                color: 'rgba(24,24,27,0.55)',
                 flexShrink: 0,
-                '&:hover': { color: '#fff', bgcolor: 'rgba(255,255,255,0.08)' },
+                '&:hover': { color: '#18181B', bgcolor: 'rgba(24,24,27,0.06)' },
               }}
             >
               <SettingsSuggestIcon aria-hidden style={{ fontSize: ICON_SIZE.lg }} />
@@ -465,7 +466,7 @@ export function AppLayout() {
   )
 
   return (
-    // Same navy as the sidebar/header/main so nothing lighter shows through while
+    // Same grey as the header/main so nothing different shows through while
     // main/header slide; overflow-x: clip hides the part that briefly sits past the viewport.
     <Box sx={{ display: 'flex', minHeight: '100vh', bgcolor: SIDEBAR_BG, overflowX: 'clip' }}>
       {/* Sub-menu of a collapsed entry, beside it (once: the drawer content exists twice, desktop and mobile) */}
@@ -504,8 +505,8 @@ export function AppLayout() {
           sx={{
             display: { xs: 'flex', md: 'none' }, alignItems: 'center', justifyContent: 'center', border: 0, cursor: 'pointer',
             mr: 1.5, p: 0.5, borderRadius: '4px', bgcolor: 'transparent',
-            color: 'rgba(255,255,255,0.4)',
-            '&:hover': { color: 'rgba(255,255,255,0.9)', bgcolor: 'rgba(255,255,255,0.08)' },
+            color: 'rgba(24,24,27,0.55)',
+            '&:hover': { color: 'rgba(24,24,27,0.9)', bgcolor: 'rgba(24,24,27,0.06)' },
           }}
         >
           <MenuOutlined aria-hidden style={{ fontSize: ICON_SIZE.lg }} />
@@ -585,7 +586,11 @@ export function AppLayout() {
             p: { xs: 1.5, sm: 2 },
             bgcolor: '#fff',
             borderRadius: '16px',
-            boxShadow: '0 1px 2px 0 rgba(16,24,40,0.04), 0 4px 12px -2px rgba(16,24,40,0.05)',
+            // A hairline plus a two-layer shadow: the line holds the card's edge against a grey page of almost the same
+            // value, and the shadow gives it the lift the sidebar no longer does. The line is a 0-blur ring of the
+            // shadow, not a border: a border would take 1px of the box and push every page 17px from the edge
+            // instead of the 16px the padding says (see e2e/layout-padding.spec.ts).
+            boxShadow: '0 0 0 1px rgba(24,24,27,0.06), 0 1px 3px 0 rgba(16,24,40,0.08), 0 8px 24px -4px rgba(16,24,40,0.18)',
             overflow: 'auto',
           }}
         >

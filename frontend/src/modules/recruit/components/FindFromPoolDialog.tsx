@@ -41,8 +41,6 @@ const OUTCOMES: ActivationOutcome[] = ['success', 'already', 'outOfScope', 'clos
 const OUTCOME_COLOR: Record<ActivationOutcome, 'success' | 'info' | 'warning' | 'error'> = { success: 'success', already: 'info', outOfScope: 'warning', closed: 'warning', failed: 'error' }
 // The tag of a result: the same tones, named the way antd names them.
 const OUTCOME_TAG: Record<ActivationOutcome, 'success' | 'processing' | 'warning' | 'error'> = { success: 'success', already: 'processing', outOfScope: 'warning', closed: 'warning', failed: 'error' }
-// The fill of a block, which the palette has no name for (MUI's `action.hover`).
-const HOVER_FILL = 'rgba(0, 0, 0, 0.04)'
 // A tag in a row of tags: the row's gap sets the spacing.
 const TAG = { marginInlineEnd: 0 } as const
 
@@ -465,7 +463,7 @@ export function FindFromPoolDialog({ job, onClose, matcher = ruleMatcher }: Find
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 960, mx: 'auto', width: '100%', overflow: 'auto' }}>
           <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 1 }} aria-label={t('recruit.pool.find.resultSummary')}>
             {counts.map(({ outcome, count }) => (
-              <Box key={outcome} sx={{ p: 1.5, textAlign: 'center', bgcolor: HOVER_FILL, borderRadius: 1 }}>
+              <Box key={outcome} sx={{ p: 1.5, textAlign: 'center', bgcolor: 'action.hover', borderRadius: 1 }}>
                 <Text variant="h6" color={`${OUTCOME_COLOR[outcome]}.main`}>{count}</Text>
                 <Text variant="caption" color="text.secondary">{t(`recruit.pool.find.result.${outcome}`)}</Text>
               </Box>

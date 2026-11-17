@@ -23,7 +23,7 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   /* theme/palette.ts: background.default over text.primary */
-  background-color: #f7f7f9;
+  background-color: #ebedf1;
   color: #18181b;
 }
 

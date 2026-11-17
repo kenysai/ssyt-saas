@@ -164,6 +164,11 @@ func (r *Repository) ListAssignments(ctx context.Context, filter *AssignmentFilt
 		args = append(args, filter.Status)
 		argIndex++
 	}
+	if filter.ExcludeStatus != "" {
+		conditions = append(conditions, fmt.Sprintf("a.status <> $%d", argIndex))
+		args = append(args, filter.ExcludeStatus)
+		argIndex++
+	}
 	// Two views share this list, and they are filtered differently (see doc/data-scope-design.md §3.3).
 	// Asked by project, the caller is on that project's page and gets every member of it, borrowed or not — the
 	// service has already refused a project outside the caller's reach. Asked without a project, it is the

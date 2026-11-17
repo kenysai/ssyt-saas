@@ -23,7 +23,9 @@ export function ListPageShell({ filters, actions, selectionBar, children }: List
         {/* the strip is FilterBar's, so this shell and the toolbar row (and the antd shell) cannot drift apart */}
         {hasHeader && <FilterBar filters={filters} actions={actions} />}
         {selectionBar && (
-          <Box sx={{ flexShrink: 0, pb: 1.25 }}>
+          // A page passes its <SelectionBar> element whether or not rows are selected, and the bar renders nothing at
+          // zero; without :empty this wrapper kept its 10px of padding and pushed the table down on those pages only.
+          <Box sx={{ flexShrink: 0, pb: 1.25, '&:empty': { display: 'none' } }}>
             {selectionBar}
           </Box>
         )}
