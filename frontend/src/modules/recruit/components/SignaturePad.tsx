@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button, Grid, Modal } from 'antd'
-import { CheckOutlined, RedoOutlined } from '@/ui/icons'
+import { CheckIcon, RedoOutlined } from '@/ui/icons'
 import { useTranslation } from 'react-i18next'
 import { useToast } from '@/components'
 import { Box, Text } from '@/ui'
@@ -135,7 +135,7 @@ export function SignaturePad({ onSave, onCancel, busy }: SignaturePadProps) {
       footer={[
         <Button key="cancel" onClick={onCancel} disabled={busy}>{t('common.action.cancel')}</Button>,
         <Button key="clear" icon={<RedoOutlined aria-hidden />} onClick={clear} disabled={busy}>{t('recruit.action.offerSignClear')}</Button>,
-        <Button key="save" type="primary" icon={<CheckOutlined aria-hidden />} onClick={save} disabled={busy}>{t('recruit.action.offerSignConfirm')}</Button>,
+        <Button key="save" type="primary" icon={<CheckIcon aria-hidden />} onClick={save} disabled={busy}>{t('recruit.action.offerSignConfirm')}</Button>,
       ]}
     >
       <Text variant="body2" color="text.secondary" sx={{ mb: 2, display: 'block' }}>{t('recruit.label.offerLink.signHint')}</Text>

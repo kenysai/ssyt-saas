@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Alert, Button, Checkbox, Flex, Modal, Table, Typography } from 'antd'
-import { DownloadOutlined, UploadOutlined } from '@/ui/icons'
+import { DownloadIcon, UploadIcon } from '@/ui/icons'
 import { useTranslation } from 'react-i18next'
 import { downloadSampleFile, type SampleColumn } from '@/utils/importFile'
 import { importRowErrorMessage } from '@/utils/apiError'
@@ -132,11 +132,11 @@ export function ImportDialog<T, RR extends ImportResultRowBase>({
             }}
           />
           <label htmlFor={inputId}>
-            <Button icon={<UploadOutlined aria-hidden />}>{t('importDialog.selectFile')}</Button>
+            <Button icon={<UploadIcon aria-hidden />}>{t('importDialog.selectFile')}</Button>
           </label>
           <Button
             type="text"
-            icon={<DownloadOutlined aria-hidden />}
+            icon={<DownloadIcon aria-hidden />}
             onClick={() => downloadSampleFile(sampleFileName, sampleColumns, sampleExampleRow)}
           >
             {t('importDialog.downloadSample')}

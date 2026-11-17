@@ -1,7 +1,7 @@
 import { useState, useEffect, useLayoutEffect, useRef, Suspense } from 'react'
 import { Outlet, useNavigate, useLocation } from 'react-router-dom'
 import { Avatar, Breadcrumb, Drawer, Tooltip } from 'antd'
-import { ICON_SIZE, LeftOutlined, MenuOutlined, RightOutlined, SettingOutlined } from '@/ui/icons'
+import { ChevronRightIcon, ICON_SIZE, MenuOutlined, PrevIcon, SettingsSuggestIcon } from '@/ui/icons'
 import { useTranslation } from 'react-i18next'
 import { Box } from '@/ui'
 import { useAuthStore } from '@/store/authStore'
@@ -200,7 +200,7 @@ export function AppLayout() {
               '&:hover': { color: 'rgba(255,255,255,0.9)', bgcolor: 'rgba(255,255,255,0.08)' },
             }}
           >
-            {rail ? <RightOutlined aria-hidden style={{ fontSize: ICON_SIZE.xl }} /> : <LeftOutlined aria-hidden style={{ fontSize: ICON_SIZE.lg }} />}
+            {rail ? <ChevronRightIcon aria-hidden style={{ fontSize: ICON_SIZE.xl }} /> : <PrevIcon aria-hidden style={{ fontSize: ICON_SIZE.lg }} />}
           </Box>
         )}
       </Box>
@@ -456,7 +456,7 @@ export function AppLayout() {
                 '&:hover': { color: '#fff', bgcolor: 'rgba(255,255,255,0.08)' },
               }}
             >
-              <SettingOutlined aria-hidden style={{ fontSize: ICON_SIZE.lg }} />
+              <SettingsSuggestIcon aria-hidden style={{ fontSize: ICON_SIZE.lg }} />
             </Box>
           </Tooltip>
         )}
@@ -513,7 +513,7 @@ export function AppLayout() {
 
         <Breadcrumb
           style={{ flex: 1, minWidth: 0 }}
-          separator={<RightOutlined aria-hidden style={{ fontSize: ICON_SIZE.sm }} />}
+          separator={<ChevronRightIcon aria-hidden style={{ fontSize: ICON_SIZE.sm }} />}
           items={breadcrumbs.map((crumb, i) => ({
             key: i,
             title: crumb.href ? (

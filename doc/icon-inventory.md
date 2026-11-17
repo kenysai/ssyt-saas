@@ -2,10 +2,9 @@
 
 由 `frontend/scripts/icon-inventory.mjs` 从 `frontend/src` 的 `@ant-design/icons` 用法生成：**改完图标请重跑它**，不要手改本文件。
 
-- 不同的**词**（import 时的别名，也就是代码里写的那个名字）：**170**
+- 不同的**词**（import 时的别名，也就是代码里写的那个名字）：**144**
 - 不同的**图形**：**99**
-- 引用次数合计：**424**
-- 尺寸与颜色写在同一个文件里：`ICON_SIZE`（widget/sm/md/lg/xl）与 `ICON_DISPLAY`（tile/hero），颜色只取 `palette.*`。
+- 引用次数合计：**427**
 - 规则：**一个词只能指一个图形**（反过来可以，一个图形可以被多个词用，例如钟表 = 待处理 / 时钟 / 排期）。
   由 `frontend/src/components/icons.test.ts` 把关，词分叉时它会报出两个图形与涉及的文件。
 
@@ -17,15 +16,15 @@ cd frontend && node scripts/icon-inventory.mjs > ../doc/icon-inventory.md
 
 | 模块 | 词 | 引用 |
 |---|---|---|
-| `modules/recruit` | 90 | 185 |
-| `src/components` | 25 | 33 |
+| `modules/recruit` | 85 | 185 |
+| `src/components` | 24 | 35 |
 | `modules/project` | 15 | 27 |
+| `modules/employee` | 14 | 25 |
 | `src/pages` | 14 | 25 |
-| `modules/employee` | 16 | 24 |
 | `modules/recruit_report` | 15 | 23 |
 | `modules/allocation` | 12 | 17 |
 | `modules/asset` | 13 | 15 |
-| `modules/invoice` | 12 | 15 |
+| `modules/invoice` | 9 | 15 |
 | `modules/organization` | 11 | 13 |
 | `modules/user` | 10 | 13 |
 | `modules/report` | 7 | 9 |
@@ -58,19 +57,20 @@ cd frontend && node scripts/icon-inventory.mjs > ../doc/icon-inventory.md
 - `AddIcon` ×7 — PlusOutlined
 - `LinkIcon` ×7 — LinkOutlined
 - `CopyIcon` ×6 — CopyOutlined
-- `SparkleIcon` ×5 — ThunderboltOutlined
-- `StarIcon` ×5 — StarOutlined
+- `SparkleIcon` ×6 — ThunderboltOutlined
+- `StarIcon` ×6 — StarOutlined
 - `CloseIcon` ×4 — CloseOutlined
 - `RecycleIcon` ×4 — SyncOutlined
+- `SendIcon` ×4 — SendOutlined
 - `AcceptIcon` ×3 — CheckOutlined
+- `ClockIcon` ×3 — ClockCircleOutlined
 - `DoneIcon` ×3 — CheckCircleOutlined
 - `JobIcon` ×3 — ProjectOutlined
 - `PendingIcon` ×3 — ClockCircleOutlined
 - `PrintIcon` ×3 — PrinterOutlined
-- `SendIcon` ×3 — SendOutlined
 - `ArrowForwardIcon` ×2 — ArrowRightOutlined
 - `BadgeIcon` ×2 — IdcardOutlined
-- `ClockIcon` ×2 — ClockCircleOutlined
+- `CheckIcon` ×2 — CheckOutlined
 - `EmailIcon` ×2 — MailOutlined
 - `EventIcon` ×2 — CalendarOutlined
 - `FailIcon` ×2 — CloseCircleOutlined
@@ -90,9 +90,6 @@ cd frontend && node scripts/icon-inventory.mjs > ../doc/icon-inventory.md
 - `BrowseIcon` — FileSearchOutlined
 - `BulbIcon` — BulbOutlined
 - `CalendarIcon` — CalendarOutlined
-- `CheckIcon` — CheckOutlined
-- `CheckOutlined` — CheckOutlined
-- `ClockCircleOutlined` — ClockCircleOutlined
 - `CollapseIcon` — UpOutlined
 - `DownIcon` — ArrowDownOutlined
 - `DownloadIcon` — DownloadOutlined
@@ -128,12 +125,9 @@ cd frontend && node scripts/icon-inventory.mjs > ../doc/icon-inventory.md
 - `SchoolIcon` — ReadOutlined
 - `ScoreIcon` — ThunderboltOutlined
 - `SearchIcon` — SearchOutlined
-- `SendOutlined` — SendOutlined
 - `ShieldIcon` — SafetyOutlined
 - `SignIcon` — EditOutlined
-- `StarFilled` — StarFilled
-- `StarOutlined` — StarOutlined
-- `ThunderboltOutlined` — ThunderboltOutlined
+- `StarFilledIcon` — StarFilled
 - `TrashIcon` — DeleteOutlined
 - `UpIcon` — ArrowUpOutlined
 - `WarnIcon` — ExclamationCircleOutlined
@@ -144,31 +138,30 @@ cd frontend && node scripts/icon-inventory.mjs > ../doc/icon-inventory.md
 
 ## src/components
 
-- `CheckOutlined` ×3 — CheckOutlined
-- `CloseOutlined` ×3 — CloseOutlined
-- `RightOutlined` ×3 — RightOutlined
-- `DownOutlined` ×2 — DownOutlined
-- `SettingOutlined` ×2 — SettingOutlined
+- `CheckIcon` ×5 — CheckOutlined
+- `ChevronRightIcon` ×3 — RightOutlined
+- `CloseIcon` ×3 — CloseOutlined
+- `ExpandMoreIcon` ×2 — DownOutlined
+- `PrevIcon` ×2 — LeftOutlined
+- `SettingsSuggestIcon` ×2 — SettingOutlined
 - `ApartmentOutlined` — ApartmentOutlined
 - `BankOutlined` — BankOutlined
 - `BarChartOutlined` — BarChartOutlined
 - `ContactsOutlined` — ContactsOutlined
 - `ControlOutlined` — ControlOutlined
 - `DashboardOutlined` — DashboardOutlined
-- `DownloadOutlined` — DownloadOutlined
-- `FolderOutlined` — FolderOutlined
+- `DownloadIcon` — DownloadOutlined
+- `FolderIcon` — FolderOutlined
 - `InboxOutlined` — InboxOutlined
-- `InfoCircleOutlined` — InfoCircleOutlined
-- `LeftOutlined` — LeftOutlined
+- `InfoOutlinedIcon` — InfoCircleOutlined
 - `MenuOutlined` — MenuOutlined
 - `NextIcon` — RightOutlined
-- `PrevIcon` — LeftOutlined
-- `SearchOutlined` — SearchOutlined
-- `SolutionOutlined` — SolutionOutlined
-- `SwapOutlined` — SwapOutlined
-- `TeamOutlined` — TeamOutlined
+- `PeopleIcon` — TeamOutlined
+- `RecruitIcon` — SolutionOutlined
+- `SearchIcon` — SearchOutlined
+- `SwapIcon` — SwapOutlined
 - `ToolOutlined` — ToolOutlined
-- `UploadOutlined` — UploadOutlined
+- `UploadIcon` — UploadOutlined
 
 ## modules/project
 
@@ -188,6 +181,23 @@ cd frontend && node scripts/icon-inventory.mjs > ../doc/icon-inventory.md
 - `StarFilledIcon` — StarFilled
 - `StarIcon` — StarOutlined
 
+## modules/employee
+
+- `DeleteOutlineIcon` ×4 — DeleteOutlined
+- `AttachFileIcon` ×3 — PaperClipOutlined
+- `EditIcon` ×3 — EditOutlined
+- `AddIcon` ×2 — PlusOutlined
+- `DeleteIcon` ×2 — DeleteOutlined
+- `LogoutOutlined` ×2 — LogoutOutlined
+- `ProjectIcon` ×2 — ProjectOutlined
+- `DownloadIcon` — DownloadOutlined
+- `FilterIcon` — FilterOutlined
+- `LaptopOutlined` — LaptopOutlined
+- `RefreshIcon` — ReloadOutlined
+- `SyncOutlined` — SyncOutlined
+- `UploadIcon` — UploadOutlined
+- `WarningIcon` — WarningOutlined
+
 ## src/pages
 
 - `AddIcon` ×4 — PlusOutlined
@@ -205,34 +215,15 @@ cd frontend && node scripts/icon-inventory.mjs > ../doc/icon-inventory.md
 - `SettingsSuggestIcon` — SettingOutlined
 - `StorageIcon` — DatabaseOutlined
 
-## modules/employee
-
-- `DeleteOutlineIcon` ×4 — DeleteOutlined
-- `AttachFileIcon` ×3 — PaperClipOutlined
-- `EditOutlined` ×2 — EditOutlined
-- `LogoutOutlined` ×2 — LogoutOutlined
-- `ProjectOutlined` ×2 — ProjectOutlined
-- `AddIcon` — PlusOutlined
-- `DeleteIcon` — DeleteOutlined
-- `DeleteOutlined` — DeleteOutlined
-- `DownloadOutlined` — DownloadOutlined
-- `FilterOutlined` — FilterOutlined
-- `LaptopOutlined` — LaptopOutlined
-- `PlusOutlined` — PlusOutlined
-- `ReloadOutlined` — ReloadOutlined
-- `SyncOutlined` — SyncOutlined
-- `UploadOutlined` — UploadOutlined
-- `WarningOutlined` — WarningOutlined
-
 ## modules/recruit_report
 
 - `ResumeIcon` ×4 — FileTextOutlined
 - `ClockIcon` ×2 — ClockCircleOutlined
-- `CloseOutlined` ×2 — CloseOutlined
+- `CloseIcon` ×2 — CloseOutlined
 - `DoneIcon` ×2 — CheckCircleOutlined
 - `NoShowIcon` ×2 — ExclamationCircleOutlined
 - `SparkleIcon` ×2 — ThunderboltOutlined
-- `DownloadOutlined` — DownloadOutlined
+- `DownloadIcon` — DownloadOutlined
 - `GroupsIcon` — TeamOutlined
 - `HistoryIcon` — HistoryOutlined
 - `JobIcon` — ProjectOutlined
@@ -270,20 +261,17 @@ cd frontend && node scripts/icon-inventory.mjs > ../doc/icon-inventory.md
 - `RefreshIcon` — ReloadOutlined
 - `RepairEndIcon` — CheckCircleOutlined
 - `RepairIcon` — ToolOutlined
-- `SearchOutlined` — SearchOutlined
+- `SearchIcon` — SearchOutlined
 - `UploadIcon` — UploadOutlined
 
 ## modules/invoice
 
-- `AddIcon` ×2 — PlusOutlined
-- `DeleteIcon` ×2 — DeleteOutlined
+- `AddIcon` ×3 — PlusOutlined
+- `DeleteIcon` ×3 — DeleteOutlined
 - `DownloadIcon` ×2 — DownloadOutlined
+- `EditIcon` ×2 — EditOutlined
 - `CopyIcon` — CopyOutlined
-- `DeleteOutlined` — DeleteOutlined
-- `EditIcon` — EditOutlined
-- `EditOutlined` — EditOutlined
 - `LinkIcon` — LinkOutlined
-- `PlusOutlined` — PlusOutlined
 - `ProjectImportIcon` — FolderOpenOutlined
 - `RefreshIcon` — ReloadOutlined
 - `VoidIcon` — StopOutlined
@@ -319,9 +307,9 @@ cd frontend && node scripts/icon-inventory.mjs > ../doc/icon-inventory.md
 
 - `NodeCollapseOutlined` ×2 — NodeCollapseOutlined
 - `NodeExpandOutlined` ×2 — NodeExpandOutlined
-- `DownloadOutlined` — DownloadOutlined
+- `DownloadIcon` — DownloadOutlined
 - `OkIcon` — CheckCircleOutlined
-- `ReloadOutlined` — ReloadOutlined
+- `RefreshIcon` — ReloadOutlined
 - `TrendingDownIcon` — FallOutlined
 - `TrendingUpIcon` — RiseOutlined
 

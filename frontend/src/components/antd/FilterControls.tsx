@@ -1,5 +1,5 @@
 import { Input, Select, type InputProps, type SelectProps } from 'antd'
-import { SearchOutlined } from '@/ui/icons'
+import { SearchIcon } from '@/ui/icons'
 import palette from '@/theme/palette'
 
 // A filter names itself, and the name is required. `label` is the whole job: it is what the reader sees inside the
@@ -17,7 +17,7 @@ export function FilterInput({ label, ...rest }: { label: string } & InputProps) 
     <Input
       aria-label={label}
       placeholder={label}
-      prefix={<SearchOutlined aria-hidden style={{ color: palette.text.secondary }} />}
+      prefix={<SearchIcon aria-hidden style={{ color: palette.text.secondary }} />}
       {...rest}
     />
   )

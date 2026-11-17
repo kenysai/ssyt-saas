@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button, Checkbox, Input, Popover, Tag } from 'antd'
-import { CheckOutlined, CloseOutlined, DownOutlined, ICON_SIZE, RightOutlined } from '@/ui/icons'
+import { CheckIcon, ChevronRightIcon, CloseIcon, ExpandMoreIcon, ICON_SIZE } from '@/ui/icons'
 import { Box, Text, sxClass } from '@/ui'
 import palette from '@/theme/palette'
 import type { Department } from '@/modules/organization/api'
@@ -227,12 +227,12 @@ export function DepartmentCascader(props: DepartmentCascaderProps) {
         </Text>
         {single && selected && (
           <Box component="span" data-testid="CheckIcon" sx={{ display: 'inline-flex', color: palette.primary.main }}>
-            <CheckOutlined aria-hidden />
+            <CheckIcon aria-hidden />
           </Box>
         )}
         {hasChildren && (
           <Box component="span" sx={{ display: 'inline-flex', color: palette.text.secondary }}>
-            <RightOutlined aria-hidden style={{ fontSize: ICON_SIZE.widget }} />
+            <ChevronRightIcon aria-hidden style={{ fontSize: ICON_SIZE.widget }} />
           </Box>
         )}
       </Box>
@@ -293,7 +293,7 @@ export function DepartmentCascader(props: DepartmentCascaderProps) {
                         </Text>
                         {props.value === -1 && (
                           <Box component="span" data-testid="CheckIcon" sx={{ display: 'inline-flex', color: palette.primary.main }}>
-                            <CheckOutlined aria-hidden />
+                            <CheckIcon aria-hidden />
                           </Box>
                         )}
                       </Box>
@@ -347,17 +347,17 @@ export function DepartmentCascader(props: DepartmentCascaderProps) {
                       type="text"
                       size="small"
                       aria-label={t('common.action.clear')}
-                      icon={<CloseOutlined aria-hidden />}
+                      icon={<CloseIcon aria-hidden />}
                       onClick={(event) => {
                         event.stopPropagation()
                         props.onChange(null)
                       }}
                     />
                   )}
-                  <DownOutlined style={{ fontSize: ICON_SIZE.widget }} aria-hidden />
+                  <ExpandMoreIcon style={{ fontSize: ICON_SIZE.widget }} aria-hidden />
                 </Box>
               ) : (
-                <DownOutlined style={{ fontSize: ICON_SIZE.widget, color: palette.text.secondary }} aria-hidden />
+                <ExpandMoreIcon style={{ fontSize: ICON_SIZE.widget, color: palette.text.secondary }} aria-hidden />
               )
             }
           />

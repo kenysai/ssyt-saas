@@ -10,7 +10,23 @@ import { join, relative } from 'node:path'
 
 const ROOT = new URL('..', import.meta.url).pathname
 const SRC = join(ROOT, 'src')
-const IMPORT = /import\s*\{([^}]*)\}\s*from\s*'@ant-design\/icons'/gs
+// The vocabulary itself (word → drawing), and the call sites that take a word from it. Icons are imported from
+// `@/ui/icons`; only that one file names the library.
+const VOCABULARY = join(SRC, 'ui', 'icons.ts')
+const IMPORT = /import\s*\{([^}]*)\}\s*from\s*'@\/ui\/icons'/gs
+
+function vocabulary() {
+  const source = readFileSync(VOCABULARY, 'utf8')
+  const block = /export \{([\s\S]*?)\} from '@ant-design\/icons'/.exec(source)
+  const words = new Map()
+  for (const raw of block[1].split(',')) {
+    const entry = raw.trim()
+    if (!entry) continue
+    const [glyph, alias] = entry.split(/\s+as\s+/)
+    words.set((alias ?? glyph).trim(), glyph.trim())
+  }
+  return words
+}
 
 function sourceFiles(dir) {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -30,6 +46,7 @@ function moduleOf(file) {
   return path.split('/').slice(0, -1).join('/')
 }
 
+const VOCABULARY_WORDS = vocabulary()
 const byModule = new Map() // module -> word -> references
 const glyphsOf = new Map() // word -> glyphs it means
 for (const file of sourceFiles(SRC)) {
@@ -40,12 +57,14 @@ for (const file of sourceFiles(SRC)) {
     for (const raw of names.split(',')) {
       const entry = raw.trim()
       if (!entry) continue
-      const [icon, alias] = entry.split(/\s+as\s+/)
-      const word = (alias ?? icon).trim()
+      const word = entry
+      // `ICON_SIZE` / `ICON_DISPLAY` come from the same file but are not words for a drawing.
+      if (!VOCABULARY_WORDS.has(word)) continue
       const references = (source.match(new RegExp(`\\b${word}\\b`, 'g')) ?? []).length - 1
       words.set(word, (words.get(word) ?? 0) + references)
       const glyphs = glyphsOf.get(word) ?? new Set()
-      glyphs.add(icon.trim())
+      const known = VOCABULARY_WORDS.get(word)
+      if (known) glyphs.add(known)
       glyphsOf.set(word, glyphs)
     }
   }
@@ -63,7 +82,7 @@ const lines = [
   '由 `frontend/scripts/icon-inventory.mjs` 从 `frontend/src` 的 `@ant-design/icons` 用法生成：**改完图标请重跑它**，不要手改本文件。',
   '',
   `- 不同的**词**（import 时的别名，也就是代码里写的那个名字）：**${glyphsOf.size}**`,
-  `- 不同的**图形**：**${new Set([...glyphsOf.values()].flatMap((s) => [...s])).size}**`,
+  `- 不同的**图形**：**${new Set([...VOCABULARY_WORDS.values()]).size}**`,
   `- 引用次数合计：**${order.reduce((all, module) => all + sum(module), 0)}**`,
   '- 规则：**一个词只能指一个图形**（反过来可以，一个图形可以被多个词用，例如钟表 = 待处理 / 时钟 / 排期）。',
   '  由 `frontend/src/components/icons.test.ts` 把关，词分叉时它会报出两个图形与涉及的文件。',

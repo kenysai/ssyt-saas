@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Alert, Button } from 'antd'
-import { CloseOutlined } from '@/ui/icons'
+import { CloseIcon } from '@/ui/icons'
 import { useTranslation } from 'react-i18next'
 import { Box } from '@/ui'
 import { ToastContext, type ToastContextType, type ToastSeverity } from './useToast'
@@ -75,7 +75,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                   type="text"
                   size="small"
                   aria-label={t('common.action.close')}
-                  icon={<CloseOutlined aria-hidden />}
+                  icon={<CloseIcon aria-hidden />}
                   onClick={() => setToast(null)}
                 />
               }

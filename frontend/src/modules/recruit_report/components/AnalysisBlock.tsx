@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Button, Select, Spin } from 'antd'
-import { DownloadOutlined } from '@/ui/icons'
+import { DownloadIcon } from '@/ui/icons'
 import { useTranslation } from 'react-i18next'
 import { LoadErrorAlert } from '@/modules/recruit/components/LoadErrorAlert'
 import { Box, Loading, Text } from '@/ui'
@@ -31,7 +31,7 @@ export function AnalysisBlock({ title, hint, testId, controls, onExport, exporti
         <Text variant="subtitle1" sx={{ fontWeight: 600 }}>{title}</Text>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
           {controls}
-          <Button size="small" icon={exporting ? <Spin size="small" /> : <DownloadOutlined aria-hidden />} disabled={exporting} onClick={onExport}>
+          <Button size="small" icon={exporting ? <Spin size="small" /> : <DownloadIcon aria-hidden />} disabled={exporting} onClick={onExport}>
             {t('report.layout.export')}
           </Button>
         </Box>

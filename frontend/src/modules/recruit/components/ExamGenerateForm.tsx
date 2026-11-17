@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Button, Input, Select } from 'antd'
-import { ThunderboltOutlined } from '@/ui/icons'
+import { SparkleIcon } from '@/ui/icons'
 import { useTranslation } from 'react-i18next'
 import { Box, Field, Text } from '@/ui'
 import { DEFAULT_EXAM_FORM, EXAM_DIFFICULTIES, type GenerateExamRequest } from '../examApi'
@@ -76,7 +76,7 @@ export function ExamGenerateForm({ busy, disabled, onGenerate }: ExamGenerateFor
             step={5}
           />
         </Field>
-        <Button type="primary" icon={<ThunderboltOutlined aria-hidden />} onClick={submit} disabled={busy || disabled || invalid} style={{ height: 40 }}>
+        <Button type="primary" icon={<SparkleIcon aria-hidden />} onClick={submit} disabled={busy || disabled || invalid} style={{ height: 40 }}>
           {busy ? t('recruit.exam.form.generating') : t('recruit.exam.form.generate')}
         </Button>
       </Box>

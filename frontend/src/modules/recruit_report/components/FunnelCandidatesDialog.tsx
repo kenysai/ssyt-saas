@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Button, Modal } from 'antd'
-import { CloseOutlined } from '@/ui/icons'
+import { CloseIcon } from '@/ui/icons'
 import type { ColumnDef } from '@/components/table/types'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -67,7 +67,7 @@ export function FunnelCandidatesDialog({ stage, loss, range, onOpenCandidate, on
             {loss ? t('recruitReport.dialog.lostTitle', { label: t(`recruitReport.funnel.lossLabel_${stage}`) }) : t('recruitReport.dialog.reachedTitle', { stage: t(`recruitReport.stage.${stage}`) })}
             <Text variant="caption" color="text.secondary" component="div">{t('recruitReport.dialog.listHint', { total: page?.total ?? 0 })}</Text>
           </Box>
-          <Button type="text" icon={<CloseOutlined aria-hidden />} onClick={onClose} aria-label={t('common.action.close')} />
+          <Button type="text" icon={<CloseIcon aria-hidden />} onClick={onClose} aria-label={t('common.action.close')} />
         </Box>
       }
       footer={[<Button key="close" onClick={onClose}>{t('common.action.close')}</Button>]}
