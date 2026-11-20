@@ -103,18 +103,20 @@ test.describe('employees', () => {
     await page.goto('/employees')
     await expect(gridRow(page, outside.name)).toBeVisible()
     const filter = cascaderInput(page, t('common.label.department'))
-    // the department filter is a single select: the chosen department is what it shows
-    const field = page.locator('.ant-select').filter({ has: filter }).first()
+    // The department filter is the shared cascader: its own bordered box around the input, not an antd Select. The
+    // chosen department is what it shows, as the input's value; the box is the input's second ancestor, and the
+    // clear button sits in it.
+    const box = filter.locator('xpath=../..')
     await filter.click()
     await pickTreeNode(page, parent.name)
     // single mode: no checkbox/radio anywhere in the open panel
     await expect(page.locator('.ant-popover:not(.ant-popover-hidden), .ant-select-dropdown:not(.ant-select-dropdown-hidden)').getByRole('checkbox')).toHaveCount(0)
-    await expect(field).toContainText(parent.name)
+    await expect(filter).toHaveValue(parent.name)
     await expect(gridRow(page, inChild.name)).toBeVisible()
     await expect(gridRow(page, outside.name)).toHaveCount(0)
 
-    await field.locator('.ant-select-clear').click()
-    await expect(field).not.toContainText(parent.name)
+    await box.getByRole('button', { name: t('common.action.clear') }).click()
+    await expect(filter).toHaveValue('')
     await expect(gridRow(page, outside.name)).toBeVisible()
   })
   test('at the normal 1440 x 900 window the row actions are in view without scrolling; the narrow name column shows the whole name on hover', async ({ page }) => {
