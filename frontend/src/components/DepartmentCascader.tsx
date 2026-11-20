@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button, Checkbox, Input, Popover, Tag } from 'antd'
 import { CheckIcon, ChevronRightIcon, CloseIcon, ExpandMoreIcon, ICON_SIZE } from '@/ui/icons'
-import { Box, Text, sxClass } from '@/ui'
+import { Box, Text, sxClass, type SxObject } from '@/ui'
 import palette from '@/theme/palette'
 import type { Department } from '@/modules/organization/api'
 
@@ -17,7 +17,10 @@ interface DepartmentCascaderBaseProps {
   helperText?: string
   fullWidth?: boolean
   size?: 'small' | 'medium'
-  minWidth?: number
+  // The box in a filter row, in px. A single select's box is fixed at it: it shows the chosen path truncated, with
+  // the whole one on its title, so a long department name cannot push the rest of the row around. A multi select's
+  // box grows with the chips it holds, so there the number is only a floor.
+  width?: number
 }
 
 interface DepartmentCascaderMultiProps extends DepartmentCascaderBaseProps {
@@ -37,15 +40,14 @@ interface DepartmentCascaderSingleProps extends DepartmentCascaderBaseProps {
 type DepartmentCascaderProps = DepartmentCascaderMultiProps | DepartmentCascaderSingleProps
 
 // The trigger looks like a form control: a bordered box that wraps the chosen chips and an
-// input the click opens the picker from.
-const triggerClass = sxClass({
+// input the click opens the picker from. The boxes are built from one set of declarations;
+// the multi one wraps and grows with its chips, the single one stays at the theme's control
+// height on one line, level with the controls beside it in a filter row.
+const TRIGGER: SxObject = {
   display: 'flex',
   alignItems: 'center',
-  flexWrap: 'wrap',
   gap: 1,
-  minHeight: 34,
   px: 1,
-  py: 0.25,
   borderRadius: '6px',
   border: '1px solid',
   borderColor: palette.divider,
@@ -54,7 +56,11 @@ const triggerClass = sxClass({
   transition: 'border-color 120ms, box-shadow 120ms',
   '&:hover': { borderColor: palette.primary.main },
   '&:focus-within': { borderColor: palette.primary.main, boxShadow: '0 0 0 2px rgba(79, 70, 229, 0.12)' },
-})
+}
+
+const triggerClass = sxClass({ ...TRIGGER, flexWrap: 'wrap', minHeight: 34, py: 0.25 })
+
+const singleTriggerClass = sxClass({ ...TRIGGER, height: 32, boxSizing: 'border-box' })
 
 const columnClass = sxClass({
   minWidth: 180,
@@ -86,7 +92,7 @@ const rowExpandedClass = sxClass({ backgroundColor: 'rgba(79, 70, 229, 0.10)' })
 // its children so the choice can be narrowed), a leaf closes the popover; the
 // selected row gets a check mark, and the value can be cleared (empty = "all").
 export function DepartmentCascader(props: DepartmentCascaderProps) {
-  const { departments, label, prefix, disabled, error, helperText, fullWidth, size, minWidth } = props
+  const { departments, label, prefix, disabled, error, helperText, fullWidth, size, width } = props
   const { t } = useTranslation()
   const anchorRef = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState(false)
@@ -179,10 +185,10 @@ export function DepartmentCascader(props: DepartmentCascaderProps) {
   const singleText = single && props.value != null ? pathMap[props.value] ?? '' : ''
   const widthStyle = fullWidth
     ? { width: '100%' }
-    : single && !minWidth
-      ? { width: 130, minWidth: 110 }
-      : minWidth
-        ? { minWidth }
+    : single
+      ? { width: width ?? 130 }
+      : width
+        ? { minWidth: width }
         : undefined
 
   const row = (level: number, node: Department) => {
@@ -307,7 +313,7 @@ export function DepartmentCascader(props: DepartmentCascaderProps) {
       >
         <div
           ref={anchorRef}
-          className={triggerClass}
+          className={single ? singleTriggerClass : triggerClass}
           style={widthStyle}
           onClick={openPopover}
         >

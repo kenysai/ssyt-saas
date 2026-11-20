@@ -389,7 +389,7 @@ export function AllocationListPage() {
             <DepartmentCascader
               multiple={false}
               size="small"
-              minWidth={130}
+              width={200}
               departments={departments}
               label={t('common.label.department')}
               prefix={t('common.label.department')}
