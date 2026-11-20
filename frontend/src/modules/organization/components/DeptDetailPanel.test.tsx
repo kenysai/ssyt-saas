@@ -98,8 +98,9 @@ describe('DeptDetailPanel member list', () => {
     expect(screen.queryByRole('dialog', { name: '员工详情' })).not.toBeInTheDocument()
 
     const dialog = await screen.findByRole('dialog', { name: /调整部门归属 — 张三/ })
-    // Open the cascader and switch from 平台组 to 算法组
-    await userEvent.click(within(dialog).getByRole('textbox'))
+    // Open the picker and switch from 平台组 to 算法组. The tree opens expanded and a parent is a value of its own
+    // (the allocation filter counts a parent as covering its sub-departments), so there is nothing to expand first.
+    await userEvent.click(within(dialog).getByRole('combobox', { name: '部门' }))
     await userEvent.click(await screen.findByText('研发中心'))
     await userEvent.click(await screen.findByText('平台组')) // uncheck 平台组
     await userEvent.click(await screen.findByText('算法组')) // check 算法组

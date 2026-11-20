@@ -176,15 +176,19 @@ export function cascaderInput(scope: Page | Locator, label: string): Locator {
     .first()
 }
 
-/** A row inside the open department panel: a button named after the department, or a tree node. */
+/** A row inside the open department panel: a column row of the cascader, a button named after the department, or a
+ * tree node. */
 export function cascaderRow(page: Page, name: string): Locator {
+  const cascaderItem = page.locator(
+    `.ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-cascader-menu-item[title="${name}"]`,
+  )
   const popoverRow = page
     .locator('.ant-popover:not(.ant-popover-hidden)')
     .getByRole('button', { name, exact: true })
   const treeNode = page
     .locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-tree-node-content-wrapper')
     .filter({ hasText: name })
-  return popoverRow.or(treeNode).first()
+  return cascaderItem.or(popoverRow).or(treeNode).first()
 }
 
 /**
@@ -297,6 +301,19 @@ export async function pickTreeNode(page: Page, name: string) {
     await cascaderRow(page, name).waitFor({ state: 'visible' })
   }
   await cascaderRow(page, name).click()
+}
+
+/**
+ * Ticks (or unticks) a department in the multi picker. Its rows are checkable but not checkboxes: the box in a row is
+ * a span, so the row says what it holds through aria-checked and clicking the box is what toggles it.
+ */
+export async function toggleCascaderRow(page: Page, name: string, checked = true) {
+  const row = cascaderRow(page, name)
+  await row.waitFor({ state: 'visible' })
+  if ((await row.getAttribute('aria-checked')) !== String(checked)) {
+    await row.locator('.ant-cascader-checkbox').click()
+  }
+  await expect(row).toHaveAttribute('aria-checked', String(checked))
 }
 
 /** Picks an antd Segmented item: its radio input has no size, so the label is what gets clicked. */

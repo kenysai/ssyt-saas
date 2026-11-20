@@ -1,12 +1,13 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { Api, cascaderInput, selectControl, cascaderRow, gridRow, openMoreFilters, pickOption, pickTreeNode, selectBox, t, toast, uniq } from './helpers'
+import { Api, cascaderInput, selectControl, cascaderRow, gridRow, openMoreFilters, pickOption, pickTreeNode, selectBox, t, toast, uniq, toggleCascaderRow } from './helpers'
 
 // The Base地 control: a 省-市 picker (antd Cascader) with the box 其他（手填）opens under it. The two are named apart
 // (Base地 / 其他城市), so neither is ever taken for the other.
 const cityPicker = (scope: Page | Locator, label: string) => scope.getByRole('combobox', { name: label, exact: true })
 const cityText = (scope: Page | Locator) => scope.getByRole('textbox', { name: t('common.placeholder.cityOther') })
-// What the picker shows: the chosen name lives in the box around its input.
-const cityBox = (scope: Page | Locator) => scope.locator('.ant-cascader')
+// What the picker shows: the chosen name lives in the box around its input. Asked for by the name the field gives it,
+// because the department picker above is a Cascader as well and the class alone would find both.
+const cityBox = (scope: Page | Locator) => selectBox(scope, t('employee.field.baseCity'))
 // 更多筛选, open or not: its controls keep their DOM while it fades out.
 const moreFilters = (page: Page) => page.locator('.ant-popover:not(.ant-popover-hidden)')
 // Picking a district by name: 浙江 opens its cities beside it, 上海 is a municipality and an answer on its own.
@@ -45,9 +46,10 @@ test.describe('employees', () => {
     await dialog.getByLabel(t('employee.field.name'), { exact: false }).first().fill(name)
     await cascaderInput(dialog, t('common.label.department')).click()
     await cascaderRow(page, parent.name).click()
-    await cascaderRow(page, child.name).getByRole('checkbox').check()
+    await toggleCascaderRow(page, child.name)
     await page.keyboard.press('Escape')
-    await expect(dialog.getByText(`${parent.name} / ${child.name}`)).toBeVisible()
+    // The chip the picker holds, not the live region antd mirrors the same words into.
+    await expect(dialog.locator('.ant-select-selection-item').filter({ hasText: `${parent.name} / ${child.name}` })).toBeVisible()
 
     await dialog.getByRole('button', { name: t('common.action.create') }).click()
     // the guide that follows a creation hides the rest of the page from the accessibility tree, toasts included
@@ -103,20 +105,19 @@ test.describe('employees', () => {
     await page.goto('/employees')
     await expect(gridRow(page, outside.name)).toBeVisible()
     const filter = cascaderInput(page, t('common.label.department'))
-    // The department filter is the shared cascader: its own bordered box around the input, not an antd Select. The
-    // chosen department is what it shows, as the input's value; the box is the input's second ancestor, and the
-    // clear button sits in it.
-    const box = filter.locator('xpath=../..')
+    // The department filter is the shared picker, which is antd's Cascader now: a box around the input, the chosen
+    // path drawn beside it, and the clear button inside the box.
+    const box = selectBox(page, t('common.label.department'))
     await filter.click()
     await pickTreeNode(page, parent.name)
     // single mode: no checkbox/radio anywhere in the open panel
     await expect(page.locator('.ant-popover:not(.ant-popover-hidden), .ant-select-dropdown:not(.ant-select-dropdown-hidden)').getByRole('checkbox')).toHaveCount(0)
-    await expect(filter).toHaveValue(parent.name)
+    await expect(box).toContainText(parent.name)
     await expect(gridRow(page, inChild.name)).toBeVisible()
     await expect(gridRow(page, outside.name)).toHaveCount(0)
 
     await box.getByRole('button', { name: t('common.action.clear') }).click()
-    await expect(filter).toHaveValue('')
+    await expect(box).not.toContainText(parent.name)
     await expect(gridRow(page, outside.name)).toBeVisible()
   })
   test('at the normal 1440 x 900 window the row actions are in view without scrolling; the narrow name column shows the whole name on hover', async ({ page }) => {
@@ -230,7 +231,7 @@ test.describe('employees: workplace and Base地', () => {
     let dialog = page.getByRole('dialog')
     await dialog.getByLabel(t('employee.field.name'), { exact: false }).first().fill(name)
     await cascaderInput(dialog, t('common.label.department')).click()
-    await cascaderRow(page, dept.name).getByRole('checkbox').check()
+    await toggleCascaderRow(page, dept.name)
     await page.keyboard.press('Escape')
     // each option: the name and its 我司/ISV tag (the name only once picked); antd draws them in the visual
     // list, whose options are titled with the plain name
@@ -316,7 +317,7 @@ test.describe('employees: workplace and Base地', () => {
     const dialog = page.getByRole('dialog')
     await dialog.getByLabel(t('employee.field.name'), { exact: false }).first().fill(name)
     await cascaderInput(dialog, t('common.label.department')).click()
-    await cascaderRow(page, dept.name).getByRole('checkbox').check()
+    await toggleCascaderRow(page, dept.name)
     await page.keyboard.press('Escape')
     // 省 → 市: the province opens its cities beside it in the same panel
     await pickCity(page, cityPicker(dialog, t('employee.field.baseCity')), '浙江', '杭州')

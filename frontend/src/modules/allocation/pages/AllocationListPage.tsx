@@ -388,7 +388,6 @@ export function AllocationListPage() {
             <MonthRangePicker label={t('common.monthRange.label')} value={range} onChange={setRange} />
             <DepartmentCascader
               multiple={false}
-              size="small"
               width={200}
               departments={departments}
               label={t('common.label.department')}

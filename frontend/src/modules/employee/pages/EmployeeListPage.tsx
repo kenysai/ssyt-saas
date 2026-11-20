@@ -1303,7 +1303,6 @@ export function EmployeeListPage() {
               the path it had chosen. */}
           <DepartmentCascader
             multiple={false}
-            size="small"
             width={200}
             showUnassigned
             unassignedLabel={t('common.option.noData')}
