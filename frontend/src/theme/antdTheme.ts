@@ -135,6 +135,11 @@ const antdTheme: ThemeConfig = {
       titleFontSize: 13,
       horizontalItemPadding: '8px 0',
     },
+    Cascader: {
+      // The department picker's panel: a column of the tree holds ten departments before it scrolls, as the picker
+      // the app drew itself did. antd's 180 px shows five and a half of them.
+      dropdownHeight: 320,
+    },
     Form: {
       labelFontSize: 13,
       itemMarginBottom: 16,

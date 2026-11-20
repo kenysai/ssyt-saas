@@ -140,9 +140,10 @@ const viewSwitch = (name: string) => within(screen.getByRole('radiogroup')).getB
 // The department filter is the cascading picker: its trigger is the box the department's aria-label names, and the
 // columns of the tree open from it.
 const deptFilter = () => screen.getByLabelText('部门')
+// The open tree. antd draws it as a menu of rows, one menu per level.
 const openDeptFilter = async () => {
   await userEvent.click(deptFilter())
-  return screen.findByRole('presentation')
+  return screen.findByRole('menu')
 }
 
 // The Base地 control, wherever it is drawn: the 省-市 picker, and the box 其他（手填）appears in. The two are named

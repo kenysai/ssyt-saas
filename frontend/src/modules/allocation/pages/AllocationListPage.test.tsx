@@ -50,8 +50,9 @@ describe('AllocationListPage: the department of the month', () => {
     expect(await screen.findByText('市场的人')).toBeInTheDocument()
     expect(await screen.findByText('没记录的人')).toBeInTheDocument()
 
-    await user.click(document.querySelector('input[aria-haspopup="true"]')!)
-    await user.click(await screen.findByText('研发中心'))
+    await user.click(screen.getByRole('combobox', { name: '部门' }))
+    // The row of a department that has children also carries the expand arrow, whose name is part of the row's.
+    await user.click(await screen.findByRole('menuitemcheckbox', { name: /研发中心/ }))
 
     await waitFor(() => expect(screen.queryByText('市场的人')).not.toBeInTheDocument())
     expect(screen.queryByText('没记录的人')).not.toBeInTheDocument()

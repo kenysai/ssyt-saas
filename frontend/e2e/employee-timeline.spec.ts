@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { Api, cascaderInput, cascaderRow, gridRow, t, toast, uniq } from './helpers'
+import { Api, cascaderInput, gridRow, t, toast, uniq, toggleCascaderRow } from './helpers'
 
 // A transfer does not overwrite the past: the day it is said to have happened is recorded, and the drawer can then
 // say where the person was before it. That day is what makes a closed month correctable.
@@ -54,8 +54,8 @@ test.describe('employee history: a transfer keeps its day', () => {
     await expect(day).toHaveValue(new Date().toISOString().slice(0, 10))
 
     await cascaderInput(dialog, t('common.label.department')).click()
-    await cascaderRow(page, toDept).getByRole('checkbox').check()
-    await cascaderRow(page, fromDept).getByRole('checkbox').uncheck()
+    await toggleCascaderRow(page, toDept)
+    await toggleCascaderRow(page, fromDept, false)
     await page.keyboard.press('Escape')
     await day.fill('2024-09-01')
     await dialog.getByRole('button', { name: t('common.action.update') }).click()

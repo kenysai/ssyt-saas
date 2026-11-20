@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { Api, cascaderInput, cascaderRow, selectBox, t, toast, uniq } from './helpers'
+import { Api, cascaderInput, selectBox, t, toast, uniq, toggleCascaderRow } from './helpers'
 
 interface Candidate { id: number; name: string; phone: string }
 interface Offer { id: number }
@@ -63,7 +63,7 @@ test.describe('candidate to employee: the record is made from the candidate and 
     await expect(dialog.getByLabel(t('employee.field.hireDate'), { exact: false })).toHaveValue(beijing(30))
 
     await cascaderInput(dialog, t('common.label.department')).click()
-    await cascaderRow(page, dept.name).getByRole('checkbox').check()
+    await toggleCascaderRow(page, dept.name)
     await page.keyboard.press('Escape')
     await dialog.getByRole('button', { name: t('common.action.create') }).click()
     await expect(toast(page, /已创建员工档案，工号/)).toBeVisible()

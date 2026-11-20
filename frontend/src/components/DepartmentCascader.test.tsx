@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { describe, expect, it } from 'vitest'
-import { fireEvent, screen, within } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/render'
 import { DepartmentCascader } from './DepartmentCascader'
@@ -24,78 +24,75 @@ function Single({ onValue, showUnassigned }: { onValue?: (v: number | null) => v
   return <DepartmentCascader multiple={false} departments={tree} label="部门" value={v} onChange={(x) => { setV(x); onValue?.(x) }} showUnassigned={showUnassigned} />
 }
 
-const openPicker = () => fireEvent.click(document.querySelector('input[aria-haspopup="true"]')!)
+// The picker is antd's Cascader: the box the department's name labels is the combobox input, and the tree opens from it.
+const picker = () => screen.getByRole('combobox', { name: '部门' })
+// The box around it, where the chosen department is drawn and the clear button sits.
+const box = () => picker().closest('.ant-select') as HTMLElement
+// A row of the open panel. By role, not by text: the chosen department is written in the box as well, and its name
+// alone would match both.
+const rowOf = (name: string) => screen.getByRole('menuitemcheckbox', { name })
 
 describe('DepartmentCascader (multi)', () => {
-  it('expands columns, checks, and shows chips with the full path', async () => {
+  it('expands columns, checks a leaf row, and shows chips with the full path', async () => {
+    const user = userEvent.setup()
     renderWithProviders(<Multi />)
-    openPicker()
-    fireEvent.click(await screen.findByText('研发中心'))
-    fireEvent.click(await screen.findByText('后端组'))
+    await user.click(picker())
+    await user.click(await screen.findByText('研发中心'))
+    await user.click(await screen.findByText('后端组'))
     // third column is visible
-    const leaf = await screen.findByText('平台小组')
-    const row = leaf.closest('[role="button"]') as HTMLElement
-    fireEvent.click(within(row).getByRole('checkbox'))
+    await user.click(await screen.findByText('平台小组'))
+    expect(rowOf('平台小组')).toHaveAttribute('aria-checked', 'true')
     expect(screen.getByText('研发中心 / 后端组 / 平台小组')).toBeInTheDocument()
     // uncheck again removes chip
-    fireEvent.click(within(row).getByRole('checkbox'))
+    await user.click(rowOf('平台小组'))
     expect(screen.queryByText('研发中心 / 后端组 / 平台小组')).not.toBeInTheDocument()
   })
 
   it('allows selecting a non-leaf and deleting its chip', async () => {
+    const user = userEvent.setup()
     renderWithProviders(<Multi initial={[1]} />)
-    const chip = screen.getByText('研发中心').closest('.ant-tag') as HTMLElement
+    const chip = screen.getByText('研发中心').closest('.ant-select-selection-item') as HTMLElement
     expect(chip).toBeInTheDocument()
-    fireEvent.click(chip.querySelector('.ant-tag-close-icon')!)
+    await user.click(chip.querySelector('.ant-select-selection-item-remove') as HTMLElement)
     expect(screen.queryByText('研发中心')).not.toBeInTheDocument()
   })
 })
 
 describe('DepartmentCascader (single)', () => {
-  it('selects on row click, expands children, closes on leaf; no checkbox/radio', async () => {
+  it('selects on row click, keeps the children column open, and offers no checkbox or radio', async () => {
     const user = userEvent.setup()
     let last: number | null | undefined
     renderWithProviders(<Single onValue={(x) => { last = x }} />)
-    await user.click(document.querySelector('input[aria-haspopup="true"]')!)
+    await user.click(picker())
     await user.click(await screen.findByText('研发中心'))
     expect(last).toBe(1)
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
     expect(screen.queryByRole('radio')).not.toBeInTheDocument()
-    // children column is shown and the popover remains open
+    // children column is shown, and the chosen department is the box's value
     await user.click(await screen.findByText('前端组'))
     expect(last).toBe(2)
-    expect(screen.queryByRole('presentation')).not.toBeInTheDocument()
-    expect((document.querySelector('input[aria-haspopup="true"]') as HTMLInputElement).value).toBe('研发中心 / 前端组')
+    expect(within(box()).getByTitle('研发中心 / 前端组')).toBeInTheDocument()
   })
 
-  it('shows a check mark on the selected row and clears the value', async () => {
+  it('marks the chosen row and clears the value', async () => {
     const user = userEvent.setup()
     renderWithProviders(<Single />)
-    await user.click(document.querySelector('input[aria-haspopup="true"]')!)
-    await user.click(await screen.findByText('市场部'))
-    await user.click(document.querySelector('input[aria-haspopup="true"]')!)
-    expect(await screen.findByTestId('CheckIcon')).toBeInTheDocument()
-    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
-    await user.click(await screen.findByLabelText('清除'))
-    expect((document.querySelector('input[aria-haspopup="true"]') as HTMLInputElement).value).toBe('')
+    await user.click(picker())
+    // a leaf closes the panel, so the row it chose is out of the a11y tree: it is still marked there
+    await user.click(await screen.findByRole('menuitemcheckbox', { name: '市场部' }))
+    expect(picker()).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByRole('menuitemcheckbox', { name: '市场部', hidden: true })).toHaveClass('ant-cascader-menu-item-active')
+    expect(box()).toHaveTextContent('市场部')
+    await user.click(within(box()).getByRole('button', { name: '清除' }))
+    expect(box()).not.toHaveTextContent('市场部')
   })
 
-  it('shrinks to content height without forcing a 200px minHeight and shows empty state when no departments are in scope', async () => {
+  it('shows the empty state when no department is in scope', async () => {
     const user = userEvent.setup()
-    const singleDept: Department[] = [d(10, '平台研发部')]
-    const { unmount } = renderWithProviders(
-      <DepartmentCascader multiple={false} departments={singleDept} label="部门" value={null} onChange={() => {}} />,
-    )
-    await user.click(document.querySelector('input[aria-haspopup="true"]')!)
-    const row = await screen.findByText('平台研发部')
-    const container = row.parentElement as HTMLElement
-    expect(getComputedStyle(container).minHeight).not.toBe('200px')
-    unmount()
-
     renderWithProviders(
       <DepartmentCascader multiple={false} departments={[]} label="部门" value={null} onChange={() => {}} />,
     )
-    await user.click(document.querySelector('input[aria-haspopup="true"]')!)
+    await user.click(picker())
     expect(await screen.findByText('暂无记录')).toBeInTheDocument()
   })
 
@@ -103,17 +100,16 @@ describe('DepartmentCascader (single)', () => {
     renderWithProviders(
       <DepartmentCascader multiple={false} departments={tree} label="部门" width={200} value={null} onChange={() => {}} />,
     )
-    const trigger = document.querySelector('input[aria-haspopup="true"]')?.closest('div') as HTMLElement
-    expect(trigger.style.width).toBe('200px')
+    expect(picker().closest('.ant-select')).toHaveStyle({ width: '200px' })
   })
 
   it('offers "无数据" at the bottom when showUnassigned is enabled and emits -1', async () => {
     const user = userEvent.setup()
     let last: number | null | undefined
     renderWithProviders(<Single showUnassigned onValue={(x) => { last = x }} />)
-    await user.click(document.querySelector('input[aria-haspopup="true"]')!)
+    await user.click(picker())
     await user.click(await screen.findByText('无数据'))
     expect(last).toBe(-1)
-    expect((document.querySelector('input[aria-haspopup="true"]') as HTMLInputElement).value).toBe('无数据')
+    expect(picker().closest('.ant-select')).toHaveTextContent('无数据')
   })
 })
