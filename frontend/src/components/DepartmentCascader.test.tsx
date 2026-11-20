@@ -99,6 +99,14 @@ describe('DepartmentCascader (single)', () => {
     expect(await screen.findByText('暂无记录')).toBeInTheDocument()
   })
 
+  it('keeps the width it is given, so a filter row cannot be pushed around by a long department name', () => {
+    renderWithProviders(
+      <DepartmentCascader multiple={false} departments={tree} label="部门" width={200} value={null} onChange={() => {}} />,
+    )
+    const trigger = document.querySelector('input[aria-haspopup="true"]')?.closest('div') as HTMLElement
+    expect(trigger.style.width).toBe('200px')
+  })
+
   it('offers "无数据" at the bottom when showUnassigned is enabled and emits -1', async () => {
     const user = userEvent.setup()
     let last: number | null | undefined

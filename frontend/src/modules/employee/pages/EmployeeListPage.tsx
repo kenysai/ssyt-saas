@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type Key, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type Key, type ReactNode } from 'react'
 import {
   Alert as AntAlert,
   Avatar as AntAvatar,
@@ -16,7 +16,6 @@ import {
   Tabs as AntTabs,
   Tag as AntTag,
   Tooltip as AntTooltip,
-  TreeSelect as AntTreeSelect,
 } from 'antd'
 import {
   AddIcon,
@@ -160,9 +159,6 @@ function cityFilterParams(value: CityValue) {
   return text ? { base_city: text } : {}
 }
 
-// The department filter shows the tree as it comes from the server, plus a "no data" leaf.
-type DepartmentTreeNode = { value: number; title: string; children?: DepartmentTreeNode[] }
-
 // MUI's 12-column grid as plain CSS, with the same spans per breakpoint (xs: 12 = full row).
 const FORM_GRID: Sx = { display: 'grid', gridTemplateColumns: 'repeat(12, minmax(0, 1fr))', columnGap: 2, rowGap: 2 }
 // The grid spaces its cells itself, so a form item inside one adds no margin of its own.
@@ -171,17 +167,6 @@ const SPAN_FULL: Sx = { gridColumn: '1 / -1' }
 const SPAN_THIRD: Sx = { gridColumn: { xs: '1 / -1', sm: 'span 4' } }
 const SPAN_HALF: Sx = { gridColumn: { xs: '1 / -1', sm: 'span 6' } }
 const SPAN_HALF_THIRD: Sx = { gridColumn: { xs: '1 / -1', sm: 'span 6', md: 'span 4' } }
-
-// A filter in the strip with its name in front of it: a row of controls that wrap can still be read without
-// hovering each of them to find out what it is.
-function FilterField({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-      <span style={{ fontSize: 12, color: palette.text.secondary, whiteSpace: 'nowrap' }}>{label}</span>
-      {children}
-    </div>
-  )
-}
 
 function FormSection({ title, first, children }: { title: string; first?: boolean; children: ReactNode }) {
   return (
@@ -943,19 +928,6 @@ export function EmployeeListPage() {
   }
   const isLeftView = search.employment === 'left'
 
-  const departmentTreeData = useMemo(() => {
-    const walk = (nodes: Department[]): DepartmentTreeNode[] =>
-      nodes.map((node) => ({
-        value: node.id,
-        title: node.name,
-        children: node.children?.length ? walk(node.children) : undefined,
-      }))
-    return [
-      ...walk(deptData?.success ? deptData.data.departments : []),
-      { value: -1, title: t('common.option.noData', { defaultValue: '无数据' }) },
-    ]
-  }, [deptData, t])
-
   const handleExport = async () => {
     setExporting(true)
     try {
@@ -1302,46 +1274,45 @@ export function EmployeeListPage() {
       }
       filters={
         <>
-          <FilterField label={t('employee.filter.nameOrNo')}>
-            <FilterInput
-              label={t('employee.filter.searchName')}
-              allowClear
-              value={search.name}
-              onChange={(e) => updateSearch({ name: e.target.value })}
-              // the one control that gives way first: it narrows to 120 before the row wraps, and never grows into the row
-              style={{ flex: '0 1 140px', width: 140, minWidth: 120 }}
-            />
-          </FilterField>
-          <FilterField label={t('common.label.status')}>
-            <AntSegmented
-              value={search.employment}
-              onChange={(value) => changeView(value as EmploymentView)}
-              options={[
-                { label: t('employee.view.current'), value: 'current' },
-                { label: t('employee.view.left'), value: 'left' },
-                { label: t('employee.view.all'), value: 'all' },
-              ]}
-            />
-          </FilterField>
+          {/* Every filter names itself inside the control (see FilterControls.tsx), the way the other rows do: no
+              words stand beside a box, and the width a label would take stays with the control. */}
+          <FilterInput
+            label={t('employee.filter.searchName')}
+            allowClear
+            value={search.name}
+            onChange={(e) => updateSearch({ name: e.target.value })}
+            // the one control that gives way first: it narrows to 120 before the row wraps, and never grows into the row
+            style={{ flex: '0 1 140px', width: 140, minWidth: 120 }}
+          />
+          <AntSegmented
+            aria-label={t('common.label.status')}
+            value={search.employment}
+            onChange={(value) => changeView(value as EmploymentView)}
+            options={[
+              { label: t('employee.view.current'), value: 'current' },
+              { label: t('employee.view.left'), value: 'left' },
+              { label: t('employee.view.all'), value: 'all' },
+            ]}
+          />
           {search.employment === 'current' && (
             <AntCheckbox checked={search.upcomingOnly} onChange={(e) => updateSearch({ upcomingOnly: e.target.checked })}>
               {t('employee.view.upcomingOnly')}
             </AntCheckbox>
           )}
-          <FilterField label={t('common.label.department')}>
-            <AntTreeSelect
-              id="employee-filter-department"
-              aria-label={t('common.label.department')}
-              placeholder={t('employee.filter.any')}
-              value={search.department_id ? Number(search.department_id) : undefined}
-              allowClear
-              showSearch
-              treeNodeFilterProp="title"
-              treeData={departmentTreeData}
-              onChange={(value) => updateSearch({ department_id: value == null ? '' : String(value) })}
-              style={{ width: 110 }}
-            />
-          </FilterField>
+          {/* The shared cascading picker, as on every other row: one column per level, and a box wide enough to read
+              the path it had chosen. */}
+          <DepartmentCascader
+            multiple={false}
+            size="small"
+            width={200}
+            showUnassigned
+            unassignedLabel={t('common.option.noData')}
+            departments={deptData?.success ? deptData.data.departments : []}
+            label={t('common.label.department')}
+            prefix={t('common.label.department')}
+            value={search.department_id ? Number(search.department_id) : null}
+            onChange={(id) => updateSearch({ department_id: id == null ? '' : String(id) })}
+          />
           <AntBadge count={moreFilterCount} size="small">
             <AntPopover
               open={filtersOpen}

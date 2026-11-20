@@ -137,6 +137,13 @@ const filterOptions = async (label: string) => {
   return Array.from(dropdown.querySelectorAll('.ant-select-item-option-content')).map((node) => node.textContent)
 }
 const viewSwitch = (name: string) => within(screen.getByRole('radiogroup')).getByText(name)
+// The department filter is the cascading picker: its trigger is the box the department's aria-label names, and the
+// columns of the tree open from it.
+const deptFilter = () => screen.getByLabelText('部门')
+const openDeptFilter = async () => {
+  await userEvent.click(deptFilter())
+  return screen.findByRole('presentation')
+}
 
 // The Base地 control, wherever it is drawn: the 省-市 picker, and the box 其他（手填）appears in. The two are named
 // apart on purpose (Base地 / 其他城市), so neither is ever mistaken for the other.
@@ -260,7 +267,7 @@ describe('EmployeeListPage: workplace and Base地 in the list', () => {
     expect(screen.queryByRole('combobox', { name: '公司' })).toBeNull()
     expect(screen.queryByRole('combobox', { name: '项目' })).toBeNull()
     // a filter that stays in the row was not dragged in with them
-    expect(filterSelect('部门')).toBeInTheDocument()
+    expect(deptFilter()).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: '更多筛选' }))
     expect(await screen.findByRole('combobox', { name: '公司' })).toBeInTheDocument()
     expect(screen.getByRole('combobox', { name: '项目' })).toBeInTheDocument()
@@ -309,9 +316,9 @@ describe('EmployeeListPage: workplace and Base地 in the list', () => {
     // 部门 stays in the row itself, so close the panel before reaching for it.
     await userEvent.click(screen.getByRole('button', { name: '更多筛选' }))
 
-    // Department filter "无数据"
-    await userEvent.click(filterSelect('部门'))
-    await userEvent.click(await screen.findByText('无数据', { selector: 'span' }))
+    // Department filter "无数据": the cascading picker offers it at the foot of the tree
+    const panel = await openDeptFilter()
+    await userEvent.click(within(panel).getByText('无数据'))
     await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ department_id: -1 })))
   })
 
@@ -1107,15 +1114,19 @@ describe('EmployeeListPage: the employment views', () => {
 })
 
 // The strip wraps on a narrow window, and a control that arrives on a line of its own still has to say what it is:
-// a placeholder or a bare funnel icon no longer carries that, so each field wears its name.
+// a placeholder or a bare funnel icon no longer carries that, so the words sit inside the control itself.
 describe('EmployeeListPage: the filters name themselves', () => {
-  it('writes the name of every control in the row, not only in its aria-label', async () => {
+  it('writes the name inside every control of the row, not beside it', async () => {
     show()
     await screen.findByText('张三')
-    for (const name of ['姓名/工号', '状态', '部门']) {
-      // 状态 and 部门 are also column headers, so the name being anywhere on screen is what counts
-      expect(screen.getAllByText(name).length).toBeGreaterThan(0)
-    }
+    // the search box names itself as its placeholder
+    expect(screen.getByPlaceholderText('搜索姓名')).toBeInTheDocument()
+    // the department picker draws its name in the box and reads it out the same way
+    expect(within(deptFilter().parentElement as HTMLElement).getByText('部门')).toBeInTheDocument()
+    expect(deptFilter()).toHaveAccessibleName('部门')
+    // the view switch names itself through its options, and no label stands beside it
+    for (const name of ['在职', '已离职', '全部']) expect(viewSwitch(name)).toBeInTheDocument()
+    expect(screen.queryByText('姓名/工号')).not.toBeInTheDocument()
     // the panel button says what it opens rather than showing a funnel on its own
     expect(screen.getByRole('button', { name: '更多筛选' })).toHaveTextContent('筛选')
   })
