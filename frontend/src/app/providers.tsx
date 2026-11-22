@@ -43,6 +43,7 @@ function ThemeAndLocaleProvider({ children }: ProvidersProps) {
       button={{ autoInsertSpace: false, variant: 'filled' }}
       input={{ variant: 'filled' }}
       select={{ variant: 'filled' }}
+      cascader={{ variant: 'filled' }}
       modal={{ mask: { blur: true } }}
       drawer={{ mask: { blur: true } }}
       form={formConfig}
