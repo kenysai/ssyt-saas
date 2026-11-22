@@ -17,7 +17,15 @@ export function renderWithProviders(ui: ReactElement, { route = '/' }: { route?:
   return render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[route]}>
-        <ConfigProvider theme={testAntdTheme} locale={zhCN} button={{ autoInsertSpace: false }} form={formConfig}>
+        <ConfigProvider
+          theme={testAntdTheme}
+          locale={zhCN}
+          button={{ autoInsertSpace: false }}
+          input={{ variant: 'filled' }}
+          select={{ variant: 'filled' }}
+          cascader={{ variant: 'filled' }}
+          form={formConfig}
+        >
           <ToastProvider>{ui}</ToastProvider>
         </ConfigProvider>
       </MemoryRouter>
