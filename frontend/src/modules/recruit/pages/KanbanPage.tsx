@@ -7,7 +7,6 @@ import {
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ListPageShell, useToast } from '@/components'
-import { RejectDialog } from '../components/RejectDialog'
 import { FilterInput, FilterSelect } from '@/components/antd/FilterControls'
 import { Box } from '@/ui'
 import { useAuthStore } from '@/store/authStore'
@@ -29,7 +28,7 @@ const detectColumn: CollisionDetection = (args) => {
 // Moving into these stages opens the record on the interviews, where the next interview is scheduled.
 const OPENS_RECORD: CandidateStatus[] = ['待约面', '面试中']
 
-// The candidates in the pipeline from "to review" to "pending offer", one column a stage. A card dragged to another
+// The candidates in the pipeline from 待审 to 待入职, one column a stage. A card dragged to another
 // column moves the candidate there (shown at once, taken back if the server refuses).
 export function KanbanPage() {
   const { t } = useTranslation()
@@ -40,8 +39,6 @@ export function KanbanPage() {
   const [creatorIds, setCreatorIds] = useState<string[]>([])
   const [openId, setOpenId] = useState<number | null>(null)
   const [dragId, setDragId] = useState<number | null>(null)
-  // the candidate whose card was dropped on 淘汰: the move waits for a reason
-  const [rejecting, setRejecting] = useState<{ id: number; from: CandidateStatus } | null>(null)
 
   const boardKey = ['candidates', 'kanban', creatorIds]
   const { data, isLoading, isError } = useQuery({
@@ -65,16 +62,8 @@ export function KanbanPage() {
   const move = useMutation({
     // key is the board the card was dragged on: the filter may change before the server answers, and a refusal
     // must put the card back on that board, not on the one shown by then.
-    mutationFn: async ({ id, status, reason, note, alsoToPool }: { id: number; status: CandidateStatus; from: CandidateStatus; key: typeof boardKey; reason?: string; note?: string; alsoToPool?: boolean }) => {
-      await candidateApi.changeStatus(id, { status, reason, note })
-      // the pool is a second call, as it is in the drawer: a rejection stands even when the pool refuses
-      if (alsoToPool) {
-        try {
-          await candidateApi.toPool(id, { reason: '暂无合适岗位', direction: '', tags: [], note: note ?? '' })
-        } catch (err) {
-          toast.error(`${t('recruit.toast.rejectedButPoolFailed')}${errorMessage(t, err, '')}`)
-        }
-      }
+    mutationFn: async ({ id, status }: { id: number; status: CandidateStatus; from: CandidateStatus; key: typeof boardKey }) => {
+      await candidateApi.changeStatus(id, { status })
     },
     // The card is in its new column at once; what was there is kept to put it back.
     onMutate: async ({ id, status, key }) => {
@@ -101,11 +90,6 @@ export function KanbanPage() {
     const c = items.find((x) => x.id === active.id)
     const status = over?.id as CandidateStatus | undefined
     if (!c || !status || !KANBAN_STATUSES.includes(status) || c.current_status === status) return
-    // 淘汰 asks why first: the server refuses the move without a reason, so the card stays put until one is given
-    if (status === '淘汰') {
-      setRejecting({ id: c.id, from: c.current_status })
-      return
-    }
     move.mutate({ id: c.id, status, from: c.current_status, key: boardKey })
   }
 
@@ -178,18 +162,6 @@ export function KanbanPage() {
         )}
       </Box>
       <CandidateDetailDrawer candidateId={openId} onClose={() => setOpenId(null)} initialTab="interviews" />
-      {rejecting && (
-        <RejectDialog
-          busy={move.isPending}
-          onClose={() => setRejecting(null)}
-          onConfirm={(reason, note, alsoToPool) => {
-            const id = rejecting.id
-            const from = rejecting.from
-            setRejecting(null)
-            move.mutate({ id, status: '淘汰', from, key: boardKey, reason, note, alsoToPool })
-          }}
-        />
-      )}
     </ListPageShell>
   )
 }

@@ -57,7 +57,7 @@ describe('KanbanPage: what it shows', () => {
   it('asks for the five stages, lightly, up to 500 of them', async () => {
     const get = list([])
     renderWithProviders(<KanbanPage />)
-    await waitFor(() => expect(get).toHaveBeenCalledWith({ status_in: '待审,待约面,面试中,待录用,淘汰', light: true, page_size: 500, creator_ids: '' }))
+    await waitFor(() => expect(get).toHaveBeenCalledWith({ status_in: '待审,待约面,面试中,待录用,待入职', light: true, page_size: 500, creator_ids: '' }))
   })
 
   it('has a column for every stage with the number of cards, and a hint in an empty one', async () => {
@@ -221,24 +221,17 @@ describe('KanbanPage: moving a card', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument() // pending offer: no record opens
   })
 
-  it('asks why first when a card is dropped on 淘汰, and does not move it until a reason is given', async () => {
-    list([cand({ current_status: '待审', name: '候选人1' })])
-    const move = vi.spyOn(candidateApi, 'changeStatus')
+  it('moves a card dropped on 待入职 like any other column, without asking for a reason', async () => {
+    list([cand({ current_status: '待录用', name: '候选人1' })])
+    const move = vi.spyOn(candidateApi, 'changeStatus').mockResolvedValue({ success: true, data: {} as never })
     renderWithProviders(<KanbanPage />)
     await screen.findAllByTestId('kanban-card')
 
-    drop(1, '淘汰')
-    // the server refuses a move to 淘汰 without a reason, so the card has not moved and nothing was sent
-    const dialog = await screen.findByRole('dialog')
-    await waitFor(() => expect(namesIn('待审')).toEqual(['候选人1']))
-    expect(namesIn('淘汰')).toEqual([])
-    expect(move).not.toHaveBeenCalled()
-
-    // "other" is the one reason that also wants a note
-    await userEvent.click(within(dialog).getByRole('button', { name: '其他' }))
-    await userEvent.type(within(dialog).getByLabelText('补充说明'), '团队解散')
-    await userEvent.click(within(dialog).getByRole('button', { name: '确认淘汰' }))
-    await waitFor(() => expect(move).toHaveBeenCalledWith(1, { status: '淘汰', reason: '其他', note: '团队解散' }))
+    drop(1, '待入职')
+    await waitFor(() => expect(namesIn('待入职')).toEqual(['候选人1']))
+    expect(namesIn('待录用')).toEqual([])
+    expect(move).toHaveBeenCalledWith(1, { status: '待入职' })
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument() // no record, and no reason asked
   })
 
   it.each(['待约面', '面试中'])('opens the record on the interviews after a move to %s', async (stage) => {
@@ -304,6 +297,7 @@ describe('KanbanPage: moving a card', () => {
       drop(1, '待审')
       drop(1, null)
       drop(1, '淘汰') // a stage that is not on the board
+
       drop(999, '面试中') // a card that is not on the board
     })
     expect(move).not.toHaveBeenCalled()
