@@ -94,3 +94,25 @@ describe('CandidateDetailDrawer: the employee record', () => {
     await waitFor(() => expect(unlink).toHaveBeenCalledWith(4))
   })
 })
+
+describe('CandidateDetailDrawer: 已入职 needs the employee record', () => {
+  it('cannot be moved to 已入职 before the record exists', async () => {
+    const move = vi.spyOn(candidateApi, 'changeStatus')
+    show('待入职', link())
+    const btn = await screen.findByRole('button', { name: '已入职' })
+    expect(btn).toBeDisabled()
+    await userEvent.click(btn)
+    expect(move).not.toHaveBeenCalled()
+  })
+
+  it('is moved to 已入职 once the record exists, asking first', async () => {
+    const move = vi.spyOn(candidateApi, 'changeStatus').mockResolvedValue(ok(detail('已入职')))
+    const linkCall = show('待入职', link({ linked: true, eligible: false, employee: { id: 12, employee_no: 'BD0012', name: '张三', status: 'active' } }))
+    await waitFor(() => expect(linkCall).toHaveBeenCalled())
+    const btn = await screen.findByRole('button', { name: '已入职' })
+    await waitFor(() => expect(btn).toBeEnabled()) // enabled once the employee link has been read
+    await userEvent.click(btn)
+    await userEvent.click(await screen.findByRole('button', { name: '确认更改' }))
+    await waitFor(() => expect(move).toHaveBeenCalledWith(4, expect.objectContaining({ status: '已入职' })))
+  })
+})

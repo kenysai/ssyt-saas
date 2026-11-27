@@ -1907,7 +1907,8 @@
       "offerAccepted": "已接受",
       "offerRejected": "已拒绝",
       "offerExpired": "已过期",
-      "offerWithdrawn": "已撤回"
+      "offerWithdrawn": "已撤回",
+      "offerVoided": "已作废"
     },
     "action": {
       "batchImport": "导入",
@@ -1921,6 +1922,8 @@
       "activate": "激活到岗位",
       "editInfo": "编辑信息",
       "confirmReject": "确认淘汰",
+      "onboard": "入职",
+      "reject": "淘汰",
       "confirmChange": "确认更改",
       "copy": "一键复制",
       "copied": "已复制",
@@ -2427,9 +2430,10 @@
         "offerStatus": "Offer 状态",
         "onboardDate": "约定入职日期",
         "risk": "入职风险",
-        "offerSentDate": "Offer 发放日期",
+        "offerSignedDate": "Offer 签收日期",
         "owner": "负责人",
-        "updatedAt": "最后更新时间"
+        "updatedAt": "最后更新时间",
+        "actions": "操作"
       },
       "candidate": "候选人",
       "jobAndTeam": "职位 / 项目组",
@@ -2536,7 +2540,7 @@
         "printTitle": "录用通知书"
       },
       "onboardingTitle": "{{name}} · 概览详情",
-      "onboardingSubtitle": "待入职概览 · 只读详情",
+      "onboardingSubtitle": "待入职概览",
       "unlinkEmployee": "取消关联员工档案",
       "unlinkEmployeeConfirm": "只会取消候选人与员工档案的关联，不会删除员工，也不会改变候选人的状态。确定取消关联吗？"
     },
@@ -3692,6 +3696,9 @@
       "onboardingPresetHidesTail": "可恢复。",
       "onboardingEmpty": "没有符合条件的待入职人员",
       "onboardingLock": "该入口仅提供概览字段。候选人完整详情、简历正文与联系方式仍按原有权限规则查看，未因本概览扩大权限。",
+      "onboardNeedsOffer": "只有已接受 Offer 的候选人才能改为待入职，请先在 Offer 页确认候选人已接受",
+      "onboardedNeedsEmployee": "只有已关联员工档案的候选人才能改为已入职，请先创建员工档案",
+      "onboardNeedsOfferTooltip": "需要一条已接受的 Offer 才能创建员工档案",
       "offerNotFound": "Offer 不存在",
       "offerPool": "该候选人在储备人才库中，请先从储备库激活到岗位",
       "offerCompanyRequired": "请选择签发公司",
@@ -3708,6 +3715,7 @@
       "offerRejectNotSent": "只有已发出的 Offer 可以标记拒绝",
       "offerRejectReasonRequired": "勾选「移入淘汰」时必须填写拒绝原因",
       "offerWithdrawNotAllowed": "只有草稿或已发出的 Offer 可以撤回",
+      "offerVoidNotAccepted": "只有已接受的 Offer 可以作废",
       "offerLinkInvalid": "链接无效",
       "offerLinkExpired": "链接已过期，请联系 HR 重新生成",
       "offerLinkWithdrawn": "该 Offer 已被撤回，请联系 HR",

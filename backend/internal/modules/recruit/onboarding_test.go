@@ -159,10 +159,10 @@ func TestOnboardingSorts(t *testing.T) {
 		sort string
 		want []int
 	}{
-		{SortDateAsc, []int{3, 6, 1, 4, 2, 5}},       // no date last
-		{SortDateDesc, []int{4, 1, 6, 3, 2, 5}},      // no date still last
-		{SortOfferSentAsc, []int{3, 5, 1, 2, 4, 6}},  // by the Beijing day of signing, none last
-		{SortOfferSentDesc, []int{1, 5, 3, 2, 4, 6}}, // none still last
+		{SortDateAsc, []int{3, 6, 1, 4, 2, 5}},         // no date last
+		{SortDateDesc, []int{4, 1, 6, 3, 2, 5}},        // no date still last
+		{SortOfferSignedAsc, []int{3, 5, 1, 2, 4, 6}},  // by the Beijing day of signing, none last
+		{SortOfferSignedDesc, []int{1, 5, 3, 2, 4, 6}}, // none still last
 		{SortUpdatedAsc, []int{1, 2, 3, 4, 5, 6}},
 		{SortUpdatedDesc, []int{6, 5, 4, 3, 2, 1}},
 	}
@@ -180,13 +180,13 @@ func TestOnboardingDatesAreShownInBeijing(t *testing.T) {
 		byID[it.CandidateID] = it
 	}
 	// signed at 17:00 UTC on the 18th: the 19th in Beijing
-	if got := byID[1].OfferSentDate; got == nil || *got != "2026-10-19" {
+	if got := byID[1].OfferSignedDate; got == nil || *got != "2026-10-19" {
 		t.Errorf("offer date: %v", got)
 	}
 	if byID[1].OnboardDate == nil || *byID[1].OnboardDate != "2026-10-25" || *byID[1].DaysUntilOnboard != 4 || byID[1].Risk != RiskWithin7 {
 		t.Errorf("alice: %+v", byID[1])
 	}
-	if byID[2].OnboardDate != nil || byID[2].DaysUntilOnboard != nil || byID[2].OfferSentDate != nil || byID[2].Risk != RiskNoDate {
+	if byID[2].OnboardDate != nil || byID[2].DaysUntilOnboard != nil || byID[2].OfferSignedDate != nil || byID[2].Risk != RiskNoDate {
 		t.Errorf("bob: %+v", byID[2])
 	}
 	if byID[3].DaysUntilOnboard == nil || *byID[3].DaysUntilOnboard != -11 {

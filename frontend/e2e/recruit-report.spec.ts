@@ -46,6 +46,7 @@ test.describe('recruitment report', () => {
   let own: Api
   const roleIds: number[] = []
   const candidateIds: number[] = []
+  const employeeIds: number[] = []
   const jobIds: number[] = []
   const teamIds: number[] = []
   let teamName = ''
@@ -81,13 +82,28 @@ test.describe('recruitment report', () => {
     for (const c of [interviewing, onboarded, offer]) {
       await own.post(`/api/candidates/${c.id}/interviews`, { appointment_time: inDays(3), interviewer_name: uniq('Iv') })
     }
-    for (const s of ['待录用', '待入职', '已入职']) await own.post(`/api/candidates/${onboarded.id}/status`, { status: s })
+    // The hired one goes the real way: an accepted offer is the only route into 待入职, and the employee record the
+    // only one into 已入职 (the API refuses both by hand). The offer is issued by the admin: the own-scope role has
+    // no recruit:offer.
+    const companies = await admin.companies()
+    const company = companies.find((c) => c.is_wecom_synced) ?? companies[0]
+    const offerOfHired = await admin.post<{ id: number }>(`/api/candidates/${onboarded.id}/offers`, {
+      company_id: company.id, position: '后端工程师', salary_value: 18000, onboard_date: inDays(3).slice(0, 10),
+    })
+    for (const action of ['send', 'accept']) {
+      await admin.post(`/api/candidates/${onboarded.id}/offers/${offerOfHired.id}/${action}`, {})
+    }
+    const emp = await admin.post<{ employee: { id: number } }>(`/api/candidates/${onboarded.id}/create-employee`, {
+      name: onboarded.name, company_id: company.id, confirm_duplicates: true, mark_onboarded: true,
+    })
+    employeeIds.push(emp.employee.id)
     await own.post(`/api/candidates/${offer.id}/status`, { status: '待录用' })
     names = { review: review.name, interviewing: interviewing.name, onboarded: onboarded.name, offer: offer.name }
   })
 
   test.afterAll(async () => {
     for (const id of candidateIds) await admin.purgeCandidate(id)
+    for (const id of employeeIds) await admin.del(`/api/employees/${id}`)
     for (const id of jobIds) await admin.del(`/api/jobs/${id}`)
     for (const id of teamIds) await admin.del(`/api/project-teams/${id}`)
     for (const id of roleIds) await admin.del(`/api/roles/${id}`)

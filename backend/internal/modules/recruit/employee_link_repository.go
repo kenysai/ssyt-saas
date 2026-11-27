@@ -171,3 +171,13 @@ func (r *Repository) exists(ctx context.Context, q Querier, sql string, args ...
 	}
 	return ok, nil
 }
+
+// HasLiveEmployee says whether the candidate is linked to an employee that still exists (a deleted one leaves a
+// stale link on the candidate).
+func (r *Repository) HasLiveEmployee(ctx context.Context, q Querier, candidateID int) (bool, error) {
+	var ok bool
+	err := q.QueryRow(ctx, `SELECT EXISTS (
+		SELECT 1 FROM candidates c JOIN employees e ON e.id = c.employee_id
+		WHERE c.id = $1 AND e.deleted_at IS NULL)`, candidateID).Scan(&ok)
+	return ok, err
+}

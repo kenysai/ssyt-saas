@@ -80,7 +80,7 @@ export const SAMPLE_STABILITY_TEMPLATE = [
 export type EventType =
   | '候选人入库' | '沟通备注' | '状态变更' | '基础信息修改' | '稳定性评估更新' | '目标职位变更' | '移入回收站' | '从回收站还原'
   | '加入储备人才库' | '从储备库激活到岗位' | '重新推荐到其他岗位' | '面试已安排' | '面试结果录入'
-  | 'Offer已发出' | 'Offer已接受' | 'Offer已拒绝' | 'Offer已撤回' | '面试官反馈已提交' | '笔试链接已发送' | '笔试已交卷' | '笔试已判卷' | '员工档案变更'
+  | 'Offer已发出' | 'Offer已接受' | 'Offer已拒绝' | 'Offer已撤回' | 'Offer已作废' | '面试官反馈已提交' | '笔试链接已发送' | '笔试已交卷' | '笔试已判卷' | '员工档案变更'
 
 export const NOTE_EVENT: EventType = '沟通备注'
 export const STATUS_EVENT: EventType = '状态变更'
@@ -788,9 +788,9 @@ export const feedbackPublicApi = {
 // ---------------------------------------------------------------- offers & onboarding
 
 // The status of an offer: the words the server stores, with the key under recruit.status.* each is shown with.
-export type OfferStatus = '草稿' | '已发出' | '已接受' | '已拒绝' | '已过期' | '已撤回'
+export type OfferStatus = '草稿' | '已发出' | '已接受' | '已拒绝' | '已过期' | '已撤回' | '已作废'
 
-export const OFFER_STATUSES: OfferStatus[] = ['草稿', '已发出', '已接受', '已拒绝', '已过期', '已撤回']
+export const OFFER_STATUSES: OfferStatus[] = ['草稿', '已发出', '已接受', '已拒绝', '已过期', '已撤回', '已作废']
 
 export const OFFER_STATUS_KEYS: Record<OfferStatus, string> = {
   草稿: 'offerDraft',
@@ -799,6 +799,7 @@ export const OFFER_STATUS_KEYS: Record<OfferStatus, string> = {
   已拒绝: 'offerRejected',
   已过期: 'offerExpired',
   已撤回: 'offerWithdrawn',
+  已作废: 'offerVoided',
 }
 
 // The reasons HR can record for a refused offer, and the ones the candidate picks from when declining through the
@@ -945,7 +946,7 @@ export interface OfferLetterData {
 }
 
 export type OnboardingRisk = 'overdue' | 'within7' | 'no-date' | 'later'
-export type OnboardingSort = 'date_asc' | 'date_desc' | 'offer_sent_asc' | 'offer_sent_desc' | 'updated_asc' | 'updated_desc'
+export type OnboardingSort = 'date_asc' | 'date_desc' | 'offer_signed_asc' | 'offer_signed_desc' | 'updated_asc' | 'updated_desc'
 
 export interface OnboardingItem {
   candidate_id: number
@@ -956,7 +957,7 @@ export interface OnboardingItem {
   onboard_date: string | null
   days_until_onboard: number | null
   risk: OnboardingRisk
-  offer_sent_date: string | null // the day the candidate signed through the link; null when HR marked the offer accepted
+  offer_signed_date: string | null // the day the candidate signed through the link; null when HR marked the offer accepted
   owner_name: string | null
   updated_at: string
 }

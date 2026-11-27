@@ -42,6 +42,7 @@ const STATUS_COLORS: Record<OfferStatus, string | undefined> = {
   已拒绝: 'error',
   已过期: 'warning',
   已撤回: undefined,
+  已作废: undefined,
 }
 
 const FEEDBACK_MS = 3000

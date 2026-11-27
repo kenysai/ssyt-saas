@@ -1907,7 +1907,8 @@
       "offerAccepted": "Accepted",
       "offerRejected": "Declined",
       "offerExpired": "Expired",
-      "offerWithdrawn": "Withdrawn"
+      "offerWithdrawn": "Withdrawn",
+      "offerVoided": "Voided"
     },
     "action": {
       "batchImport": "Import",
@@ -1921,6 +1922,8 @@
       "activate": "Activate to Job",
       "editInfo": "Edit Info",
       "confirmReject": "Confirm Rejection",
+      "onboard": "Onboard",
+      "reject": "Reject",
       "confirmChange": "Confirm Change",
       "copy": "Copy",
       "copied": "Copied",
@@ -2430,9 +2433,10 @@
         "offerStatus": "Offer status",
         "onboardDate": "Agreed start date",
         "risk": "Start risk",
-        "offerSentDate": "Offer issued on",
+        "offerSignedDate": "Offer signed on",
         "owner": "Owner",
-        "updatedAt": "Last updated"
+        "updatedAt": "Last updated",
+        "actions": "Actions"
       },
       "candidate": "Candidate",
       "jobAndTeam": "Job / Team",
@@ -2539,7 +2543,7 @@
         "printTitle": "Offer letter"
       },
       "onboardingTitle": "{{name}} · Overview",
-      "onboardingSubtitle": "Pending onboarding · read-only",
+      "onboardingSubtitle": "Pending onboarding",
       "unlinkEmployee": "Unlink the employee record",
       "unlinkEmployeeConfirm": "This only removes the link between the candidate and the employee record. The employee is not deleted and the candidate's status does not change. Unlink?"
     },
@@ -3725,6 +3729,9 @@
       "onboardingPresetHidesTail": "to bring them back.",
       "onboardingEmpty": "No pending-onboarding people match",
       "onboardingLock": "This view only gives the overview fields. A candidate's full record, resume text and contact details are still seen by the usual permissions; this overview widens nothing.",
+      "onboardNeedsOffer": "Only a candidate with an accepted offer can be moved to pending onboarding; accept the offer first.",
+      "onboardedNeedsEmployee": "Only a candidate with an employee record can be moved to onboarded; create the record first.",
+      "onboardNeedsOfferTooltip": "An accepted offer is needed before the employee record can be created",
       "offerNotFound": "The offer does not exist.",
       "offerPool": "This candidate is in the talent pool. Activate them on a vacancy first.",
       "offerCompanyRequired": "Choose the issuing company.",
@@ -3741,6 +3748,7 @@
       "offerRejectNotSent": "Only a sent offer can be marked as rejected.",
       "offerRejectReasonRequired": "A reason is required when moving the candidate to rejected.",
       "offerWithdrawNotAllowed": "Only a draft or a sent offer can be withdrawn.",
+      "offerVoidNotAccepted": "Only an accepted offer can be voided.",
       "offerLinkInvalid": "This link is not valid.",
       "offerLinkExpired": "This link has expired. Ask HR for a new one.",
       "offerLinkWithdrawn": "This offer was withdrawn. Please contact HR.",

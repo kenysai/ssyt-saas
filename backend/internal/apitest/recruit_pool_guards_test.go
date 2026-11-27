@@ -15,9 +15,13 @@ func TestToPoolRefusesPendingOnboardingAndOnboarded(t *testing.T) {
 	team := env.ProjectTeam(t, "T")
 	job := env.Job(t, "J", team)
 
-	for i, status := range []string{"待入职", "已入职"} {
-		id := newCandidate(t, env, recA, "Blocked "+status, "1380000036"+itoa(i), map[string]any{"job_id": job})
-		want(t, env.Do(t, recA, "POST", cpath(id, "/status"), map[string]any{"status": status}), 200)
+	for _, status := range []string{"待入职", "已入职"} {
+		// both need an accepted offer first; a joined person's status is set straight here, because the API makes an
+		// employee record the way into 已入职 (and this test only cares that the pool refuses either status)
+		id := pendingOnboarding(t, env, "Blocked "+status, "t-rec-a", job, "2030-01-01")
+		if status == "已入职" {
+			env.Exec(t, `UPDATE candidates SET current_status = '已入职' WHERE id = $1`, id)
+		}
 		nEvents := len(events(t, env, id))
 
 		wantErr(t, env.Do(t, recA, "POST", cpath(id, "/to-pool"), map[string]any{"reason": "later", "direction": "后端"}), 409, "RECRUIT_POOL_STATUS_BLOCKED")

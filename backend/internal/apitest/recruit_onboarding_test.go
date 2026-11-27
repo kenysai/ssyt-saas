@@ -101,7 +101,7 @@ func TestOnboardingOverviewTiersAndFigures(t *testing.T) {
 		t.Errorf("a full row: %v", it)
 	}
 	// the exact shape of a row and of the page
-	for _, k := range []string{"candidate_id", "name", "job_title", "project_team_name", "offer_status", "onboard_date", "days_until_onboard", "risk", "offer_sent_date", "owner_name", "updated_at"} {
+	for _, k := range []string{"candidate_id", "name", "job_title", "project_team_name", "offer_status", "onboard_date", "days_until_onboard", "risk", "offer_signed_date", "owner_name", "updated_at"} {
 		if _, ok := byName["Today Tina"][k]; !ok {
 			t.Errorf("a row lacks %s", k)
 		}
@@ -157,11 +157,11 @@ func TestOnboardingOverviewFiltersAndSorts(t *testing.T) {
 	// the other sorts, on the dates the offers were signed and when the candidates changed
 	env.Exec(t, `UPDATE offers SET candidate_decided_at = '2026-10-10 03:00+00' WHERE candidate_id = (SELECT id FROM candidates WHERE name = 'Late Larry')`)
 	env.Exec(t, `UPDATE offers SET candidate_decided_at = '2026-10-12 03:00+00' WHERE candidate_id = (SELECT id FROM candidates WHERE name = 'Today Tina')`)
-	if got := itemNames(getOverview(t, env, recView, "?sort=offer_sent_asc")); !sameList(got[:2], []string{"Late Larry", "Today Tina"}) {
-		t.Errorf("offer_sent_asc: %v", got)
+	if got := itemNames(getOverview(t, env, recView, "?sort=offer_signed_asc")); !sameList(got[:2], []string{"Late Larry", "Today Tina"}) {
+		t.Errorf("offer_signed_asc: %v", got)
 	}
-	if got := itemNames(getOverview(t, env, recView, "?sort=offer_sent_desc")); !sameList(got[:2], []string{"Today Tina", "Late Larry"}) {
-		t.Errorf("offer_sent_desc: %v", got)
+	if got := itemNames(getOverview(t, env, recView, "?sort=offer_signed_desc")); !sameList(got[:2], []string{"Today Tina", "Late Larry"}) {
+		t.Errorf("offer_signed_desc: %v", got)
 	}
 	env.Exec(t, `UPDATE candidates SET updated_at = '2026-01-01' WHERE name = 'Java Jack'`)
 	env.Exec(t, `UPDATE candidates SET updated_at = '2030-01-01' WHERE name = 'Nooffer Nick'`)
@@ -259,13 +259,13 @@ func TestOnboardingOverviewOfferDateIsBeijing(t *testing.T) {
 	acceptedOffer(t, env, cand, bj(5), "2026-10-20 17:00:00+00")
 	hr := pendingOnboarding(t, env, "Marked By HR", "t-rec-a", 0, bj(5)) // no signing time
 	_ = hr
-	p := getOverview(t, env, recView, "?sort=offer_sent_asc")
+	p := getOverview(t, env, recView, "?sort=offer_signed_asc")
 	got := map[string]any{}
 	for _, it := range p.Items {
-		got[it["name"].(string)] = it["offer_sent_date"]
+		got[it["name"].(string)] = it["offer_signed_date"]
 	}
 	if got["Signed Late"] != "2026-10-21" || got["Marked By HR"] != nil {
-		t.Fatalf("offer_sent_date: %v", got)
+		t.Fatalf("offer_signed_date: %v", got)
 	}
 	if itemNames(p)[0] != "Signed Late" {
 		t.Fatalf("a signed offer sorts before an unsigned one: %v", itemNames(p))
@@ -324,7 +324,7 @@ func TestOnboardingOverviewAfterAcceptance(t *testing.T) {
 	want(t, pub(t, env, "POST", linkPath(token, "/accept"), map[string]any{"phone4": "1234", "signature_data": signaturePNG(t)}), 200)
 	p := getOverview(t, env, recView, "")
 	if p.TotalCount != 1 || p.Items[0]["candidate_id"] != float64(cand) || p.Items[0]["offer_status"] != "已接受" || p.Items[0]["risk"] != "no-date" ||
-		p.Items[0]["offer_sent_date"] != bj(0) {
+		p.Items[0]["offer_signed_date"] != bj(0) {
 		t.Fatalf("after accepting: %+v", p)
 	}
 	hr := newCandidate(t, env, recA, "HR Marked", "13700000077", nil)
@@ -332,7 +332,7 @@ func TestOnboardingOverviewAfterAcceptance(t *testing.T) {
 	want(t, env.Do(t, recA, "POST", opath(hr, oid, "/send"), nil), 200)
 	want(t, env.Do(t, recA, "POST", opath(hr, oid, "/accept"), nil), 200)
 	p = getOverview(t, env, recView, "?keyword=HR")
-	if len(p.Items) != 1 || p.Items[0]["onboard_date"] != bj(10) || p.Items[0]["risk"] != "later" || p.Items[0]["offer_sent_date"] != nil {
+	if len(p.Items) != 1 || p.Items[0]["onboard_date"] != bj(10) || p.Items[0]["risk"] != "later" || p.Items[0]["offer_signed_date"] != nil {
 		t.Fatalf("after HR accepted: %+v", p)
 	}
 }

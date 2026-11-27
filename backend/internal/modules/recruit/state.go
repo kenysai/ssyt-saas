@@ -19,7 +19,8 @@ import (
 //	OnOfferDeclinedByCandidate()                     -> 淘汰 (reason 候选人婉拒Offer)
 //	OnOfferRejectedByHR(moveToRejected, reason, note) unchanged, or -> 淘汰 with a non-empty reason
 //
-// Moving to 已入职 has no automatic path: it is manual only.
+// Moving to 已入职 has no automatic path: it is manual only. A manual move to 淘汰 also voids the offers the
+// candidate had accepted (Service.ChangeStatus): they did not join, so an accepted offer must not stay accepted.
 
 // Rejection is why a candidate was rejected.
 type Rejection struct {

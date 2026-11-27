@@ -107,3 +107,60 @@ test.describe('candidate to employee: the record is made from the candidate and 
     expect((await api.get<{ total: number }>('/api/employees?page_size=1')).total).toBe(before)
   })
 })
+
+test.describe('the onboarding overview: start or reject the people waiting', () => {
+  let api: Api
+  const candidateIds: number[] = []
+  test.beforeAll(async () => { api = await Api.create() })
+  test.afterAll(async () => {
+    for (const id of candidateIds) await api.purgeCandidate(id)
+    await api.dispose()
+  })
+
+  /** A candidate waiting to onboard: an offer sent and accepted by HR, no UI involved. */
+  async function pendingOnboarding(prefix: string) {
+    const c = (await api.createCandidate(uniq(prefix))) as Candidate
+    candidateIds.push(c.id)
+    const companies = await api.companies()
+    const company = companies.find((x) => x.is_wecom_synced) ?? companies[0]
+    const o = await api.post<Offer>(`/api/candidates/${c.id}/offers`, { company_id: company.id, position: '后端工程师', salary_value: 18000, onboard_date: beijing(30), base: '杭州' })
+    await api.post(`/api/candidates/${c.id}/offers/${o.id}/send`, {})
+    await api.post(`/api/candidates/${c.id}/offers/${o.id}/accept`, {})
+    return c
+  }
+
+  async function findRow(page: Page, name: string) {
+    await page.goto('/hr/onboarding')
+    const box = page.getByPlaceholder(t('recruit.filter.onboardingKeyword'))
+    await box.fill(name)
+    await box.press('Enter')
+    return page.getByRole('row').filter({ hasText: name })
+  }
+
+  test('入职 opens the employee form made from the accepted offer', async ({ page }) => {
+    const c = await pendingOnboarding('StartFrom')
+    const row = await findRow(page, c.name)
+    await row.getByRole('button', { name: t('recruit.action.onboard') }).click()
+    await expect(page).toHaveURL(new RegExp(`/employees\\?from_candidate=${c.id}`))
+    await expect(page.getByRole('dialog').getByText(t('employee.label.fromCandidateBanner', { name: c.name }))).toBeVisible()
+  })
+
+  test('淘汰 needs a reason and voids the offer the candidate had accepted', async ({ page }) => {
+    const c = await pendingOnboarding('RejectFrom')
+    expect((await api.get<{ status: string }[]>(`/api/candidates/${c.id}/offers`)).map((o) => o.status)).toEqual(['已接受'])
+
+    const row = await findRow(page, c.name)
+    await row.getByRole('button', { name: t('recruit.action.reject') }).click()
+    const dialog = page.getByRole('dialog')
+    // the talent pool refuses someone waiting to start, so the box is not offered
+    await expect(dialog.getByText(t('recruit.label.alsoToPool'))).toHaveCount(0)
+    await expect(dialog.getByRole('button', { name: t('recruit.action.confirmReject') })).toBeDisabled()
+    await dialog.getByRole('button', { name: t('recruit.label.reasonSalaryGap') }).click()
+    await dialog.getByRole('button', { name: t('recruit.action.confirmReject') }).click()
+    await expect(toast(page, t('recruit.toast.statusSuccess', { status: t('recruit.status.rejected') }))).toBeVisible()
+
+    await expect.poll(async () => (await api.get<{ current_status: string }>(`/api/candidates/${c.id}`)).current_status).toBe('淘汰')
+    expect((await api.get<{ status: string }[]>(`/api/candidates/${c.id}/offers`)).map((o) => o.status)).toEqual(['已作废'])
+    await expect(page.getByRole('row').filter({ hasText: c.name })).toHaveCount(0)
+  })
+})
