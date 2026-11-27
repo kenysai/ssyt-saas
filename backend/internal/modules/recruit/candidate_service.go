@@ -544,7 +544,10 @@ func (s *Service) applyStatus(ctx context.Context, tx pgx.Tx, row *candidateRow,
 	return changed, nil
 }
 
-// ChangeStatus is the manual status change: any status to any status.
+// ChangeStatus is the manual status change. Two statuses are not reached by hand alone: 待入职 needs an accepted
+// offer and 已入职 needs the employee record the onboarding made (the server sets both on those paths, which do not
+// come through here). Rejecting also voids the offers the candidate had accepted: they did not join, so an accepted
+// offer must not stay accepted.
 func (s *Service) ChangeStatus(ctx context.Context, actor Actor, id int, req *ChangeStatusRequest) (*CandidateDetail, error) {
 	ch, err := ManualStatus(req.Status, &Rejection{Reason: req.Reason, Note: req.Note})
 	if err != nil {
@@ -555,13 +558,61 @@ func (s *Service) ChangeStatus(ctx context.Context, actor Actor, id int, req *Ch
 		if err != nil {
 			return err
 		}
-		_, err = s.applyStatusChange(ctx, tx, row, ch, actor.ID)
-		return err
+		if ch.To == StatusPendingOnboard && row.Scope != ScopePool {
+			// an offer in the pool cannot be accepted, so applyStatus answers the pool rule for it below
+			ids, err := s.repo.AcceptedOfferIDs(ctx, tx, id)
+			if err != nil {
+				return fmt.Errorf("accepted offers: %w", err)
+			}
+			if len(ids) == 0 {
+				return ErrOnboardNeedsOffer
+			}
+		}
+		if ch.To == StatusOnboarded && row.Scope != ScopePool {
+			// 已入职 means the person started: the employee record the onboarding made must exist
+			live, err := s.repo.HasLiveEmployee(ctx, tx, id)
+			if err != nil {
+				return fmt.Errorf("employee record: %w", err)
+			}
+			if !live {
+				return ErrOnboardedNeedsEmployee
+			}
+		}
+		if _, err = s.applyStatusChange(ctx, tx, row, ch, actor.ID); err != nil {
+			return err
+		}
+		if ch.To == StatusRejected {
+			return s.voidAcceptedOffers(ctx, tx, id, actor.ID)
+		}
+		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
 	return s.repo.GetCandidate(ctx, s.repo.pool, id)
+}
+
+// voidAcceptedOffers voids the offers the candidate accepted, writing the timeline event of each in the same
+// transaction as the rejection. An offer that is not accepted is left as it is.
+func (s *Service) voidAcceptedOffers(ctx context.Context, tx pgx.Tx, candidateID int, operator string) error {
+	ids, err := s.repo.AcceptedOfferIDs(ctx, tx, candidateID)
+	if err != nil {
+		return fmt.Errorf("accepted offers: %w", err)
+	}
+	for _, offerID := range ids {
+		if _, err := OfferTransition(OfferAccepted, OfferVoid); err != nil {
+			return err
+		}
+		if err := s.repo.SetOfferStatus(ctx, tx, offerID, OfferVoided); err != nil {
+			return fmt.Errorf("void offer: %w", err)
+		}
+		if err := s.repo.AddTimelineEvent(ctx, tx, TimelineEvent{
+			CandidateID: candidateID, Type: EventOfferVoided, Content: offerVoidedContent, Operator: &operator,
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // ---------------------------------------------------------------- talent pool and recommendation

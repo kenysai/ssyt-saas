@@ -1,11 +1,10 @@
 import type { ApiResponse } from '@/api/types'
 import type { CandidateListItem, CandidateStatus, Page } from './api'
 
-// The board shows four stages of the pipeline; the later ones (hired, rejected) are not on it.
-// 淘汰 is on the board as a destination of its own: a candidate used to disappear from the board the moment they were
-// rejected, and the column is where they land instead. Moving one there needs a reason (see KanbanPage), which is why
-// the drop opens the dialog rather than sending the move straight away.
-export const KANBAN_STATUSES: CandidateStatus[] = ['待审', '待约面', '面试中', '待录用', '淘汰']
+// The board shows the pipeline up to the people waiting to start; the later ones (hired, rejected) are not on it.
+// 待入职 is the last column, where a candidate whose offer was accepted waits; a card dropped there simply moves the
+// candidate to it. A rejected candidate has no column and so drops off the board.
+export const KANBAN_STATUSES: CandidateStatus[] = ['待审', '待约面', '面试中', '待录用', '待入职']
 export const KANBAN_PAGE_SIZE = 500
 
 // What the board has been narrowed to (an empty value is "all").

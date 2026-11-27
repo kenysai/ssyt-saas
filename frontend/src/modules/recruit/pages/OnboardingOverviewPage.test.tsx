@@ -2,15 +2,23 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/render'
-import { onboardingApi, type OnboardingItem, type OnboardingOverview } from '../api'
+import { useAuthStore } from '@/store/authStore'
+import { candidateApi, onboardingApi, type OnboardingItem, type OnboardingOverview } from '../api'
 import { presetDateTo } from '../offerUtils'
 import { OnboardingOverviewPage } from './OnboardingOverviewPage'
+
+// The page sends the user to the employee form; the router is not what is being tested, the destination is.
+const nav = vi.hoisted(() => ({ to: vi.fn() }))
+vi.mock('react-router-dom', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('react-router-dom')>()
+  return { ...actual, useNavigate: () => nav.to }
+})
 
 const ok = <T,>(data: T) => ({ success: true as const, data })
 
 const item = (id: number, extra: Partial<OnboardingItem> = {}): OnboardingItem => ({
   candidate_id: id, name: `候选人${id}`, job_title: '后端工程师', project_team_name: '平台组', offer_status: '已接受', onboard_date: '2026-11-16', days_until_onboard: 12,
-  risk: 'later', offer_sent_date: '2026-10-22', owner_name: 'HR 小李', updated_at: '2026-10-22T08:00:00Z', ...extra,
+  risk: 'later', offer_signed_date: '2026-10-22', owner_name: 'HR 小李', updated_at: '2026-10-22T08:00:00Z', ...extra,
 })
 const overview = (items: OnboardingItem[], extra: Partial<OnboardingOverview> = {}): OnboardingOverview => ({
   items, total: items.length, page: 1, page_size: 100, total_count: 9, overdue_count: 2, within7_count: 3, pending_date_count: 4, job_options: [], project_team_options: [], ...extra,
@@ -70,7 +78,7 @@ describe('OnboardingOverviewPage', () => {
   })
 
   it('shows "to be confirmed" for a person with no date, and "—" for what is missing', async () => {
-    show(overview([item(1, { onboard_date: null, days_until_onboard: null, risk: 'no-date', offer_status: null, job_title: null, project_team_name: null, owner_name: null, offer_sent_date: null })]))
+    show(overview([item(1, { onboard_date: null, days_until_onboard: null, risk: 'no-date', offer_status: null, job_title: null, project_team_name: null, owner_name: null, offer_signed_date: null })]))
     const r = await rowOf('候选人1')
     expect(within(r).getAllByText('待确认').length).toBeGreaterThanOrEqual(3) // the date, the risk and the day the offer was sent
     expect(within(r).getByText('日期待确认')).toBeInTheDocument()
@@ -123,13 +131,13 @@ describe('OnboardingOverviewPage', () => {
     expect(screen.getByPlaceholderText('搜索姓名或岗位')).toHaveValue('')
   })
 
-  it('sorts by the start date, the day the offer was sent and the last update, the server doing the sorting', async () => {
+  it('sorts by the start date, the day the candidate signed and the last update, the server doing the sorting', async () => {
     const spy = show()
     await screen.findByText('候选人1')
     await userEvent.click(screen.getByRole('columnheader', { name: /约定入职日期/ }))
     await waitFor(() => expect(lastParams(spy).sort).toBe('date_desc'))
-    await userEvent.click(screen.getByRole('columnheader', { name: /Offer 发放日期/ }))
-    await waitFor(() => expect(lastParams(spy).sort).toBe('offer_sent_asc'))
+    await userEvent.click(screen.getByRole('columnheader', { name: /Offer 签收日期/ }))
+    await waitFor(() => expect(lastParams(spy).sort).toBe('offer_signed_asc'))
     await userEvent.click(screen.getByRole('columnheader', { name: /最后更新时间/ }))
     await waitFor(() => expect(lastParams(spy).sort).toBe('updated_asc'))
   })
@@ -172,5 +180,65 @@ describe('OnboardingOverviewPage', () => {
     await userEvent.click(screen.getByRole('button', { name: '重试' }))
     expect(await screen.findByText('候选人1')).toBeInTheDocument()
     await waitFor(() => expect(screen.queryByText(/加载失败/)).not.toBeInTheDocument())
+  })
+})
+
+describe('OnboardingOverviewPage: acting on a person', () => {
+  beforeEach(() => {
+    useAuthStore.setState({ user: { user_id: 'me', name: 'Me', roles: ['admin'] }, permissions: [] })
+    nav.to.mockClear()
+  })
+  afterEach(() => useAuthStore.setState({ user: null, permissions: [] }))
+
+  it('starts someone through the employee form made from their accepted offer', async () => {
+    show()
+    const row = await rowOf('候选人1')
+    await userEvent.click(within(row).getByRole('button', { name: '入职' }))
+    expect(nav.to).toHaveBeenCalledWith('/employees?from_candidate=1')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument() // clicking the row's button did not open the overview
+  })
+
+  it('cannot start someone who has no accepted offer', async () => {
+    show(overview([item(1, { offer_status: null })]))
+    const row = await rowOf('候选人1')
+    expect(within(row).getByRole('button', { name: '入职' })).toBeDisabled()
+  })
+
+  it('rejects with a required reason, and leaves the talent pool box out', async () => {
+    const move = vi.spyOn(candidateApi, 'changeStatus').mockResolvedValue(ok({}) as never)
+    show()
+    const row = await rowOf('候选人1')
+    await userEvent.click(within(row).getByRole('button', { name: '淘汰' }))
+    const dialog = await screen.findByRole('dialog')
+    // someone waiting to start cannot go into the talent pool, so the box that would send them there is not shown
+    expect(within(dialog).queryByText(/同时存入储备人才库/)).not.toBeInTheDocument()
+    const confirm = within(dialog).getByRole('button', { name: '确认淘汰' })
+    expect(confirm).toBeDisabled()
+    await userEvent.click(within(dialog).getByRole('button', { name: '其他' }))
+    await userEvent.type(within(dialog).getByLabelText('补充说明'), '没来报到')
+    await userEvent.click(confirm)
+    await waitFor(() => expect(move).toHaveBeenCalledWith(1, { status: '淘汰', reason: '其他', note: '没来报到' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  })
+
+  it('keeps the dialog open when the server refuses, so the reason is not lost', async () => {
+    vi.spyOn(candidateApi, 'changeStatus').mockRejectedValue({ response: { status: 404, data: { error: { code: 'RECRUIT_CANDIDATE_NOT_FOUND', message: 'x' } } } })
+    show()
+    const row = await rowOf('候选人1')
+    await userEvent.click(within(row).getByRole('button', { name: '淘汰' }))
+    const dialog = await screen.findByRole('dialog')
+    await userEvent.click(within(dialog).getByRole('button', { name: '其他' }))
+    await userEvent.type(within(dialog).getByLabelText('补充说明'), '没来报到')
+    await userEvent.click(within(dialog).getByRole('button', { name: '确认淘汰' }))
+    await waitFor(() => expect(candidateApi.changeStatus).toHaveBeenCalled())
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+  })
+
+  it('shows no actions to someone who may only view', async () => {
+    useAuthStore.setState({ user: { user_id: 'v', name: 'V', roles: ['viewer'] }, permissions: ['recruit:view'] })
+    show()
+    await screen.findByText('候选人1')
+    expect(screen.queryByRole('button', { name: '入职' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '淘汰' })).not.toBeInTheDocument()
   })
 })

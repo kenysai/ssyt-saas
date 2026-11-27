@@ -7,6 +7,8 @@ import { reasonLabel } from '../utils'
 
 interface RejectDialogProps {
   busy?: boolean
+  // The talent pool refuses a candidate who is waiting to start or has joined, so the box is left out there.
+  hideToPool?: boolean
   onClose: () => void
   onConfirm: (reason: string, note: string, alsoToPool: boolean) => void
 }
@@ -23,7 +25,7 @@ const NO_ITEM_MARGIN = { marginBottom: 0 }
 
 // Marking a candidate rejected needs one of the eight reasons; "other" also needs a note. It can also put the
 // candidate into the talent pool at the same time.
-export function RejectDialog({ busy, onClose, onConfirm }: RejectDialogProps) {
+export function RejectDialog({ busy, hideToPool, onClose, onConfirm }: RejectDialogProps) {
   const { t } = useTranslation()
   // The reasons are a row of buttons, the note and the pool box are form fields.
   const [form] = Form.useForm<RejectValues>()
@@ -85,11 +87,13 @@ export function RejectDialog({ busy, onClose, onConfirm }: RejectDialogProps) {
               placeholder={t(noteRequired ? 'recruit.placeholder.rejectNoteRequired' : 'recruit.placeholder.rejectNote')}
             />
           </Form.Item>
-          <Form.Item name="toPool" valuePropName="checked" noStyle>
-            <Checkbox>
-              <Text variant="body2">{t('recruit.label.alsoToPool')}</Text>
-            </Checkbox>
-          </Form.Item>
+          {!hideToPool && (
+            <Form.Item name="toPool" valuePropName="checked" noStyle>
+              <Checkbox>
+                <Text variant="body2">{t('recruit.label.alsoToPool')}</Text>
+              </Checkbox>
+            </Form.Item>
+          )}
         </Box>
       </Form>
     </Modal>

@@ -25,17 +25,17 @@ const (
 var onboardingRisks = map[string]bool{RiskAll: true, RiskNoDate: true, RiskOverdue: true, RiskWithin7: true, RiskLater: true}
 
 const (
-	SortDateAsc        = "date_asc"
-	SortDateDesc       = "date_desc"
-	SortOfferSentAsc   = "offer_sent_asc"
-	SortOfferSentDesc  = "offer_sent_desc"
-	SortUpdatedAsc     = "updated_asc"
-	SortUpdatedDesc    = "updated_desc"
-	onboardingDateFmt  = "2006-01-02"
-	defaultOnboardSort = SortDateAsc
+	SortDateAsc         = "date_asc"
+	SortDateDesc        = "date_desc"
+	SortOfferSignedAsc  = "offer_signed_asc"
+	SortOfferSignedDesc = "offer_signed_desc"
+	SortUpdatedAsc      = "updated_asc"
+	SortUpdatedDesc     = "updated_desc"
+	onboardingDateFmt   = "2006-01-02"
+	defaultOnboardSort  = SortDateAsc
 )
 
-var onboardingSorts = map[string]bool{SortDateAsc: true, SortDateDesc: true, SortOfferSentAsc: true, SortOfferSentDesc: true, SortUpdatedAsc: true, SortUpdatedDesc: true}
+var onboardingSorts = map[string]bool{SortDateAsc: true, SortDateDesc: true, SortOfferSignedAsc: true, SortOfferSignedDesc: true, SortUpdatedAsc: true, SortUpdatedDesc: true}
 
 // OnboardingItem is one row of the overview.
 type OnboardingItem struct {
@@ -47,11 +47,11 @@ type OnboardingItem struct {
 	OnboardDate      *string      `json:"onboard_date"` // YYYY-MM-DD
 	DaysUntilOnboard *int         `json:"days_until_onboard"`
 	Risk             string       `json:"risk"`
-	// OfferSentDate is the Beijing date the candidate signed (or declined) the offer through the link; null when HR
-	// marked the offer accepted for them (there is no signing time then).
-	OfferSentDate *string   `json:"offer_sent_date"`
-	OwnerName     *string   `json:"owner_name"` // who entered the candidate
-	UpdatedAt     time.Time `json:"updated_at"`
+	// OfferSignedDate is the Beijing date the candidate signed the offer through the link; null when HR marked the
+	// offer accepted for them (there is no signing time then). It is not the day the offer was sent.
+	OfferSignedDate *string   `json:"offer_signed_date"`
+	OwnerName       *string   `json:"owner_name"` // who entered the candidate
+	UpdatedAt       time.Time `json:"updated_at"`
 }
 
 // OnboardingOption is an entry of a filter list.
@@ -118,7 +118,7 @@ func daysBetween(a, b time.Time) int { return int(b.Sub(a).Hours() / 24) }
 // finish fills in what depends on today: the risk, the days left, and the date texts.
 func (r *onboardingRow) finish(today time.Time) {
 	r.Risk = onboardingRisk(r.onboardDate, today)
-	r.OnboardDate, r.DaysUntilOnboard, r.OfferSentDate = nil, nil, nil
+	r.OnboardDate, r.DaysUntilOnboard, r.OfferSignedDate = nil, nil, nil
 	if r.onboardDate != nil {
 		d := r.onboardDate.Format(onboardingDateFmt)
 		n := daysBetween(today, *r.onboardDate)
@@ -126,7 +126,7 @@ func (r *onboardingRow) finish(today time.Time) {
 	}
 	if r.decidedAt != nil {
 		d := r.decidedAt.In(bizdate.Zone).Format(onboardingDateFmt)
-		r.OfferSentDate = &d
+		r.OfferSignedDate = &d
 	}
 }
 
@@ -210,11 +210,11 @@ func sortOnboarding(rows []onboardingRow, by string) {
 	// dateOf gives the time to compare and whether there is one
 	dateOf := func(r onboardingRow) (time.Time, bool) {
 		switch by {
-		case SortOfferSentAsc, SortOfferSentDesc: // by the day (Beijing), like the column shows
-			if r.OfferSentDate == nil {
+		case SortOfferSignedAsc, SortOfferSignedDesc: // by the day (Beijing), like the column shows
+			if r.OfferSignedDate == nil {
 				return time.Time{}, false
 			}
-			d, err := time.Parse(onboardingDateFmt, *r.OfferSentDate)
+			d, err := time.Parse(onboardingDateFmt, *r.OfferSignedDate)
 			return d, err == nil
 		case SortUpdatedAsc, SortUpdatedDesc:
 			return r.UpdatedAt, true
@@ -224,7 +224,7 @@ func sortOnboarding(rows []onboardingRow, by string) {
 		}
 		return *r.onboardDate, true
 	}
-	desc := by == SortDateDesc || by == SortOfferSentDesc || by == SortUpdatedDesc
+	desc := by == SortDateDesc || by == SortOfferSignedDesc || by == SortUpdatedDesc
 	sort.SliceStable(rows, func(i, j int) bool {
 		a, aok := dateOf(rows[i])
 		b, bok := dateOf(rows[j])

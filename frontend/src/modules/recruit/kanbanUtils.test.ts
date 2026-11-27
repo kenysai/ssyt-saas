@@ -8,8 +8,8 @@ const cand = (over: Partial<CandidateListItem> = {}): CandidateListItem =>
   ({ id: ++seq, name: `候选人${seq}`, phone: `1380000${String(seq).padStart(4, '0')}`, current_status: '待审', ai_match_score: 0, job_id: 7, project_team_id: 1, ...over }) as CandidateListItem
 
 describe('the stages of the board', () => {
-  it('are the four from "to review" to "pending offer", and the column a rejected candidate lands in', () => {
-    expect(KANBAN_STATUSES).toEqual(['待审', '待约面', '面试中', '待录用', '淘汰'])
+  it('are the pipeline from "to review" to "waiting to start", with rejected candidates off it', () => {
+    expect(KANBAN_STATUSES).toEqual(['待审', '待约面', '面试中', '待录用', '待入职'])
   })
 })
 
@@ -38,12 +38,13 @@ describe('filterBoard', () => {
 
 describe('bucketByStatus', () => {
   it('has a bucket for every stage, also an empty one, and leaves other stages off the board', () => {
-    const buckets = bucketByStatus([cand({ current_status: '面试中' }), cand({ current_status: '已入职' }), cand({ current_status: '淘汰' })])
+    const buckets = bucketByStatus([cand({ current_status: '面试中' }), cand({ current_status: '已入职' }), cand({ current_status: '淘汰' }), cand({ current_status: '待入职' })])
     expect(Object.keys(buckets)).toEqual(KANBAN_STATUSES)
     expect(buckets['面试中']).toHaveLength(1)
     expect(buckets['待审']).toEqual([])
-    // 淘汰 has a column of its own now, so a rejected candidate is on the board rather than gone from it
-    expect(buckets['淘汰']).toHaveLength(1)
+    // rejected and hired candidates have no column: they are off the board rather than in one
+    expect(buckets['淘汰']).toBeUndefined()
+    expect(buckets['待入职']).toHaveLength(1)
     expect(Object.values(buckets).flat()).toHaveLength(2)
   })
 

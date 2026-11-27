@@ -26,6 +26,7 @@ const (
 	EventOfferAccepted       EventType = "Offer已接受"
 	EventOfferRejected       EventType = "Offer已拒绝"
 	EventOfferWithdrawn      EventType = "Offer已撤回"
+	EventOfferVoided         EventType = "Offer已作废"
 	EventInterviewerFeedback EventType = "面试官反馈已提交"
 	EventExamSent            EventType = "笔试链接已发送"
 	EventExamSubmitted       EventType = "笔试已交卷"

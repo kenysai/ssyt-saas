@@ -14,9 +14,10 @@ func TestRecruitChangeStatus(t *testing.T) {
 	id := newCandidate(t, env, recA, "Stat", "13800000010", nil)
 	st := func(body map[string]any) *testutil.Resp { return env.Do(t, recA, "POST", cpath(id, "/status"), body) }
 
-	// any status to any status, with no transition rules
-	want(t, st(map[string]any{"status": "已入职"}), 200)
-	if cstr(t, env, id, "current_status") != "已入职" {
+	// any status to any status, except 待入职 and 已入职 (see TestRecruitOnboardingNeedsAcceptedOffer and
+	// TestRecruitOnboardedNeedsEmployee)
+	want(t, st(map[string]any{"status": "待录用"}), 200)
+	if cstr(t, env, id, "current_status") != "待录用" {
 		t.Fatal("status not written")
 	}
 	want(t, st(map[string]any{"status": "面试中", "reason": "ignored", "note": "ignored"}), 200)
@@ -73,8 +74,8 @@ func TestRecruitChangeStatus(t *testing.T) {
 		}
 	}
 	wantEvents := [][5]string{
-		{"状态变更", "", "待审", "已入职", "t-rec-a"},
-		{"状态变更", "", "已入职", "面试中", "t-rec-a"},
+		{"状态变更", "", "待审", "待录用", "t-rec-a"},
+		{"状态变更", "", "待录用", "面试中", "t-rec-a"},
 		{"状态变更", "淘汰原因：薪资差距；备注：要价太高", "面试中", "淘汰", "t-rec-a"},
 		{"状态变更", "", "淘汰", "待审", "t-rec-a"},
 	}
@@ -288,5 +289,90 @@ func TestRecruitRepeatedRejectionRefreshesWithoutEvent(t *testing.T) {
 	}
 	if changes() != 1 || len(events(t, env, id)) != total {
 		t.Fatalf("a repeated rejection wrote an event (%d status changes, %d events, was %d)", changes(), len(events(t, env, id)), total)
+	}
+}
+
+// Rejecting a candidate by hand voids the offer they had accepted: they did not join, so an accepted offer must not
+// stay accepted. Offers in any other status are left as they are.
+func TestRecruitRejectVoidsAcceptedOffer(t *testing.T) {
+	env := testutil.New(t)
+	id := newCandidate(t, env, recA, "Void", "13800000044", nil)
+	oid := sentOffer(t, env, recA, id)
+	want(t, env.Do(t, recA, "POST", opath(id, oid, "/accept"), nil), 200)
+	if cstr(t, env, id, "current_status") != "待入职" {
+		t.Fatalf("accepting did not move the candidate: %s", cstr(t, env, id, "current_status"))
+	}
+	// the candidate signed through the link: the signature and the decision time stay on the voided offer
+	if err := execErr(env, `UPDATE offers SET signature_data = 'data:image/png;base64,AAAA', candidate_decided_at = now() WHERE id = $1`, oid); err != nil {
+		t.Fatalf("sign the offer: %v", err)
+	}
+
+	want(t, env.Do(t, recA, "POST", cpath(id, "/status"), map[string]any{"status": "淘汰", "reason": "其他", "note": "没来报到"}), 200)
+	if got := offerStr(t, env, oid, "status"); got != "已作废" {
+		t.Fatalf("offer after rejection: %q, want 已作废", got)
+	}
+	if offerStr(t, env, oid, "signature_data") == "" || offerStr(t, env, oid, "candidate_decided_at") == "" {
+		t.Fatal("the voiding dropped the signature or the decision time")
+	}
+	voided := false
+	for _, e := range events(t, env, id) {
+		if e[0] == "Offer已作废" {
+			voided = true
+		}
+	}
+	if !voided {
+		t.Fatal("no Offer已作废 event")
+	}
+
+	// an offer that was only sent is not touched by a rejection
+	id2 := newCandidate(t, env, recA, "Void2", "13800000045", nil)
+	oid2 := sentOffer(t, env, recA, id2)
+	want(t, env.Do(t, recA, "POST", cpath(id2, "/status"), map[string]any{"status": "淘汰", "reason": "其他"}), 200)
+	if got := offerStr(t, env, oid2, "status"); got != "已发出" {
+		t.Fatalf("a sent offer was voided with the rejection: %q", got)
+	}
+}
+
+// 待入职 is only reached by an accepted offer: a manual move there without one is refused, so the overview never
+// shows someone waiting to start with no offer.
+func TestRecruitOnboardingNeedsAcceptedOffer(t *testing.T) {
+	env := testutil.New(t)
+	id := newCandidate(t, env, recA, "Onb", "13800000046", nil)
+	st := func(body map[string]any) *testutil.Resp { return env.Do(t, recA, "POST", cpath(id, "/status"), body) }
+
+	wantErr(t, st(map[string]any{"status": "待入职"}), 409, "RECRUIT_ONBOARD_NEEDS_OFFER")
+	if got := cstr(t, env, id, "current_status"); got != "待审" {
+		t.Fatalf("a refused move changed the status: %s", got)
+	}
+
+	// an offer that is only sent is not enough either
+	oid := sentOffer(t, env, recA, id)
+	wantErr(t, st(map[string]any{"status": "待入职"}), 409, "RECRUIT_ONBOARD_NEEDS_OFFER")
+
+	// once it is accepted the manual move is allowed (the server would have made it already, but the drawer may ask)
+	want(t, env.Do(t, recA, "POST", opath(id, oid, "/accept"), nil), 200)
+	want(t, st(map[string]any{"status": "面试中"}), 200)
+	want(t, st(map[string]any{"status": "待入职"}), 200)
+	if got := cstr(t, env, id, "current_status"); got != "待入职" {
+		t.Fatalf("status after a move with an accepted offer: %s", got)
+	}
+}
+
+// 已入职 means the person started: a manual move there needs the employee record that the onboarding makes.
+func TestRecruitOnboardedNeedsEmployee(t *testing.T) {
+	env := testutil.New(t)
+	id := hireCandidate(t, env, "OnbEmp")
+	st := func(body map[string]any) *testutil.Resp { return env.Do(t, full, "POST", cpath(id, "/status"), body) }
+
+	wantErr(t, st(map[string]any{"status": "已入职"}), 409, "RECRUIT_ONBOARDED_NEEDS_EMPLOYEE")
+	if got := candStatus(t, env, id); got != "待入职" {
+		t.Fatalf("a refused move changed the status: %s", got)
+	}
+
+	// the employee record makes the move possible (made without marking the candidate onboarded here)
+	want(t, env.Do(t, full, "POST", empCreatePath(id), empFormBody(t, env, "OnbEmp", map[string]any{"mark_onboarded": false})), 201)
+	want(t, st(map[string]any{"status": "已入职"}), 200)
+	if got := candStatus(t, env, id); got != "已入职" {
+		t.Fatalf("status after the move with an employee record: %s", got)
 	}
 }

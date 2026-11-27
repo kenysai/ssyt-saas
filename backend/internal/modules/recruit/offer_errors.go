@@ -28,6 +28,7 @@ var (
 	ErrOfferRejectNotSent        = errors.New("只有已发出的 Offer 可以标记拒绝")
 	ErrOfferRejectReasonRequired = errors.New("勾选「移入淘汰」时必须填写拒绝原因")
 	ErrOfferWithdrawNotAllowed   = errors.New("只有草稿或已发出的 Offer 可以撤回")
+	ErrOfferVoidNotAccepted      = errors.New("只有已接受的 Offer 可以作废")
 	ErrOfferLinkInvalid          = errors.New("链接无效")
 	ErrOfferLinkExpired          = errors.New("链接已过期，请联系 HR 重新生成")
 	ErrOfferLinkWithdrawn        = errors.New("该 Offer 已被撤回，请联系 HR")
@@ -63,6 +64,7 @@ var offerErrorSpecs = map[error]errorSpec{
 	ErrOfferRejectNotSent:        {http.StatusBadRequest, "RECRUIT_OFFER_REJECT_NOT_SENT"},
 	ErrOfferRejectReasonRequired: {http.StatusBadRequest, "RECRUIT_OFFER_REJECT_REASON_REQUIRED"},
 	ErrOfferWithdrawNotAllowed:   {http.StatusBadRequest, "RECRUIT_OFFER_WITHDRAW_NOT_ALLOWED"},
+	ErrOfferVoidNotAccepted:      {http.StatusBadRequest, "RECRUIT_OFFER_VOID_NOT_ACCEPTED"},
 	ErrOfferLinkInvalid:          {http.StatusNotFound, "RECRUIT_OFFER_LINK_INVALID"},
 	ErrOfferLinkExpired:          {http.StatusGone, "RECRUIT_OFFER_LINK_EXPIRED"},
 	ErrOfferLinkWithdrawn:        {http.StatusConflict, "RECRUIT_OFFER_LINK_WITHDRAWN"},

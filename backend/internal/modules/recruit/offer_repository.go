@@ -228,3 +228,22 @@ func (r *Repository) HasSentOffer(ctx context.Context, q Querier, candidateID in
 	err := q.QueryRow(ctx, `SELECT count(*) FROM offers WHERE candidate_id = $1 AND status = $2`, candidateID, string(OfferSent)).Scan(&n)
 	return n > 0, err
 }
+
+// AcceptedOfferIDs are the offers the candidate accepted, oldest first (a rejection has to void them).
+func (r *Repository) AcceptedOfferIDs(ctx context.Context, tx pgx.Tx, candidateID int) ([]int, error) {
+	rows, err := tx.Query(ctx, `SELECT id FROM offers WHERE candidate_id = $1 AND status = $2 ORDER BY id`,
+		candidateID, string(OfferAccepted))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []int
+	for rows.Next() {
+		var id int
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}

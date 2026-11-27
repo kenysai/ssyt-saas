@@ -17,10 +17,11 @@ const (
 	OfferRejected  OfferStatus = "已拒绝"
 	OfferExpired   OfferStatus = "已过期" // kept as a value; nothing sets it (a link expires, the offer does not)
 	OfferWithdrawn OfferStatus = "已撤回"
+	OfferVoided    OfferStatus = "已作废" // accepted, then voided: the candidate was rejected and never joined
 )
 
 // OfferStatuses are all the statuses an offer can stand in.
-var OfferStatuses = []OfferStatus{OfferDraft, OfferSent, OfferAccepted, OfferRejected, OfferExpired, OfferWithdrawn}
+var OfferStatuses = []OfferStatus{OfferDraft, OfferSent, OfferAccepted, OfferRejected, OfferExpired, OfferWithdrawn, OfferVoided}
 
 // ValidOfferStatus says whether s is one of them.
 func ValidOfferStatus(s string) bool {
@@ -45,6 +46,9 @@ const (
 	OfferHRReject         OfferAction = "hr_reject"
 	OfferCandidateAccept  OfferAction = "candidate_accept"
 	OfferCandidateDecline OfferAction = "candidate_decline"
+	// OfferVoid is written by the recruitment service, not by an offer endpoint: a candidate rejected by hand
+	// after accepting has not joined, so the accepted offer is voided with the rejection.
+	OfferVoid OfferAction = "void"
 )
 
 // offerRules is the state machine: the statuses an action may start from, the status it ends in (the same one
@@ -63,6 +67,7 @@ var offerRules = map[OfferAction]struct {
 	OfferHRReject:         {[]OfferStatus{OfferSent}, OfferRejected, ErrOfferRejectNotSent},
 	OfferCandidateAccept:  {[]OfferStatus{OfferSent}, OfferAccepted, ErrOfferLinkNotAcceptable},
 	OfferCandidateDecline: {[]OfferStatus{OfferSent}, OfferRejected, ErrOfferLinkNotDeclinable},
+	OfferVoid:             {[]OfferStatus{OfferAccepted}, OfferVoided, ErrOfferVoidNotAccepted},
 }
 
 // OfferTransition says what status an offer in cur ends in after action, or why it may not (the error is the one
@@ -81,10 +86,10 @@ func OfferTransition(cur OfferStatus, action OfferAction) (OfferStatus, error) {
 	return cur, r.err
 }
 
-// Valid reports whether s is one of the six statuses.
+// Valid reports whether s is one of the seven statuses.
 func (s OfferStatus) Valid() bool {
 	switch s {
-	case OfferDraft, OfferSent, OfferAccepted, OfferRejected, OfferExpired, OfferWithdrawn:
+	case OfferDraft, OfferSent, OfferAccepted, OfferRejected, OfferExpired, OfferWithdrawn, OfferVoided:
 		return true
 	}
 	return false

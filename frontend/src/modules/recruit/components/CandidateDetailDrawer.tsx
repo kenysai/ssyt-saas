@@ -308,18 +308,27 @@ export function CandidateDetailDrawer({ candidateId, onClose, initialTab = 'inte
                   <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mt: 0.5 }}>
                     {CANDIDATE_STATUSES.map((s) => {
                       const current = s === c.current_status
-                      return (
+                      // 已入职 means the person started: the employee record must exist first (the server refuses otherwise)
+                      const needsEmployee = s === '已入职' && !(link?.linked && !link.stale)
+                      const button = (
                         <Button
                           key={s}
                           size="small"
                           type={current ? 'primary' : 'default'}
                           danger={s === '淘汰'}
                           aria-pressed={current}
-                          disabled={current || changeStatus.isPending}
+                          disabled={current || needsEmployee || changeStatus.isPending}
                           onClick={() => requestStatus(s)}
                         >
                           {statusLabel(t, s)}
                         </Button>
+                      )
+                      return needsEmployee ? (
+                        <Tooltip key={s} title={t('recruit.message.onboardedNeedsEmployee')}>
+                          <span>{button}</span>
+                        </Tooltip>
+                      ) : (
+                        button
                       )
                     })}
                   </Box>

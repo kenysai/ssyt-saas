@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-var allOfferStatuses = []OfferStatus{OfferDraft, OfferSent, OfferAccepted, OfferRejected, OfferExpired, OfferWithdrawn}
+var allOfferStatuses = []OfferStatus{OfferDraft, OfferSent, OfferAccepted, OfferRejected, OfferExpired, OfferWithdrawn, OfferVoided}
 
 // Every status against every action: the whole table, so a new status or action cannot slip in unclassified.
 func TestOfferTransitionTable(t *testing.T) {
@@ -26,6 +26,7 @@ func TestOfferTransitionTable(t *testing.T) {
 		{OfferSent, OfferHRReject}:         OfferRejected,
 		{OfferSent, OfferCandidateAccept}:  OfferAccepted,
 		{OfferSent, OfferCandidateDecline}: OfferRejected,
+		{OfferAccepted, OfferVoid}:         OfferVoided,
 	}
 	refusal := map[OfferAction]error{
 		OfferEdit:             ErrOfferNotDraftEdit,
@@ -37,6 +38,7 @@ func TestOfferTransitionTable(t *testing.T) {
 		OfferHRReject:         ErrOfferRejectNotSent,
 		OfferCandidateAccept:  ErrOfferLinkNotAcceptable,
 		OfferCandidateDecline: ErrOfferLinkNotDeclinable,
+		OfferVoid:             ErrOfferVoidNotAccepted,
 	}
 	if len(refusal) != len(offerRules) {
 		t.Fatalf("the table covers %d actions, the rules have %d", len(refusal), len(offerRules))
@@ -60,14 +62,17 @@ func TestOfferTransitionTable(t *testing.T) {
 	}
 }
 
-// The final statuses never move.
+// The final statuses never move. 已接受 is not final any more: a rejected candidate's accepted offer is voided.
 func TestOfferFinalStatusesAreFinal(t *testing.T) {
-	for _, from := range []OfferStatus{OfferAccepted, OfferRejected, OfferExpired, OfferWithdrawn} {
+	for _, from := range []OfferStatus{OfferRejected, OfferExpired, OfferWithdrawn, OfferVoided} {
 		for action := range offerRules {
 			if _, err := OfferTransition(from, action); err == nil {
 				t.Errorf("%s must not allow %s", from, action)
 			}
 		}
+	}
+	if to, err := OfferTransition(OfferAccepted, OfferVoid); err != nil || to != OfferVoided {
+		t.Fatalf("an accepted offer is voided: %q %v", to, err)
 	}
 }
 

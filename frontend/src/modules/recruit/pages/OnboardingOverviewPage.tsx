@@ -1,23 +1,25 @@
 import { useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Alert, Button, Modal, Tag, Tooltip } from 'antd'
 import { RefreshIcon } from '@/ui/icons'
 import type { ColumnDef, SortModel } from '@/components/table/types'
-import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { DataTable, InfoHint, ListPageShell, PageStats, DEFAULT_PAGE_SIZE } from '@/components'
+import { DataTable, InfoHint, ListPageShell, PageStats, DEFAULT_PAGE_SIZE, useToast } from '@/components'
 import { FilterInput, FilterSelect } from '@/components/antd/FilterControls'
 import { Box, Text } from '@/ui'
+import { useAuthStore } from '@/store/authStore'
 import { formatDate } from '@/utils/date'
-import { onboardingApi, type OnboardingItem, type OnboardingOverview, type OnboardingRisk, type OnboardingSort } from '../api'
+import { candidateApi, onboardingApi, type OnboardingItem, type OnboardingOverview, type OnboardingRisk, type OnboardingSort } from '../api'
 import { LoadErrorAlert } from '../components/LoadErrorAlert'
+import { RejectDialog } from '../components/RejectDialog'
 import { dayText, offerStatusLabel, ONBOARDING_PRESETS, ONBOARDING_RISKS, presetDateTo, RISK_COLORS } from '../offerUtils'
-import { formatDateTime, isBrokenResponse, toApiPage } from '../utils'
+import { errorMessage, formatDateTime, isBrokenResponse, statusLabel, toApiPage } from '../utils'
 
 // The three columns the list can be sorted by, and the server's sort for each direction.
 const SORTS: Record<string, [OnboardingSort, OnboardingSort]> = {
   onboard_date: ['date_asc', 'date_desc'],
-  offer_sent_date: ['offer_sent_asc', 'offer_sent_desc'],
+  offer_signed_date: ['offer_signed_asc', 'offer_signed_desc'],
   updated_at: ['updated_asc', 'updated_desc'],
 }
 
@@ -38,10 +40,16 @@ const PRESETS = { display: 'flex', gap: 0.5 }
 const INLINE_LINK = { fontSize: 13, height: 'auto', padding: 0, verticalAlign: 'baseline' } as const
 
 // The overview of everyone waiting to start: who, with which offer, on which day, and how close that day is.
-// It shows the candidates the user may see; the figures above the table ignore the filters.
+// It shows the candidates the user may see; the figures above the table ignore the filters. Two things can be done
+// from a row: start them (the employee form, filled from the accepted offer, marks them 已入职 when saved) and
+// reject them (which voids the offer they had accepted).
 export function OnboardingOverviewPage() {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
+  const toast = useToast()
+  const navigate = useNavigate()
+  const canEdit = useAuthStore((s) => s.hasPermission('recruit:edit'))
+  const canCreateEmployee = useAuthStore((s) => s.hasPermission('employee:create'))
 
   const [keyword, setKeyword] = useState('') // what is typed
   const [appliedKeyword, setAppliedKeyword] = useState('') // what was applied (Enter or leaving the box)
@@ -55,6 +63,8 @@ export function OnboardingOverviewPage() {
   const [sortModel, setSortModel] = useState<SortModel>(DEFAULT_SORT)
   const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: DEFAULT_PAGE_SIZE })
   const [open, setOpen] = useState<OnboardingItem | null>(null)
+  // the row whose 淘汰 was asked for: the move waits for a reason, so the dialog stays until the server answers
+  const [rejecting, setRejecting] = useState<OnboardingItem | null>(null)
 
   const resetPage = () => setPaginationModel((m) => ({ ...m, page: 0 }))
   const applyKeyword = () => {
@@ -90,6 +100,23 @@ export function OnboardingOverviewPage() {
   const overview: OnboardingOverview | undefined = !loadFailed && data?.success === true ? data.data : undefined
   const rows = overview?.items ?? []
   const num = (n: number | undefined) => (typeof n === 'number' ? n : 0)
+
+  // Rejecting waits for a reason; the accepted offer is voided by the server with the rejection.
+  const reject = useMutation({
+    mutationFn: ({ candidateId, reason, note }: { candidateId: number; reason: string; note: string }) =>
+      candidateApi.changeStatus(candidateId, { status: '淘汰', reason, note }),
+    onSuccess: (_, { candidateId }) => {
+      setRejecting(null)
+      toast.success(t('recruit.toast.statusSuccess', { status: statusLabel(t, '淘汰') }))
+      queryClient.invalidateQueries({ queryKey: ['onboarding-overview'] })
+      queryClient.invalidateQueries({ queryKey: ['candidates'] })
+      queryClient.invalidateQueries({ queryKey: ['candidate-timeline', candidateId] })
+    },
+    onError: (err) => toast.error(errorMessage(t, err, t('recruit.toast.statusFailed'))),
+  })
+
+  // Starting someone is the employee form made from their accepted offer; saving it marks them 已入职.
+  const onboard = (row: OnboardingItem) => navigate(`/employees?from_candidate=${row.candidate_id}`)
 
   const columns: ColumnDef<OnboardingItem>[] = [
     {
@@ -131,13 +158,37 @@ export function OnboardingOverviewPage() {
       renderCell: ({ row }) => <Tag color={RISK_TAG_COLORS[RISK_COLORS[row.risk] ?? 'default'] ?? 'default'}>{t(`recruit.label.onboarding.risk_${row.risk}`, { defaultValue: row.risk })}</Tag>,
     },
     {
-      field: 'offer_sent_date',
-      headerName: t('recruit.column.onboarding.offerSentDate'),
+      field: 'offer_signed_date',
+      headerName: t('recruit.column.onboarding.offerSignedDate'),
       width: 110,
-      valueGetter: (_, row) => formatDate(row.offer_sent_date, t('recruit.label.onboarding.toConfirm')),
+      valueGetter: (_, row) => formatDate(row.offer_signed_date, t('recruit.label.onboarding.toConfirm')),
     },
     { field: 'owner_name', headerName: t('recruit.column.onboarding.owner'), width: 110, sortable: false, valueGetter: (_, row) => row.owner_name || '—' },
     { field: 'updated_at', headerName: t('recruit.column.onboarding.updatedAt'), width: 148, valueGetter: (_, row) => formatDateTime(row.updated_at) || '—' },
+    ...(canEdit || canCreateEmployee
+      ? [{
+          field: 'actions',
+          headerName: t('recruit.column.onboarding.actions'),
+          width: 130,
+          sortable: false,
+          renderCell: ({ row }: { row: OnboardingItem }) => (
+            <Box sx={{ display: 'flex', gap: 0.5 }}>
+              {canEdit && canCreateEmployee && (
+                <Tooltip title={row.offer_status === '已接受' ? '' : t('recruit.message.onboardNeedsOfferTooltip')}>
+                  <Button size="small" type="link" disabled={row.offer_status !== '已接受'} onClick={() => onboard(row)}>
+                    {t('recruit.action.onboard')}
+                  </Button>
+                </Tooltip>
+              )}
+              {canEdit && (
+                <Button size="small" type="link" danger onClick={() => setRejecting(row)}>
+                  {t('recruit.action.reject')}
+                </Button>
+              )}
+            </Box>
+          ),
+        } satisfies ColumnDef<OnboardingItem>]
+      : []),
   ]
 
   const details = open && [
@@ -147,7 +198,7 @@ export function OnboardingOverviewPage() {
     [t('recruit.column.onboarding.onboardDate'), formatDate(open.onboard_date, t('recruit.label.onboarding.toConfirm'))],
     [t('recruit.column.onboarding.risk'), t(`recruit.label.onboarding.risk_${open.risk}`, { defaultValue: open.risk })],
     [t('recruit.label.onboarding.daysLabel'), dayText(t, open)],
-    [t('recruit.column.onboarding.offerSentDate'), formatDate(open.offer_sent_date, t('recruit.label.onboarding.toConfirm'))],
+    [t('recruit.column.onboarding.offerSignedDate'), formatDate(open.offer_signed_date, t('recruit.label.onboarding.toConfirm'))],
     [t('recruit.column.onboarding.owner'), open.owner_name || '—'],
     [t('recruit.column.onboarding.updatedAt'), formatDateTime(open.updated_at) || '—'],
   ]
@@ -274,6 +325,15 @@ export function OnboardingOverviewPage() {
             ))}
           </Box>
         </Modal>
+      )}
+
+      {rejecting && (
+        <RejectDialog
+          busy={reject.isPending}
+          hideToPool
+          onClose={() => setRejecting(null)}
+          onConfirm={(reason, note) => reject.mutate({ candidateId: rejecting.candidate_id, reason, note })}
+        />
       )}
     </ListPageShell>
   )
