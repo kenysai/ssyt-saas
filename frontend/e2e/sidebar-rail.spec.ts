@@ -5,7 +5,7 @@ import { t } from './helpers'
 test.describe('collapsed sidebar', () => {
   test('pointing at an entry with a sub-menu opens it beside the rail; a choice goes there and closes it', async ({ page }) => {
     await page.goto('/')
-    await page.getByRole('button', { name: t('nav.collapseSidebar') }).click()
+    await page.getByRole('button', { name: t('nav.collapseSidebar'), exact: true }).click()
 
     const entry = page.getByRole('button', { name: t('nav.allocation') })
     await entry.hover()
@@ -19,6 +19,8 @@ test.describe('collapsed sidebar', () => {
 
     await changes.click()
     await expect(page).toHaveURL(/\/allocation\/changes/)
+    // The URL can update before the lazy route commits; wait for its UI before hovering again.
+    await expect(page.getByRole('textbox', { name: t('allocation.filter.project') })).toBeVisible()
     await expect(changes).toBeHidden()
 
     // away from the entry the panel goes, and Escape closes it as well
@@ -32,7 +34,7 @@ test.describe('collapsed sidebar', () => {
     const logo = page.getByRole('img', { name: '盛世云图' })
     await expect(logo).toBeVisible()
 
-    await page.getByRole('button', { name: t('nav.collapseSidebar') }).click()
+    await page.getByRole('button', { name: t('nav.collapseSidebar'), exact: true }).click()
     await page.mouse.move(700, 500)
     // the full logo has gone; the mark (no text) stays in its place
     await expect(logo).toHaveCSS('opacity', '0')

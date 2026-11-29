@@ -12,7 +12,7 @@
 
 ## 发布门禁与恢复
 
-Jenkins 运行 `scripts/ci-test.sh`：使用独立临时 PostgreSQL（15433）、Redis（16379），执行全部测试后才读取生产配置并构建发布。构建节点需要 Docker Compose v2、Go、Node/npm、golang-migrate、OpenSSL，以及 Playwright 所需系统依赖安装权限。测试服务不连接生产数据库。
+Jenkins 运行 `scripts/ci-test.sh`：使用独立临时 PostgreSQL、Redis 和测试 runner，共用私有网络命名空间，不发布宿主机端口；执行全部测试后才读取生产配置并构建发布。构建节点仅需 Bash、Docker CLI、Compose v2 和 OpenSSL，Go、Node/npm、golang-migrate 与 Playwright 在 runner 中运行。测试服务不连接生产数据库。具体修复及验证见 [Jenkins 容器化测试门禁](jenkins-test-gate.md)。
 
 发布前将数据库导出到 `DEPLOY_BACKUP_DIR`（默认 `/var/backups/dgt-saas`），文件权限仅限执行用户，并用 `pg_restore --list` 检验格式。该目录需提前授予 Jenkins 写入权限，位于工作区之外并纳入异机备份。生产上传文件卷也需运维独立备份。
 

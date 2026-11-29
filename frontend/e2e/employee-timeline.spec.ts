@@ -33,7 +33,7 @@ test.describe('employee history: a transfer keeps its day', () => {
   const openEdit = async (page: Page) => {
     await page.goto('/employees')
     await page.getByPlaceholder(t('employee.filter.searchName')).fill(name)
-    await gridRow(page, name).getByTestId('EditIcon').click()
+    await gridRow(page, name).getByRole('button', { name: t('common.action.edit'), exact: true }).click()
     const dialog = page.getByRole('dialog')
     await expect(dialog.getByLabel(t('employee.field.name'), { exact: false }).first()).toHaveValue(name)
     return dialog

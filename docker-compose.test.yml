@@ -1,27 +1,64 @@
+# Private network namespace: all test processes can use localhost without host ports.
 services:
   postgres:
     image: postgres:15-alpine
-    container_name: dgt-ci-postgres
+    container_name: ${PG_CONTAINER:?}
+    # This service owns the shared network namespace. Keep outbound ephemeral
+    # connections from taking the fixed Vite/backend/fake-service ports.
+    sysctls:
+      net.ipv4.ip_local_reserved_ports: '35273,38110,38170,38190'
     environment:
       POSTGRES_USER: ${POSTGRES_USER:?}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
       POSTGRES_DB: postgres
-    ports:
-      - '127.0.0.1:15433:5432'
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U "$${POSTGRES_USER}" -d postgres']
       interval: 2s
       timeout: 3s
       retries: 30
-    tmpfs:
-      - /var/lib/postgresql/data
+    # Keep database pages reclaimable on the 4 GiB Jenkins Docker VM. A tmpfs
+    # database retains hundreds of MiB while Vite and Chromium need that memory.
+    volumes:
+      - test-postgres:/var/lib/postgresql/data
   redis:
     image: redis:7-alpine
-    container_name: dgt-ci-redis # named: scripts/test-backend.sh clears the rate-limit counters through it
-    ports:
-      - '127.0.0.1:16379:6379'
+    # It shares postgres' network namespace (the runner does too), so the tests reach it at localhost:6379 with no
+    # published port; it is named through the environment because scripts/test-backend.sh clears the rate-limit
+    # counters through that container.
+    container_name: ${REDIS_CONTAINER:?}
+    network_mode: service:postgres
+    depends_on:
+      postgres:
+        condition: service_healthy
     healthcheck:
       test: ['CMD', 'redis-cli', 'ping']
       interval: 2s
       timeout: 3s
       retries: 30
+  runner:
+    build:
+      context: .
+      dockerfile: scripts/Dockerfile.ci
+    network_mode: service:postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      PG_CONTAINER: ${PG_CONTAINER:?}
+      CI: 'true'
+      GOMAXPROCS: '2'
+      GOFLAGS: '-p=2'
+      GOCACHE: /go-build-cache
+      TEST_DB_PORT: '5432'
+      TEST_REDIS_URL: redis://localhost:6379/14
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - go-build-cache:/go-build-cache
+    shm_size: 1gb
+
+volumes:
+  # External: launcher cleanup removes test data, never this compilation cache.
+  go-build-cache:
+    external: true
+    name: dgt-ci-go-build-cache
+  # Project-scoped and removed by the launcher's `down --volumes` cleanup.
+  test-postgres:

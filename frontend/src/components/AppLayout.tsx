@@ -191,7 +191,7 @@ export function AppLayout() {
             component="button"
             type="button"
             className="rail-toggle"
-            aria-label={rail ? t('nav.expandSidebar') : t('nav.collapseSidebar')}
+            aria-label={t(collapsed ? 'nav.expandSidebar' : 'nav.collapseSidebar')}
             onClick={() => setCollapsed(!collapsed)}
             sx={{
               display: 'flex', alignItems: 'center', justifyContent: 'center', border: 0, cursor: 'pointer',

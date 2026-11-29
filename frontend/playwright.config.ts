@@ -7,6 +7,7 @@ import { AUTH_FILE, BACKEND_URL, OUTPUT_SUFFIX, WEB_ORIGIN, WEB_PORT } from './e
 
 export default defineConfig({
   testDir: './e2e',
+  testIgnore: process.env.E2E_PREVIEW ? ['**/dev-server-security.spec.ts'] : undefined,
   globalSetup: './e2e/global-setup.ts',
   outputDir: `./test-results${OUTPUT_SUFFIX}`,
   reporter: [['list'], ['html', { open: 'never', outputFolder: `playwright-report${OUTPUT_SUFFIX}` }]],
@@ -14,6 +15,7 @@ export default defineConfig({
   workers: 1,
   fullyParallel: false,
   retries: 0,
+  maxFailures: process.env.CI ? 3 : undefined,
   // A whole journey (settings -> phone -> HR screens) now takes ~26s on a busy machine: the animation-aware waits in
   // helpers.ts cost more than MUI's did. Assertions keep their own 7s budget, so a stuck step still fails fast.
   timeout: 60_000,
@@ -28,7 +30,7 @@ export default defineConfig({
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } } }],
   webServer: {
-    command: 'npx vite',
+    command: process.env.E2E_PREVIEW ? 'npx vite preview' : 'npx vite',
     url: WEB_ORIGIN,
     // never reuse: a server already on the test Vite port may proxy to another backend than this slot's
     reuseExistingServer: false,

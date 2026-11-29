@@ -155,6 +155,8 @@
     }
   },
   "nav": {
+    "collapseSidebar": "Collapse sidebar",
+    "expandSidebar": "Expand sidebar",
     "mockIdentity": "Switch identity",
     "mockIdentityHint": "Development only: see the system with the real permissions and menus of the chosen role",
     "tools": "Toolbox",

@@ -33,6 +33,7 @@ pipeline {
 
         stage('Test Gate') {
             steps {
+                // The launcher needs Docker/Compose, not host Go/Node/browser installations.
                 sh 'bash scripts/ci-test.sh'
             }
         }
@@ -236,7 +237,8 @@ pipeline {
             '''
         }
         always {
-            sh 'docker system prune -f --volumes=false || true'
+            archiveArtifacts artifacts: '.local/ci-artifacts/**/*', allowEmptyArchive: true
+            // Preserve build caches; clean them separately under a disk retention policy.
         }
     }
 }

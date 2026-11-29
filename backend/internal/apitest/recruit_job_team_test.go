@@ -223,7 +223,7 @@ func TestRecruitJobCRUD(t *testing.T) {
 func TestRecruitJobDeleteRule(t *testing.T) {
 	env := testutil.New(t)
 	env.Exec(t, `INSERT INTO roles (code, name, description, is_system, data_scope, recruit_data_scope)
-		VALUES ('t_own_jobs', 'own+jobs', '', false, 'all', 'own') ON CONFLICT (code) DO NOTHING`)
+		VALUES ('t_own_jobs', 'own+jobs', '', false, 'all', 'own') ON CONFLICT (code) DO UPDATE SET data_scope=EXCLUDED.data_scope, recruit_data_scope=EXCLUDED.recruit_data_scope`)
 	env.Exec(t, `INSERT INTO role_permissions (role_id, permission_id) SELECT r.id, p.id FROM roles r, permissions p
 		WHERE r.code = 't_own_jobs' AND p.code IN ('recruit:view','recruit:edit','recruit:manage-jobs')
 		ON CONFLICT DO NOTHING`)

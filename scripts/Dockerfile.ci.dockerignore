@@ -1,0 +1,12 @@
+.git
+.local
+**/.env
+**/.env.*
+**/node_modules
+**/dist
+**/test-results*
+**/playwright-report*
+**/.auth
+**/*.log
+backend/tmp
+backend/coverage.out

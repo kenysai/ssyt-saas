@@ -35,6 +35,8 @@ export default defineConfig({
     },
   },
   test: {
+    // Shared CI hosts have less memory than their reported CPU count suggests.
+    maxWorkers: process.env.CI ? 2 : undefined,
     environment: 'jsdom',
     globals: false,
     setupFiles: ['src/test/setup.ts'],
@@ -45,6 +47,12 @@ export default defineConfig({
     // aria-labelledby) or Select (its aria-controls) collides with the first and dialogs lose their accessible name.
     // React's own development build is what "test" already selects, so "development" changes nothing else.
     env: { NODE_ENV: 'development' },
+  },
+  preview: {
+    port: devPort,
+    strictPort: true,
+    host: '127.0.0.1',
+    proxy: { '/api': { target: apiTarget, changeOrigin: true } },
   },
   server: {
     port: devPort,

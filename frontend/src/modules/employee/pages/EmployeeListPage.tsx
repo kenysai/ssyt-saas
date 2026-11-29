@@ -312,6 +312,7 @@ export function EmployeeListPage() {
   const [candidateMatches, setCandidateMatches] = useState<DuplicateMatch[]>([])
   const [candidateOpts, setCandidateOpts] = useState({ confirmDuplicates: false, markOnboarded: false, writeSalary: false })
   const draftAppliedFor = useRef<number | null>(null)
+  const completedCandidateId = useRef<number | null>(null)
 
   // One place for the list parameters, so the table and the export cannot drift apart.
   const listParams = (s: typeof search) => {
@@ -501,7 +502,6 @@ export function EmployeeListPage() {
   // link on the candidate are written together. /employees?view=ID opens that employee's details.
   // A write invalidates the candidate queries, which refetches this draft, and a candidate that now has its employee
   // refuses to give one: that late error is not a reason to leave the page the write led to.
-  const draftWritten = useRef(false)
   const draftQuery = useQuery({
     queryKey: ['candidates', 'employee-draft', fromCandidate],
     queryFn: () => candidateEmployeeApi.draft(fromCandidate!),
@@ -515,6 +515,7 @@ export function EmployeeListPage() {
     const res = draftQuery.data
     if (!fromCandidate || !res?.success || draftAppliedFor.current === fromCandidate) return
     draftAppliedFor.current = fromCandidate
+    completedCandidateId.current = null
     const d = res.data
     setEditingEmp(null)
     resetForm()
@@ -538,8 +539,10 @@ export function EmployeeListPage() {
   }, [draftQuery.data, fromCandidate])
 
   useEffect(() => {
-    // a draft that cannot be read leaves the form here with nothing to fill it, so go back to the candidate
-    if (draftWritten.current || !fromCandidate || !draftQuery.error) return
+    // A draft that cannot be read leaves the form here with nothing to fill it, so go back to the candidate — but
+    // only when a candidate sent us here, and only once: invalidation can refetch the old draft before a router
+    // transition commits, and that expected error must not cause a second back navigation after the link was made.
+    if (!fromCandidate || completedCandidateId.current === fromCandidate || !draftQuery.error) return
     toast.error(recruitErrorMessage(t, draftQuery.error, t('employee.toast.fromCandidateDraftError')))
     navigate(-1)
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -560,7 +563,7 @@ export function EmployeeListPage() {
   }, [viewId])
 
   const afterCandidateWrite = () => {
-    draftWritten.current = true
+    completedCandidateId.current = fromCandidate
     for (const key of ['employees', 'candidates', 'candidate-timeline']) queryClient.invalidateQueries({ queryKey: [key] })
     navigate(-1) // back to the candidate
   }
@@ -573,7 +576,7 @@ export function EmployeeListPage() {
       write_salary: candidateOpts.writeSalary,
     }),
     onSuccess: (res, vars) => {
-      draftWritten.current = true
+      completedCandidateId.current = fromCandidate
       toast.success(t('employee.toast.fromCandidateCreated', { no: res.success ? res.data.employee.employee_no : '' }))
       for (const key of ['employees', 'candidates', 'candidate-timeline']) queryClient.invalidateQueries({ queryKey: [key] })
       setModalOpen(false)

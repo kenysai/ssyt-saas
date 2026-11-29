@@ -10,6 +10,14 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 IMAGE=dgt-saas-test-tools
 docker build -q -t "$IMAGE" - < "$ROOT/backend/Dockerfile.test-tools" >/dev/null
 [ "$#" -gt 0 ] || set -- ./internal/pkg/resumetext/...
-exec docker run --rm \
-  -v "$ROOT/backend:/src:ro" -v dgt-saas-test-tools-gocache:/gocache \
-  -w /src -e RESUMETEXT_REQUIRE_TOOLS=1 "$IMAGE" go test -count=1 "$@"
+# Copy through the Docker API: Jenkins and CI runners do not share the daemon's host paths.
+container=$(docker create -v dgt-saas-test-tools-gocache:/gocache \
+  -w /src -e RESUMETEXT_REQUIRE_TOOLS=1 "$IMAGE" go test -count=1 "$@")
+trap 'docker rm -f "$container" >/dev/null 2>&1 || true' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+docker cp "$ROOT/backend/." "$container:/src"
+docker start -a "$container"
+# docker start --attach is not sufficient to propagate the container command's exit code.
+status=$(docker inspect --format '{{.State.ExitCode}}' "$container")
+exit "$status"

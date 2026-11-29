@@ -16,7 +16,7 @@ func TestRecruitOwnScopeHidesOthersCandidates(t *testing.T) {
 	env := testutil.New(t)
 	// a role like t_rec_own that may also purge
 	env.Exec(t, `INSERT INTO roles (code, name, description, is_system, data_scope, recruit_data_scope)
-		VALUES ('t_own_purge', 'own+purge', '', false, 'all', 'own') ON CONFLICT (code) DO NOTHING`)
+		VALUES ('t_own_purge', 'own+purge', '', false, 'all', 'own') ON CONFLICT (code) DO UPDATE SET data_scope=EXCLUDED.data_scope, recruit_data_scope=EXCLUDED.recruit_data_scope`)
 	env.Exec(t, `INSERT INTO role_permissions (role_id, permission_id) SELECT r.id, p.id FROM roles r, permissions p
 		WHERE r.code = 't_own_purge' AND p.code IN ('recruit:view','recruit:edit','recruit:purge')
 		ON CONFLICT DO NOTHING`)
@@ -271,7 +271,7 @@ func TestRecruitScopeWidestRoleWins(t *testing.T) {
 func TestRecruitDepartmentScopeKeepsCandidatesOfDeletedCreators(t *testing.T) {
 	env := testutil.New(t)
 	env.Exec(t, `INSERT INTO roles (code, name, description, is_system, data_scope, recruit_data_scope)
-		VALUES ('t_dept_purge', 'dept+purge', '', false, 'all', 'department') ON CONFLICT (code) DO NOTHING`)
+		VALUES ('t_dept_purge', 'dept+purge', '', false, 'all', 'department') ON CONFLICT (code) DO UPDATE SET data_scope=EXCLUDED.data_scope, recruit_data_scope=EXCLUDED.recruit_data_scope`)
 	env.Exec(t, `INSERT INTO role_permissions (role_id, permission_id) SELECT r.id, p.id FROM roles r, permissions p
 		WHERE r.code = 't_dept_purge' AND p.code IN ('recruit:view','recruit:edit','recruit:purge')
 		ON CONFLICT DO NOTHING`)
