@@ -1,3 +1,38 @@
+// DingTalk notifications. The robot itself (webhook, 加签/keyword, which chats it posts to) is configured in
+// Manage Jenkins > System > 钉钉; the step refers to its 机器人ID. Everything here is best effort: a missing robot, an
+// uninstalled plugin or a DingTalk outage must never turn a good deploy into a failed build, so every call is caught
+// and reported as a log line.
+def dingTalkNotify(String title, List<String> lines) {
+    try {
+        dingTalk(robot: '9c7b63b7-d293-44fb-bee8-e315b26f929d', type: 'MARKDOWN', title: title, text: lines)
+    } catch (Exception e) {
+        echo "DingTalk notification skipped (check robot 9c7b63b7-d293-44fb-bee8-e315b26f929d in Manage Jenkins > System > 钉钉): ${e}"
+    }
+}
+
+// The short commit subject, for the message: what was deployed (or failed to deploy).
+def gitSubject() {
+    try {
+        return sh(returnStdout: true, script: 'git log -1 --pretty=%s').trim()
+    } catch (Exception e) {
+        return ''
+    }
+}
+
+// The body every notification shares: which job/build, from which branch and commit, how long, and the way in.
+def buildMessage(String headline, List<String> extra = []) {
+    List<String> lines = [
+        "### ${headline}",
+        "- 项目: ${env.JOB_NAME} #${env.BUILD_NUMBER}",
+        "- 分支: ${env.GIT_BRANCH ?: 'unknown'}",
+        "- 提交: ${env.GIT_COMMIT ? env.GIT_COMMIT.take(8) : 'unknown'} ${gitSubject()}".trim(),
+        "- 耗时: ${currentBuild.durationString.replace(' and counting', '')}"
+    ]
+    lines.addAll(extra)
+    lines.add("- [查看构建](${env.BUILD_URL})")
+    return lines
+}
+
 pipeline {
     agent any
 
@@ -35,6 +70,16 @@ pipeline {
             steps {
                 // The launcher needs Docker/Compose, not host Go/Node/browser installations.
                 sh 'bash scripts/ci-test.sh'
+            }
+        }
+
+        // The gate passed, so the deployment is really starting: tell the room before anything is built or replaced.
+        stage('Notify Deploy Start') {
+            steps {
+                script {
+                    dingTalkNotify("🚀 开始部署: ${env.JOB_NAME} #${env.BUILD_NUMBER}",
+                        buildMessage('开始部署', ['- 状态: 部署中（测试已通过）']))
+                }
             }
         }
 
@@ -219,6 +264,11 @@ pipeline {
                         echo "⚠ No backup-${BACKUP_TAG} image found, rollback skipped"
                     fi
                 '''
+                dingTalkNotify("❌ 部署失败: ${env.JOB_NAME} #${env.BUILD_NUMBER}",
+                    buildMessage('部署失败', [
+                        "- 结果: ${currentBuild.currentResult}",
+                        "- 回滚: 已尝试恢复到 backup-${env.BACKUP_TAG}，结果见构建日志"
+                    ]))
             }
         }
         success {
@@ -235,6 +285,16 @@ pipeline {
                         done
                     done
             '''
+            script {
+                dingTalkNotify("✅ 部署成功: ${env.JOB_NAME} #${env.BUILD_NUMBER}",
+                    buildMessage('部署成功', ["- 结果: ${currentBuild.currentResult}"]))
+            }
+        }
+        aborted {
+            script {
+                dingTalkNotify("⏹ 构建被中止: ${env.JOB_NAME} #${env.BUILD_NUMBER}",
+                    buildMessage('构建被中止（超时或被取消）', ["- 结果: ${currentBuild.currentResult}"]))
+            }
         }
         always {
             archiveArtifacts artifacts: '.local/ci-artifacts/**/*', allowEmptyArchive: true
