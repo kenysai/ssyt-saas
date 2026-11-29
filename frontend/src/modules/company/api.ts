@@ -67,6 +67,11 @@ export const companyApi = {
     return apiClient.delete(`/api/companies/${id}`) as Promise<ApiResponse<null>>
   },
 
+  // Mark this company as the one whose employees WeCom mirrors (marking another one clears it), or clear it.
+  setWeComSynced: async (id: number, synced: boolean): Promise<ApiResponse<Company>> => {
+    return apiClient.put(`/api/companies/${id}/wecom-synced`, { is_wecom_synced: synced }) as Promise<ApiResponse<Company>>
+  },
+
   setDefault: async (id: number): Promise<ApiResponse<Company>> => {
     return apiClient.post(`/api/companies/${id}/default`) as Promise<ApiResponse<Company>>
   },

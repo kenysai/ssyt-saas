@@ -51,6 +51,11 @@ type WeComConfig struct {
 	Secret         string
 	Token          string
 	EncodingAESKey string
+	// ContactSecret is the secret of the address-book sync assistant (通讯录同步,
+	// WECOM_CONTACTS_SECRET). It can read and write the whole address book, which the
+	// application secret cannot: that one only reads the app's visible range. It is used
+	// for the employee push only; approvals, messages and sign-in keep using Secret.
+	ContactSecret string
 	// APIBaseURL overrides the WeCom API endpoint (WECOM_API_BASE_URL). Empty
 	// means the production endpoint; tests point it at a fake server.
 	APIBaseURL string
@@ -179,6 +184,7 @@ func Load() (*Config, error) {
 			CorpID:         getEnv("WECOM_CORP_ID", ""),
 			AgentID:        agentID,
 			Secret:         getEnv("WECOM_SECRET", ""),
+			ContactSecret:  getEnv("WECOM_CONTACTS_SECRET", ""),
 			Token:          getEnv("WECOM_TOKEN", ""),
 			EncodingAESKey: getEnv("WECOM_ENCODING_AES_KEY", ""),
 			APIBaseURL:     getEnv("WECOM_API_BASE_URL", ""),

@@ -74,6 +74,7 @@ describe('CandidateListPage: the city column and the city filter', () => {
     const list = vi.spyOn(candidateApi, 'list').mockResolvedValue(page([]))
     renderWithProviders(<CandidateListPage />)
     await openFilters()
+    await pickCity('其他（手填）')
     await userEvent.type(cityText(), '火星基地')
     await vi.waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ base_city: '火星基地' })))
     expect(list.mock.calls.at(-1)![0]).not.toHaveProperty('district_code')

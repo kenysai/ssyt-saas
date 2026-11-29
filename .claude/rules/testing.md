@@ -36,7 +36,7 @@
 
 - 测试使用**独立数据库 `dgt_saas_test`**（与开发库 `dgt_saas` 同一个 Postgres 容器 `dgt-postgres`，端口 5433）。**任何测试代码和脚本都不得连接或修改开发库 `dgt_saas`**，`scripts/test-db.sh` 对此做了保护。
 - `scripts/test-db.sh create|migrate|seed|reset|url`：建库、跑 `backend/migrations`、加载固定夹具、重置、打印 `TEST_DATABASE_URL`。
-- `scripts/test-backend.sh up|down`：编译并启动**真实后端**到 `:38110`（`APP_ENV=development`，`Authorization: Bearer mock-dev-token` 即管理员；Redis 用 DB 14；企业微信密钥是假值，TypeSafe 关闭，不会调用外部服务）。绝不使用 `38010`（开发后端）。同时在 `:38190` 起**假 AI 服务**（`backend/cmd/fakeai`，后端的 `AI_BASE_URL` 指向它；E2E 用 `e2e/fake-ai.ts` 控制：默认像正常模型一样回复，可设为返回空骨架/截断 JSON/500/挂起）。Go 集成测试里是 `env.FakeAI`（见 `internal/testutil/README.md`）。同时在 `:38170` 起**假 TypeSafe 服务**（`backend/cmd/faketypesafe`，后端的 `TYPESAFE_BASE_URL` 指向它，Key 是假值；E2E 用 `e2e/fake-typesafe.ts` 控制，Go 集成测试里是 `env.FakeTS`）。**任何测试都不得连真实 AI 服务或真实 TypeSafe。**
+- `scripts/test-backend.sh up|down`：编译并启动**真实后端**到 `:38110`（`APP_ENV=development`，`Authorization: Bearer mock-dev-token` 即管理员；Redis 用 DB 14；企业微信密钥是假值，TypeSafe 关闭，不会调用外部服务）。绝不使用 `38010`（开发后端）。同时在 `:38190` 起**假 AI 服务**（`backend/cmd/fakeai`，后端的 `AI_BASE_URL` 指向它；E2E 用 `e2e/fake-ai.ts` 控制：默认像正常模型一样回复，可设为返回空骨架/截断 JSON/500/挂起）。Go 集成测试里是 `env.FakeAI`（见 `internal/testutil/README.md`）。同时在 `:38170` 起**假 TypeSafe 服务**（`backend/cmd/faketypesafe`，后端的 `TYPESAFE_BASE_URL` 指向它，Key 是假值；E2E 用 `e2e/fake-typesafe.ts` 控制，Go 集成测试里是 `env.FakeTS`）。同时在 `:38160` 起**假企业微信通讯录**（`backend/cmd/fakewecom`，后端的 `WECOM_API_BASE_URL` 指向它，读写都走它；E2E 用 `e2e/fake-wecom.ts` 控制，Go 单测在 `internal/testutil/fakewecom`）。**任何测试都不得连真实 AI 服务、真实 TypeSafe 或真实企业微信。**
 - E2E 的前端用 Playwright `webServer` 自动起 Vite 到 `:35273`，代理到 `:38110`；不占用开发用的 `35173`。
 - 依赖真实转换工具（`pdftotext`/`pdftoppm`/`antiword`）的 Go 测试（简历文本抽取、扫描件渲染）在开发机上因缺少工具会 `Skip`；`make test-tools` 在与后端镜像同版本的 Alpine 镜像里跑它们（需要 Docker，不占数据库和端口），已包含在 `make test-all` 中。
 - 常用组合：`make test-env-up`（建库+迁移+夹具+起测试后端）→ `make test-e2e` → `make test-env-down`。
@@ -52,6 +52,7 @@
 | 测试后端端口 | `38110` | `38110+N` |
 | 假 AI 服务端口 | `38190` | `38190+N` |
 | 假 TypeSafe 服务端口 | `38170` | `38170+N` |
+| 假企业微信通讯录端口 | `38160` | `38160+N` |
 | E2E 的 Vite 端口 | `35273` | `35273+N` |
 | Redis DB | `14` | `14-N`（开发后端用 DB 0） |
 | 后端 pid/log/二进制/上传/报表导出 | `.local/` | `.local/test-slot-N/` |

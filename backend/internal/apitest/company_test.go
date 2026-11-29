@@ -128,3 +128,47 @@ func TestCompanyValidation400(t *testing.T) {
 	}
 	want(t, env.Do(t, testutil.Admin, "POST", "/api/companies", "{not json"), 400)
 }
+
+// The switch in the company list: one company carries the flag, marking another moves it in the same transaction.
+func TestCompanyWeComSyncedSwitch(t *testing.T) {
+	env := testutil.New(t)
+	synced := env.DefaultCompanyID(t)
+	other := env.Company(t, "Switch Target", "SW", 3, 1)
+
+	r := env.Do(t, testutil.Admin, "PUT", "/api/companies/"+itoa(other)+"/wecom-synced", map[string]any{"is_wecom_synced": true})
+	want(t, r, 200)
+	if r.Map(t)["is_wecom_synced"] != true {
+		t.Fatalf("answer = %s, want the company marked", r)
+	}
+	if n := env.QueryInt(t, `SELECT count(*) FROM companies WHERE is_wecom_synced AND deleted_at IS NULL`); n != 1 {
+		t.Fatalf("want exactly 1 synced company, got %d", n)
+	}
+	if env.QueryInt(t, `SELECT id FROM companies WHERE is_wecom_synced AND deleted_at IS NULL`) != other {
+		t.Fatalf("the flag did not move to company %d", other)
+	}
+	if n := env.QueryInt(t, `SELECT count(*) FROM companies WHERE id = $1 AND NOT is_wecom_synced`, synced); n != 1 {
+		t.Errorf("the previous company kept the flag")
+	}
+
+	// switching it off leaves no company marked
+	want(t, env.Do(t, testutil.Admin, "PUT", "/api/companies/"+itoa(other)+"/wecom-synced", map[string]any{"is_wecom_synced": false}), 200)
+	if n := env.QueryInt(t, `SELECT count(*) FROM companies WHERE is_wecom_synced AND deleted_at IS NULL`); n != 0 {
+		t.Errorf("want no synced company, got %d", n)
+	}
+
+	// the same value again is a no-op, not an error
+	want(t, env.Do(t, testutil.Admin, "PUT", "/api/companies/"+itoa(other)+"/wecom-synced", map[string]any{"is_wecom_synced": false}), 200)
+}
+
+func TestCompanyWeComSyncedSwitchRefusals(t *testing.T) {
+	env := testutil.New(t)
+	id := env.DefaultCompanyID(t)
+	path := "/api/companies/" + itoa(id) + "/wecom-synced"
+
+	wantErr(t, env.Do(t, testutil.User("t-none"), "PUT", path, map[string]any{"is_wecom_synced": true}), 403, "FORBIDDEN")
+	if r := env.Do(t, testutil.Anonymous, "PUT", path, map[string]any{"is_wecom_synced": true}); r.Status != 401 {
+		t.Errorf("anonymous: %s, want 401", r)
+	}
+	wantErr(t, env.Do(t, testutil.Admin, "PUT", path, map[string]any{}), 400, "COMPANY_WECOM_SYNC_REQUIRED")
+	wantErr(t, env.Do(t, testutil.Admin, "PUT", "/api/companies/999999/wecom-synced", map[string]any{"is_wecom_synced": true}), 404, "COMPANY_NOT_FOUND")
+}

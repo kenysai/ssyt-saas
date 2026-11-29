@@ -83,4 +83,31 @@ test.describe('company management (system settings)', () => {
       if (originalDefault) await api.post(`/api/companies/${originalDefault.id}/default`, {})
     }
   })
+
+  test('marks the company WeCom mirrors with the switch in the list, and the previous one loses it', async ({ page }) => {
+    const original = (await api.companies()).find((c) => c.is_wecom_synced)
+    const name = uniq('CoWeCom')
+    const co = await api.post<{ id: number }>('/api/companies', {
+      name, employee_no_prefix: 'W', employee_no_width: 3, employee_no_next: 1, is_wecom_synced: false,
+    })
+    created.push(co.id)
+    try {
+      await page.reload()
+      await page.getByText(t('settings.nav.company'), { exact: true }).first().click()
+      const sw = gridRow(page, name).getByRole('switch', { name: t('company.column.wecom') })
+      await expect(sw).not.toBeChecked()
+      await sw.click()
+      await expect(sw).toBeChecked()
+      await expect(page.getByRole('alert').filter({ hasText: t('company.toast.wecomOn') })).toBeVisible()
+      const synced = (await api.companies()).filter((c) => c.is_wecom_synced)
+      expect(synced.map((c) => c.id)).toEqual([co.id]) // exactly one, and it is this one
+      // switching it off again leaves none marked
+      await sw.click()
+      await expect(page.getByRole('alert').filter({ hasText: t('company.toast.wecomOff') })).toBeVisible()
+      expect((await api.companies()).filter((c) => c.is_wecom_synced)).toHaveLength(0)
+    } finally {
+      // put the flag back so the rest of the suite (and the next run) find the world as they left it
+      if (original) await api.put(`/api/companies/${original.id}/wecom-synced`, { is_wecom_synced: true })
+    }
+  })
 })

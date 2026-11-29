@@ -1,7 +1,7 @@
 import { Button, Form, Input, Modal, Select } from 'antd'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { CityField, EMPTY_CITY, InfoHint, cityFields, useToast, type CityValue } from '@/components'
+import { CityField, EMPTY_CITY, CITY_OTHER, InfoHint, cityFields, useToast, type CityValue } from '@/components'
 import { Box, Text } from '@/ui'
 import { JOB_STATUSES, jobApi, teamApi, type Job, type JobStatus, type ProjectTeam } from '../api'
 import { errorMessage, jobStatusLabel, listOf } from '../utils'
@@ -34,7 +34,7 @@ function cityBody(value: CityValue) {
 
 // The Base城市 the form starts from: the district the vacancy has, else the city that was typed.
 const cityOf = (job?: Job): CityValue =>
-  job ? { code: job.district_code ?? null, text: job.district_code ? '' : job.base_location || '' } : { ...EMPTY_CITY }
+  job ? { code: job.district_code ?? (job.base_location ? CITY_OTHER : null), text: job.district_code ? '' : job.base_location || '' } : { ...EMPTY_CITY }
 
 const toNumber = (s: string): number | null => (s.trim() === '' ? null : Number(s))
 

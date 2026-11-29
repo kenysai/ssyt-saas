@@ -262,6 +262,40 @@ func (r *Repository) SetDefault(ctx context.Context, id int) (*Company, error) {
 	return c, tx.Commit(ctx)
 }
 
+// SetWeComSynced marks the company whose employees WeCom mirrors, or clears the mark. Marking one clears the previous
+// one in the same transaction (the unique index is the last line of defence), exactly as saving the form does.
+func (r *Repository) SetWeComSynced(ctx context.Context, id int, synced bool) (*Company, error) {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+	if err := lockCompanies(ctx, tx); err != nil {
+		return nil, err
+	}
+	c, err := r.get(ctx, tx, id)
+	if err != nil {
+		return nil, err
+	}
+	if c.IsWeComSynced == synced {
+		return c, nil
+	}
+	if synced {
+		if _, err := tx.Exec(ctx, `UPDATE companies SET is_wecom_synced = FALSE, version = version + 1, updated_at = NOW()
+			WHERE is_wecom_synced AND deleted_at IS NULL`); err != nil {
+			return nil, err
+		}
+	}
+	if _, err := tx.Exec(ctx, `UPDATE companies SET is_wecom_synced = $2, version = version + 1, updated_at = NOW() WHERE id = $1`, id, synced); err != nil {
+		return nil, err
+	}
+	c, err = r.get(ctx, tx, id)
+	if err != nil {
+		return nil, err
+	}
+	return c, tx.Commit(ctx)
+}
+
 // SetActive enables or disables the company as an issuer of offers.
 func (r *Repository) SetActive(ctx context.Context, id int, active bool) (*Company, error) {
 	tx, err := r.pool.Begin(ctx)

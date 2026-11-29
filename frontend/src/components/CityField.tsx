@@ -1,10 +1,11 @@
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
-import { Cascader, Input } from 'antd'
+import { Button, Cascader, Input } from 'antd'
 import { districtApi, type District } from '@/modules/district/api'
-import { Box } from '@/ui'
-import { CITY_NONE, type CityValue, EMPTY_CITY } from './cityValue'
+import palette from '@/theme/palette'
+import { Box, Text } from '@/ui'
+import { CITY_NONE, CITY_OTHER, type CityValue, EMPTY_CITY } from './cityValue'
 
 // Where somebody is based: a province and a city from the dictionary, or a city that is not in it, typed in as
 // 其他（手填）. Only one of the two is ever stored, so the field holds one value with two sides: a district code, and
@@ -13,9 +14,6 @@ import { CITY_NONE, type CityValue, EMPTY_CITY } from './cityValue'
 // The picker is one control: a Cascader that walks 省 → 市 (or stops at the province: a municipality, 香港/澳门),
 // with 「其他（手填）」 and 「未填」 as its first two rows - and the text box 其他（手填） needs, which appears
 // whenever there is no code (also before anything was picked, which is where a typed city goes).
-
-// 「其他（手填）」needs a row to click. What it stores is `code: null`; this is only the picker's own value for it.
-const CITY_OTHER = '__other__'
 
 interface CityFieldProps {
   value: CityValue
@@ -70,7 +68,7 @@ export function CityField({ value, onChange, label, placeholder, includeNone, al
   const english = i18n.language.startsWith('en')
   // The dictionary is the same for every control on the page and changes once in a while, so it is fetched once and
   // shared through the cache.
-  const { data } = useQuery({ queryKey: ['districts'], queryFn: districtApi.list, staleTime: 30 * 60 * 1000 })
+  const { data, isError, refetch } = useQuery({ queryKey: ['districts'], queryFn: districtApi.list, staleTime: 30 * 60 * 1000 })
   // an empty list is a new array on every render, and the options are built from it
   const districts = useMemo(() => (data?.success ? data.data : []), [data])
 
@@ -93,6 +91,7 @@ export function CityField({ value, onChange, label, placeholder, includeNone, al
   const path = useMemo(() => {
     const code = value.code
     if (code === CITY_NONE) return [CITY_NONE]
+    if (code === CITY_OTHER) return [CITY_OTHER] // drawn as 其他（手填）, so the choice shows in the box
     if (!code) return []
     const province = provinces.get(code)
     return province ? [province, code] : [code]
@@ -101,7 +100,7 @@ export function CityField({ value, onChange, label, placeholder, includeNone, al
   const pick = (next: (string | number)[]) => {
     const chosen = String(next?.[next.length - 1] ?? '')
     if (!chosen) onChange(EMPTY_CITY) // cleared
-    else if (chosen === CITY_OTHER) onChange({ code: null, text: value.text }) // keep whatever was typed
+    else if (chosen === CITY_OTHER) onChange({ code: CITY_OTHER, text: value.text }) // keep whatever was typed
     else if (chosen === CITY_NONE) onChange({ code: CITY_NONE, text: '' })
     else onChange({ code: chosen, text: '' }) // a district is the stronger answer: the typed text goes with it
   }
@@ -116,20 +115,29 @@ export function CityField({ value, onChange, label, placeholder, includeNone, al
         changeOnSelect
         showSearch
         allowClear
-        disabled={disabled}
+        // A failed load leaves only 其他（手填）, which reads as "there are no cities": the picker says why instead.
+        disabled={disabled || isError}
         aria-label={label}
         placeholder={placeholder ?? t('common.placeholder.city')}
         style={{ width: '100%' }}
       />
-      {allowOther && value.code === null && (
+      {allowOther && value.code === CITY_OTHER && (
         <Input
           aria-label={otherLabel}
           placeholder={otherLabel}
           disabled={disabled}
           maxLength={50}
           value={value.text}
-          onChange={(event) => onChange({ code: null, text: event.target.value })}
+          onChange={(event) => onChange({ code: CITY_OTHER, text: event.target.value })}
         />
+      )}
+      {isError && (
+        <Text variant="caption" sx={{ display: 'block', mt: 0.5, color: palette.error.main }}>
+          {t('common.city.loadFailed')}{' '}
+          <Button type="link" size="small" style={{ padding: 0, height: 'auto' }} onClick={() => void refetch()}>
+            {t('common.action.retry')}
+          </Button>
+        </Text>
       )}
     </Box>
   )

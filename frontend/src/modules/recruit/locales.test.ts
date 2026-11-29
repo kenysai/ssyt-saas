@@ -25,8 +25,11 @@ const enRecruit = (en as unknown as { recruit: Tree }).recruit
 const has = (tree: Tree, path: string) => path.split('.').reduce<string | Tree | undefined>((o, k) => (typeof o === 'object' ? o[k] : undefined), tree) !== undefined
 
 // The error codes and the field names the recruitment API can answer with are read from its Go source at test time,
-// so a code or a field added there without a wording here fails this test (nothing to keep in step by hand).
+// so a code or a field added there without a wording here fails this test (nothing to keep in step by hand). Only the
+// recruitment package is scanned: other modules use the same Field: "..." shape for their own API, and their fields
+// have nothing to do with these wordings.
 const BACKEND_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../backend/internal')
+const RECRUIT_GO_DIR = path.join(BACKEND_DIR, 'modules', 'recruit')
 
 function goSources(dir: string): string[] {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
@@ -36,7 +39,7 @@ function goSources(dir: string): string[] {
     return e.name.endsWith('.go') && !e.name.endsWith('_test.go') ? [fs.readFileSync(full, 'utf8')] : []
   })
 }
-const sources = goSources(BACKEND_DIR)
+const sources = goSources(RECRUIT_GO_DIR)
 const matches = (re: RegExp, group = 1) => [...new Set(sources.flatMap((src) => [...src.matchAll(re)].map((m) => m[group])))].sort()
 
 // Every RECRUIT_* code written as a string anywhere in the backend (errors.go and the handler define them).

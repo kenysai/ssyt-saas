@@ -65,6 +65,16 @@ export function CompanySettings() {
     onError: (e) => toast.error(apiErrorMessage(e, t('company.toast.stateError'))),
   })
 
+  // The company list's own switch: one click marks the company WeCom mirrors (and unmarks the previous one).
+  const wecomMutation = useMutation({
+    mutationFn: ({ id, synced }: { id: number; synced: boolean }) => companyApi.setWeComSynced(id, synced),
+    onSuccess: (_, { synced }) => {
+      toast.success(t(synced ? 'company.toast.wecomOn' : 'company.toast.wecomOff'))
+      invalidate()
+    },
+    onError: (e) => toast.error(apiErrorMessage(e, t('company.toast.stateError'))),
+  })
+
   const deleteMutation = useMutation({
     mutationFn: (id: number) => companyApi.delete(id),
     onSuccess: () => {
@@ -147,8 +157,16 @@ export function CompanySettings() {
       field: 'is_wecom_synced',
       headerName: t('company.column.wecom'),
       width: 130,
+      // A switch rather than a yes/no tag: marking the company WeCom mirrors is a one-click decision, and only one
+      // company can carry it (the server clears the previous one).
       renderCell: (p) => (
-        <Tag color={p.row.is_wecom_synced ? 'success' : 'default'}>{p.row.is_wecom_synced ? t('company.status.yes') : t('company.status.no')}</Tag>
+        <Switch
+          size="small"
+          checked={p.row.is_wecom_synced}
+          disabled={!canEdit || wecomMutation.isPending}
+          aria-label={t('company.column.wecom')}
+          onChange={(checked) => wecomMutation.mutate({ id: p.row.id, synced: checked })}
+        />
       ),
     },
     { field: 'employee_count', headerName: t('company.column.count'), width: 90 },

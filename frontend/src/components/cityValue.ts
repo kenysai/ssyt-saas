@@ -5,6 +5,10 @@
 // with a division code.
 export const CITY_NONE = '__none__'
 
+// 「其他（手填）」: a city outside the dictionary, typed by hand. Not a code either; it exists so the field can tell
+// "nothing chosen yet" from "其他 was chosen", and draw the text box only for the latter.
+export const CITY_OTHER = '__other__'
+
 // What the field holds. `text` means something only while `code` is null; a code is the stronger answer and drops it.
 export interface CityValue {
   code: string | null
@@ -18,8 +22,9 @@ export const EMPTY_CITY: CityValue = { code: null, text: '' }
 // server enforces as well. `blanks` also sends the empty pair, which is how an edit says "no Base地 at all" (leaving
 // both out means "unchanged").
 export function cityFields(value: CityValue, blanks = false): { district_code?: string | null; base_city?: string } {
-  if (value.code && value.code !== CITY_NONE) return { district_code: value.code }
-  const text = value.code === null ? value.text.trim() : ''
+  const typed = value.code === null || value.code === CITY_OTHER // the 其他 side; CITY_NONE sends neither
+  if (!typed && value.code && value.code !== CITY_NONE) return { district_code: value.code }
+  const text = typed ? value.text.trim() : ''
   if (text) return { base_city: text }
   return blanks ? { district_code: null, base_city: '' } : {}
 }

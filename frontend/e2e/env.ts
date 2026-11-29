@@ -26,6 +26,8 @@ export const BACKEND_URL = process.env.E2E_BACKEND_URL || `http://localhost:${sl
 export const FAKE_AI_URL = `http://127.0.0.1:${slot.TEST_FAKE_AI_PORT}`
 /** The fake TypeSafe System One service the test backend talks to (backend/cmd/faketypesafe): 38170 (slot N: 38170+N). */
 export const FAKE_TS_URL = `http://127.0.0.1:${slot.TEST_FAKE_TS_PORT}`
+/** The fake WeCom address book the test backend talks to (backend/cmd/fakewecom): 38160 (slot N: 38160+N). */
+export const FAKE_WECOM_URL = `http://127.0.0.1:${slot.TEST_FAKE_WECOM_PORT}`
 /** "" for slot 0, "-slot-N" otherwise: appended to every output folder so two slots in one checkout never share one. */
 export const OUTPUT_SUFFIX = slot.TEST_OUTPUT_SUFFIX
 /** The logged-in admin state written by global-setup. */

@@ -4,7 +4,7 @@ import { AddIcon, DeleteIcon, EditIcon } from '@/ui/icons'
 import type { ColumnDef } from '@/components/table/types'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { ConfirmDialog, DataTable, CityField, useToast, DEFAULT_PAGE_SIZE, ClientName, clientLabel, cityLabel, CITY_NONE, EMPTY_CITY, type CityValue } from '@/components'
+import { ConfirmDialog, DataTable, CityField, useToast, DEFAULT_PAGE_SIZE, ClientName, clientLabel, cityLabel, CITY_NONE, CITY_OTHER, EMPTY_CITY, type CityValue } from '@/components'
 import { FilterInput, FilterSelect } from '@/components/antd/FilterControls'
 import { Box, Text } from '@/ui'
 import { companyApi } from '@/modules/company/api'
@@ -23,7 +23,7 @@ const EMPTY_FORM = { company_id: '', client_id: '', name: '', type: 'own' as Wor
 // column with an empty text is what the workplace API does with `address` too - while leaving it out keeps what is
 // there (a create with no city says nothing at all).
 function districtField(city: CityValue, current: string | null | undefined): { district_code?: string | null } {
-  if (city.code && city.code !== CITY_NONE) return { district_code: city.code }
+  if (city.code && city.code !== CITY_NONE && city.code !== CITY_OTHER) return { district_code: city.code }
   return current ? { district_code: '' } : {}
 }
 

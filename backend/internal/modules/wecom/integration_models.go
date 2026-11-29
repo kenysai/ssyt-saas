@@ -10,11 +10,11 @@ import (
 type ApprovalType string
 
 const (
-	ApprovalTypeOffer      ApprovalType = "offer"
+	ApprovalTypeOffer       ApprovalType = "offer"
 	ApprovalTypeResignation ApprovalType = "resignation"
-	ApprovalTypeTransfer   ApprovalType = "transfer"
-	ApprovalTypeLeave      ApprovalType = "leave"
-	ApprovalTypeExpense    ApprovalType = "expense"
+	ApprovalTypeTransfer    ApprovalType = "transfer"
+	ApprovalTypeLeave       ApprovalType = "leave"
+	ApprovalTypeExpense     ApprovalType = "expense"
 )
 
 // ApprovalStatus represents approval status. Values match the
@@ -32,17 +32,17 @@ const (
 // migrations/000006_wecom.up.sql). WeCom's approval instance ID (sp_no) is
 // stored in `wecom_instance_id`; form data lives in `raw_payload`.
 type ApprovalRecord struct {
-	ID               int              `json:"id"`
-	BusinessType     ApprovalType     `json:"business_type"`
-	BusinessID       int              `json:"business_id"`
-	WecomInstanceID  *string          `json:"wecom_instance_id,omitempty"`
-	ApprovalStatus   ApprovalStatus   `json:"approval_status"`
-	Title            string           `json:"title"`
-	InitiatorID      *int             `json:"initiator_id,omitempty"`
-	ApproverUserids  []string         `json:"approver_userids,omitempty"`
-	RawPayload       *string          `json:"raw_payload,omitempty"` // JSON object, for display
-	StartedAt        time.Time        `json:"started_at"`
-	CompletedAt      *time.Time       `json:"completed_at,omitempty"`
+	ID                 int            `json:"id"`
+	BusinessType       ApprovalType   `json:"business_type"`
+	BusinessID         int            `json:"business_id"`
+	WecomInstanceID    *string        `json:"wecom_instance_id,omitempty"`
+	ApprovalStatus     ApprovalStatus `json:"approval_status"`
+	Title              string         `json:"title"`
+	InitiatorID        *int           `json:"initiator_id,omitempty"`
+	ApproverUserids    []string       `json:"approver_userids,omitempty"`
+	RawPayload         *string        `json:"raw_payload,omitempty"` // JSON object, for display
+	StartedAt          time.Time      `json:"started_at"`
+	CompletedAt        *time.Time     `json:"completed_at,omitempty"`
 	CallbackReceivedAt *time.Time     `json:"callback_received_at,omitempty"`
 }
 
@@ -50,21 +50,21 @@ type ApprovalRecord struct {
 // migrations/000006_wecom.up.sql). It is a purely local event store — the
 // WeCom client has no calendar API, so there is no outbound calendar sync.
 type CalendarEvent struct {
-	ID              int                 `json:"id"`
-	WecomCalendarID *string             `json:"wecom_calendar_id,omitempty"`
-	Title           string              `json:"title"`
-	Description     *string             `json:"description,omitempty"`
-	OrganizerID     int                 `json:"organizer_id"` // Internal employee ID
-	StartTime       time.Time           `json:"start_time"`
-	EndTime         time.Time           `json:"end_time"`
-	Location        *string             `json:"location,omitempty"`
-	MeetingURL      *string             `json:"meeting_url,omitempty"`
-	Status          string              `json:"status"` // scheduled, cancelled, completed
-	ReminderMinutes int                 `json:"reminder_minutes"`
-	IsAllDay        bool                `json:"is_all_day"`
-	Attendees       []CalendarAttendee  `json:"attendees"`
-	CreatedAt       time.Time           `json:"created_at"`
-	UpdatedAt       time.Time           `json:"updated_at"`
+	ID              int                `json:"id"`
+	WecomCalendarID *string            `json:"wecom_calendar_id,omitempty"`
+	Title           string             `json:"title"`
+	Description     *string            `json:"description,omitempty"`
+	OrganizerID     int                `json:"organizer_id"` // Internal employee ID
+	StartTime       time.Time          `json:"start_time"`
+	EndTime         time.Time          `json:"end_time"`
+	Location        *string            `json:"location,omitempty"`
+	MeetingURL      *string            `json:"meeting_url,omitempty"`
+	Status          string             `json:"status"` // scheduled, cancelled, completed
+	ReminderMinutes int                `json:"reminder_minutes"`
+	IsAllDay        bool               `json:"is_all_day"`
+	Attendees       []CalendarAttendee `json:"attendees"`
+	CreatedAt       time.Time          `json:"created_at"`
+	UpdatedAt       time.Time          `json:"updated_at"`
 }
 
 // CalendarAttendee represents an event attendee. The WeCom guest user ID is
@@ -143,19 +143,19 @@ const (
 // sync run (or a live contact-change callback), awaiting human approval
 // before it is written to departments/employees.
 type PendingChange struct {
-	ID            int                  `json:"id"`
-	SyncRecordID  int                  `json:"sync_record_id"`
-	EntityType    string               `json:"entity_type"` // department, employee
-	WecomID       string               `json:"wecom_id"`
-	LocalEntityID *int                 `json:"local_entity_id,omitempty"`
-	ChangeType    PendingChangeType    `json:"change_type"`
-	ProposedData  string               `json:"proposed_data"` // JSON object
-	CurrentData   *string              `json:"current_data,omitempty"`
-	DiffFields    []string             `json:"diff_fields"`
-	Status        PendingChangeStatus  `json:"status"`
-	ReviewedBy    *string              `json:"reviewed_by,omitempty"`
-	ReviewedAt    *time.Time           `json:"reviewed_at,omitempty"`
-	CreatedAt     time.Time            `json:"created_at"`
+	ID            int                 `json:"id"`
+	SyncRecordID  int                 `json:"sync_record_id"`
+	EntityType    string              `json:"entity_type"` // department, employee
+	WecomID       string              `json:"wecom_id"`
+	LocalEntityID *int                `json:"local_entity_id,omitempty"`
+	ChangeType    PendingChangeType   `json:"change_type"`
+	ProposedData  string              `json:"proposed_data"` // JSON object
+	CurrentData   *string             `json:"current_data,omitempty"`
+	DiffFields    []string            `json:"diff_fields"`
+	Status        PendingChangeStatus `json:"status"`
+	ReviewedBy    *string             `json:"reviewed_by,omitempty"`
+	ReviewedAt    *time.Time          `json:"reviewed_at,omitempty"`
+	CreatedAt     time.Time           `json:"created_at"`
 }
 
 // MarshalJSON sends proposed_data and current_data as JSON objects. They are held as JSON text, which would
@@ -190,13 +190,16 @@ type PendingChangeFilter struct {
 
 // PendingChangeListResponse is the paginated response for ListPendingChanges.
 type PendingChangeListResponse struct {
-	Items                 []*PendingChange  `json:"items"`
-	Total                 int               `json:"total"`
-	Page                  int               `json:"page"`
-	PageSize              int               `json:"page_size"`
-	DepartmentNames       map[string]string `json:"department_names,omitempty"`
-	LocalDepartmentNames  map[string]string `json:"local_department_names,omitempty"`
-	LocalEmployeeNames    map[string]string `json:"local_employee_names,omitempty"`
+	Items                []*PendingChange  `json:"items"`
+	Total                int               `json:"total"`
+	Page                 int               `json:"page"`
+	PageSize             int               `json:"page_size"`
+	DepartmentNames      map[string]string `json:"department_names,omitempty"`
+	LocalDepartmentNames map[string]string `json:"local_department_names,omitempty"`
+	LocalEmployeeNames   map[string]string `json:"local_employee_names,omitempty"`
+	// WxDepartmentMap is WeCom department id -> the path of the local department it is mapped to. A WeCom department
+	// missing from it has no local counterpart yet: approving will not put anyone in it.
+	WxDepartmentMap map[string]string `json:"wx_department_map,omitempty"`
 }
 
 // Request/Response types
@@ -216,22 +219,22 @@ type ApprovalCallbackRequest struct {
 	SpStatus  int    `json:"sp_status"` // 1=pending, 2=approved, 3=rejected, 4=canceled
 	SpOp      int    `json:"sp_op"`     // 1=approve, 2=reject, 3=redirect
 	Approver  string `json:"approver"`
-	SpTxt     string `json:"sp_txt"`    // Approval comment
+	SpTxt     string `json:"sp_txt"` // Approval comment
 	Timestamp int64  `json:"timestamp"`
 }
 
 type CreateCalendarEventRequest struct {
-	Title       string    `json:"title" binding:"max=255"`
-	Description string    `json:"description,omitempty"`
-	StartTime   string    `json:"start_time"` // RFC3339
-	EndTime     string    `json:"end_time"`   // RFC3339
-	Location    string    `json:"location,omitempty" binding:"max=255"`
-	OrganizerID int       `json:"organizer_id"`
-	AttendeeIDs []int     `json:"attendee_ids,omitempty"`
+	Title       string `json:"title" binding:"max=255"`
+	Description string `json:"description,omitempty"`
+	StartTime   string `json:"start_time"` // RFC3339
+	EndTime     string `json:"end_time"`   // RFC3339
+	Location    string `json:"location,omitempty" binding:"max=255"`
+	OrganizerID int    `json:"organizer_id"`
+	AttendeeIDs []int  `json:"attendee_ids,omitempty"`
 }
 
 type SendNotificationRequest struct {
-	NotificationType string   `json:"notification_type"` // text, markdown, template_card
+	NotificationType string   `json:"notification_type"`    // text, markdown, template_card
 	ToUserids        []string `json:"to_userids,omitempty"` // WeCom user IDs or employee IDs
 	ToPartyids       []string `json:"to_partyids,omitempty"`
 	ToTagids         []string `json:"to_tagids,omitempty"`
@@ -258,18 +261,18 @@ type CalendarEventListResponse struct {
 }
 
 type ApprovalFilter struct {
-	BusinessType ApprovalType `json:"type,omitempty"`
+	BusinessType ApprovalType   `json:"type,omitempty"`
 	Status       ApprovalStatus `json:"status,omitempty"`
-	InitiatorID  *int         `json:"initiator_id,omitempty"`
-	Page         int          `json:"page,omitempty"`
-	PageSize     int          `json:"page_size,omitempty"`
+	InitiatorID  *int           `json:"initiator_id,omitempty"`
+	Page         int            `json:"page,omitempty"`
+	PageSize     int            `json:"page_size,omitempty"`
 }
 
 type CalendarEventFilter struct {
-	OrganizerID *int    `json:"organizer_id,omitempty"`
-	Status      string  `json:"status,omitempty"`
-	StartDate   string  `json:"start_date,omitempty"`
-	EndDate     string  `json:"end_date,omitempty"`
-	Page        int     `json:"page,omitempty"`
-	PageSize    int     `json:"page_size,omitempty"`
+	OrganizerID *int   `json:"organizer_id,omitempty"`
+	Status      string `json:"status,omitempty"`
+	StartDate   string `json:"start_date,omitempty"`
+	EndDate     string `json:"end_date,omitempty"`
+	Page        int    `json:"page,omitempty"`
+	PageSize    int    `json:"page_size,omitempty"`
 }

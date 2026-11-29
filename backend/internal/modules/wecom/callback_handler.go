@@ -53,12 +53,22 @@ type CallbackHandler struct {
 	log       *zap.Logger
 	seen      *redis.Client    // remembers the deliveries accepted inside the window; nil = only the window is checked
 	now       func() time.Time // the clock (tests)
+	// echo knows the members this system just pushed: their change_contact callbacks are our own write coming back
+	// and must not be staged as inbound review items. nil = every delivery is handled as before.
+	echo *PushEcho
 }
 
 // WithReplayGuard remembers the signature of every accepted delivery in Redis for the length of the timestamp
 // window, so that the same delivery is refused when it is sent again. Without it (no Redis) only the window applies.
 func (h *CallbackHandler) WithReplayGuard(rc *redis.Client) *CallbackHandler {
 	h.seen = rc
+	return h
+}
+
+// WithPushEcho makes the handler acknowledge the contact changes caused by this system's own pushes without staging
+// them, so a push does not leave a review item per member.
+func (h *CallbackHandler) WithPushEcho(echo *PushEcho) *CallbackHandler {
+	h.echo = echo
 	return h
 }
 
@@ -296,6 +306,12 @@ func (h *CallbackHandler) handleContact(ctx context.Context, msg *callbackMessag
 	case "create_user", "update_user":
 		userID := contactUserID(msg)
 		if userID == "" {
+			return false, nil
+		}
+		if h.echo != nil && h.echo.RecentlyPushed(userID) {
+			// WeCom telling us about the write we just made; staging it would show up as a difference to review.
+			h.log.Info("wecom callback: contact change is the echo of our own push",
+				zap.String("user_id", userID), zap.String("change_type", msg.ChangeType))
 			return false, nil
 		}
 		changeType := "create"

@@ -246,7 +246,8 @@ test.describe('employees: workplace and Base地', () => {
     await expect(option(wpOther.name)).toHaveCount(1) // another company's: still allowed
     await option(wpMain.name).click()
     await expect(selectBox(dialog, t('employee.field.workplace'))).toContainText(wpMain.name)
-    // 其他（手填）: a city the dictionary does not have, typed into the box under the picker
+    // 其他（手填）: a city the dictionary does not have. The box to type it into appears with that choice only.
+    await pickCity(page, cityPicker(dialog, t('employee.field.baseCity')), t('common.option.other'))
     await cityText(dialog).fill(`  ${customCity}  `)
     await dialog.getByRole('button', { name: t('common.action.create') }).click()
     await expect(toast(page, t('employee.toast.createSuccess'))).toBeVisible()
@@ -381,6 +382,7 @@ test.describe('employees: workplace and Base地', () => {
 
     // 其他（手填）: the city texts in use, which is where 上海 is (nobody there has the district 上海)
     await openMoreFilters(page, t('common.filter.more'))
+    await pickCity(page, cityPicker(moreFilters(page), t('employee.filter.baseCity')), t('common.option.other'))
     await cityText(moreFilters(page)).fill('上海')
     await expect(row).toBeVisible()
     await expect(gridRow(page, bystander.name)).toBeVisible() // both are in 上海

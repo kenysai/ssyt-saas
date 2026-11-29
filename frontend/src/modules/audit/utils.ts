@@ -85,6 +85,8 @@ export const AUDIT_ACTIONS = [
   'ai_summary',
   'generate', 'grade', 'start_exam', 'submit_exam',
   'close', 'context_correction', // settlement close and explicit historical ownership correction
+  'apply', // writing the selected employees into the WeCom address book
+  'link', // pointing a WeCom new member at an existing employee
 ] as const
 
 // The first path segment of every resource, i.e. what the resource filter offers (it also finds the sub-resources).

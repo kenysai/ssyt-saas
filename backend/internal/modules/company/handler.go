@@ -27,6 +27,7 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup, rbacMiddleware *auth.RBACMi
 		g.PUT("/:id", edit, h.Update)
 		g.DELETE("/:id", edit, h.Delete)
 		g.POST("/:id/default", edit, h.SetDefault)
+		g.PUT("/:id/wecom-synced", edit, h.SetWeComSynced)
 		g.POST("/:id/disable", edit, h.Disable)
 		g.POST("/:id/enable", edit, h.Enable)
 	}
@@ -118,6 +119,20 @@ func (h *Handler) Delete(c *gin.Context) {
 
 func (h *Handler) SetDefault(c *gin.Context) {
 	h.change(c, func(id int) (*Company, error) { return h.service.SetDefault(c.Request.Context(), id) })
+}
+
+// SetWeComSynced handles PUT /companies/:id/wecom-synced {"is_wecom_synced": bool}: the switch in the company list.
+func (h *Handler) SetWeComSynced(c *gin.Context) {
+	var req struct {
+		IsWeComSynced *bool `json:"is_wecom_synced"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil || req.IsWeComSynced == nil {
+		response.Error(c, ErrWeComSyncedRequired)
+		return
+	}
+	h.change(c, func(id int) (*Company, error) {
+		return h.service.SetWeComSynced(c.Request.Context(), id, *req.IsWeComSynced)
+	})
 }
 
 func (h *Handler) Disable(c *gin.Context) {

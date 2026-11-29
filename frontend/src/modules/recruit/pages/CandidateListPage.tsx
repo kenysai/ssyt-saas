@@ -5,7 +5,7 @@ import { AddIcon, DeleteIcon, FilterIcon, RefreshIcon, StarIcon, UploadIcon } fr
 import type { ColumnDef, RowSelection, SortModel } from '@/components/table/types'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { ConfirmDialog, CityField, CityName, DataTable, ListPageShell, SelectionBar, useToast, DEFAULT_PAGE_SIZE, EMPTY_CITY, type CityValue } from '@/components'
+import { ConfirmDialog, CityField, CityName, DataTable, ListPageShell, SelectionBar, useToast, DEFAULT_PAGE_SIZE, EMPTY_CITY, CITY_OTHER, type CityValue } from '@/components'
 import { FilterInput, FilterSelect } from '@/components/antd/FilterControls'
 import { Box, Text } from '@/ui'
 import palette from '@/theme/palette'
@@ -54,7 +54,7 @@ function sortFromModel(model: SortModel): CandidateSort {
 // under a province as well), the text of 其他（手填）when a city outside the dictionary was typed, nothing when the
 // row is empty.
 function cityFilterParams(value: CityValue) {
-  if (value.code) return { district_code: value.code }
+  if (value.code && value.code !== CITY_OTHER) return { district_code: value.code }
   const text = value.text.trim()
   return text ? { base_city: text } : {}
 }

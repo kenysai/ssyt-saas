@@ -86,6 +86,51 @@ func (c *Client) GetUserByOAuthCode(ctx context.Context, code string) (*UserInfo
 	return &result, nil
 }
 
+// CreateUserRequest is the body of /user/create. English name is not part of it: WeCom has no writable field for it.
+type CreateUserRequest struct {
+	UserID         string `json:"userid"`
+	Name           string `json:"name"`
+	Alias          string `json:"alias,omitempty"`
+	Mobile         string `json:"mobile,omitempty"`
+	Department     []int  `json:"department"`
+	Position       string `json:"position,omitempty"`
+	Gender         int    `json:"gender,omitempty"`
+	Email          string `json:"email,omitempty"`
+	Telephone      string `json:"telephone,omitempty"`
+	Address        string `json:"address,omitempty"`
+	MainDepartment int    `json:"main_department,omitempty"`
+}
+
+// CreateUser creates a member. WeCom answers 60004 when the userid already exists.
+func (c *Client) CreateUser(ctx context.Context, req *CreateUserRequest) error {
+	var result APIResponse
+	return c.Post(ctx, "/user/create", req, &result)
+}
+
+// UpdateUserRequest is the body of /user/update. An empty field is left unchanged, which is what a push from this
+// system wants: a value this system does not know is not a value to clear.
+type UpdateUserRequest struct {
+	UserID         string `json:"userid"`
+	Name           string `json:"name,omitempty"`
+	Alias          string `json:"alias,omitempty"`
+	Mobile         string `json:"mobile,omitempty"`
+	Department     []int  `json:"department,omitempty"`
+	Position       string `json:"position,omitempty"`
+	Gender         int    `json:"gender,omitempty"`
+	Email          string `json:"email,omitempty"`
+	Telephone      string `json:"telephone,omitempty"`
+	Address        string `json:"address,omitempty"`
+	MainDepartment int    `json:"main_department,omitempty"`
+	IsLeaderInDept []int  `json:"is_leader_in_dept,omitempty"`
+}
+
+// UpdateUser updates a member. It answers 60111 when the member does not exist, which is how wecomcheck proves write
+// permission without changing anyone.
+func (c *Client) UpdateUser(ctx context.Context, req *UpdateUserRequest) error {
+	var result APIResponse
+	return c.Post(ctx, "/user/update", req, &result)
+}
+
 // UserListResponse represents list of users
 type UserListResponse struct {
 	APIResponse

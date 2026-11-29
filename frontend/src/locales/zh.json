@@ -18,6 +18,9 @@
         "m12": "近12个月"
       }
     },
+    "city": {
+      "loadFailed": "城市字典加载失败"
+    },
     "action": {
       "cancel": "取消",
       "saving": "保存中...",
@@ -29,6 +32,7 @@
       "confirm": "确认",
       "close": "关闭",
       "refresh": "刷新",
+      "retry": "重试",
       "reload": "重新加载",
       "viewDetail": "查看详情",
       "add": "添加",
@@ -592,6 +596,7 @@
       "joinProject": "加入项目",
       "leaveProject": "转出 / 退出：{{name}}",
       "wecomSync": "企业微信同步",
+      "wecomPush": "推送到企业微信",
       "linkToEmployee": "关联到该员工",
       "batchUpdate": "批量调整属性"
     },
@@ -4518,6 +4523,66 @@
     "selectDate": "选择日期"
   },
   "wecom": {
+    "push": {
+      "action": {
+        "create": "新建",
+        "update": "更新",
+        "archive": "归档"
+      },
+      "filter": {
+        "problems": "有问题的"
+      },
+      "summary": {
+        "localEmployees": "本地员工",
+        "wecomMembers": "企业微信成员",
+        "create": "待新建",
+        "update": "待更新",
+        "archive": "待归档",
+        "unchanged": "已一致",
+        "wecomOnly": "仅企业微信",
+        "withProblems": "需处理"
+      },
+      "column": {
+        "employeeNo": "工号",
+        "name": "姓名 / userid",
+        "action": "动作",
+        "departments": "部门",
+        "changes": "变更",
+        "problems": "问题"
+      },
+      "field": {
+        "name": "姓名",
+        "position": "岗位",
+        "alias": "别名",
+        "phone": "手机",
+        "telephone": "座机",
+        "email": "邮箱",
+        "gender": "性别",
+        "department": "所属部门",
+        "main_department": "主部门",
+        "is_leader_in_dept": "部门负责人"
+      },
+      "noChanges": "无变更",
+      "empty": "没有需要推送的差异。",
+      "search": "搜索姓名 / 工号",
+      "loadFailed": "读取企业微信通讯录失败",
+      "apply": "推送到企业微信",
+      "confirm": {
+        "title": "推送到企业微信",
+        "message": "将把 {{count}} 名员工写入企业微信通讯录。已一致的人不会改动，归档不会执行。"
+      },
+      "toast": {
+        "applied": "已推送 {{count}} 名员工",
+        "partial": "已推送 {{applied}} 名，{{failed}} 名未写入，请查看结果"
+      },
+      "result": {
+        "summary": "已推送 {{applied}}，失败 {{failed}}，拒绝 {{refused}}，跳过 {{skipped}}",
+        "applied": "已推送",
+        "failed": "失败",
+        "refused": "拒绝",
+        "skipped": "跳过"
+      }
+    },
     "deptMap": {
       "intro": "企业微信的部门结构和本地部门不是同一套，企业微信的部门编号在这里没有意义，除非先对应到一个本地部门。员工同步和补全员工部门都靠这个对应关系，没有对应的部门不会给员工任何部门。",
       "empty": "还没有企业微信部门的数据。先在“部门同步”里同步一次部门（可以全部驳回，这里只需要读到企业微信的部门清单）。",
@@ -4641,7 +4706,25 @@
         },
         "removeNote": {
           "department": "企业微信已不再列出此部门，批准后将移除该部门",
-          "employee": "企业微信已不再列出此员工，批准后仅解除企业微信绑定，员工本身保留"
+          "employee": "企业微信已不再列出此员工，批准后将该员工标记为离职（离职日期为处理当天），并解除企业微信绑定；员工记录保留"
+        },
+        "notSet": "未设置",
+        "unmappedDept": "未映射 (#{{id}})",
+        "yes": "是",
+        "no": "否",
+        "link": "关联",
+        "linkTitle": "关联到已有员工",
+        "linkHint": "企业微信里的「{{name}}」如果就是本系统里的某位员工，选中他：这条新增会转成他的“需确认”，核对完差异再通过。",
+        "linkPlaceholder": "搜索姓名或工号",
+        "linkConfirm": "关联",
+        "linked": "已关联，进入差异审核",
+        "linkNotFound": "没有匹配的员工",
+        "wecomStatus": {
+          "active": "已激活",
+          "disabled": "已禁用",
+          "notActivated": "未激活",
+          "quit": "退出企业",
+          "unknown": "未知"
         }
       },
       "triggerDepartments": "同步部门",
@@ -4713,6 +4796,8 @@
       "createSuccess": "创建成功",
       "updateSuccess": "更新成功",
       "deleteSuccess": "删除成功",
+      "wecomOn": "已设为同步企业微信",
+      "wecomOff": "已取消同步企业微信",
       "createError": "创建失败",
       "updateError": "更新失败",
       "deleteError": "删除失败",
@@ -4874,6 +4959,8 @@
       "export": "导出",
       "download": "下载文件",
       "approve": "通过",
+      "apply": "推送员工",
+      "link": "关联员工",
       "approve_all_new": "全部通过新增",
       "reject": "驳回",
       "restore": "恢复",
@@ -5329,6 +5416,8 @@
     "WECOM_APPROVAL_TYPE_INVALID": "审批类型不正确",
     "WECOM_CALLBACK_INVALID": "回调内容无效",
     "WECOM_CALLBACK_REJECTED": "回调校验失败",
+    "WECOM_CHANGE_NOT_LINKABLE": "只有待审核的新增员工可以关联到已有员工",
+    "WECOM_LINK_TARGET_NOT_FOUND": "要关联的员工不存在",
     "WECOM_CHANGE_ALREADY_REVIEWED": "该变更已处理",
     "WECOM_CHANGE_NOT_FOUND": "待审核变更不存在",
     "WECOM_DEPARTMENT_INVALID": "企业微信部门 {{id}} 无效",
@@ -5345,6 +5434,7 @@
     "WECOM_NOTIFICATION_TYPE_INVALID": "消息类型只能是文本、Markdown 或卡片",
     "WECOM_NO_SYNCED_COMPANY": "尚未配置企业微信同步的公司",
     "WECOM_SYNC_NO_DEPARTMENTS": "企业微信没有返回任何部门",
+    "WECOM_OUTBOUND_NO_SELECTION": "请先选择要推送的员工",
     "WECOM_SYNC_NO_MEMBERS": "企业微信没有返回任何成员，请检查应用的可见范围和通讯录权限",
     "WECOM_SYNC_RECORD_NOT_FOUND": "同步记录不存在",
     "WECOM_SYNC_TARGET_CHANGED": "提出变更后目标记录已改变，请重新同步",
@@ -5436,6 +5526,7 @@
       "emergency_contact": "紧急联系人",
       "emergency_phone": "紧急联系电话",
       "employee_id": "员工",
+      "employee_ids": "员工",
       "employee_no": "工号",
       "employee_no_next": "下一个工号",
       "employee_no_prefix": "工号前缀",
@@ -5746,6 +5837,7 @@
     "COMPANY_OFFER_PAYROLL_BANK_TOO_LONG": "工资卡开户银行不能超过 64 个字符",
     "COMPANY_OFFER_VALID_DAYS_INVALID": "Offer 有效天数必须在 1 到 90 之间",
     "COMPANY_VERSION_CONFLICT": "公司资料已被其他操作更新，请刷新后重试",
+    "COMPANY_WECOM_SYNC_REQUIRED": "请提供是否同步企业微信",
     "WORKPLACE_OFFER_SALARY_STRUCTURE_TOO_LONG": "Offer 默认薪资结构不能超过 500 个字符",
     "WORKPLACE_OFFER_SOCIAL_INSURANCE_TOO_LONG": "Offer 默认社保公积金说明不能超过 1000 个字符"
   },

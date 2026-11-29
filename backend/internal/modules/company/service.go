@@ -27,9 +27,11 @@ var (
 	ErrValidDaysInvalid   = apperrors.Def(http.StatusBadRequest, "COMPANY_OFFER_VALID_DAYS_INVALID", "Offer 有效天数必须在 1 到 90 之间").With("min", 1, "max", maxValidDays)
 	ErrVersionConflict    = apperrors.Def(http.StatusConflict, "COMPANY_VERSION_CONFLICT", "公司资料已被其他操作更新，请刷新后重试")
 	ErrInactiveNotDefault = apperrors.Def(http.StatusConflict, "COMPANY_INACTIVE_NOT_DEFAULT", "停用公司不能设为默认")
-	ErrDefaultNotDisable  = apperrors.Def(http.StatusConflict, "COMPANY_DEFAULT_NOT_DISABLE", "请先切换默认公司，再停用当前默认公司")
-	ErrIsDefault          = apperrors.Def(http.StatusConflict, "COMPANY_IS_DEFAULT", "默认公司不能删除")
-	ErrHasOffers          = apperrors.Def(http.StatusConflict, "COMPANY_HAS_OFFERS", "已被 Offer 引用的公司不能删除")
+	// ErrWeComSyncedRequired: the switch in the company list sent no value.
+	ErrWeComSyncedRequired = apperrors.Def(http.StatusBadRequest, "COMPANY_WECOM_SYNC_REQUIRED", "请提供是否同步企业微信")
+	ErrDefaultNotDisable   = apperrors.Def(http.StatusConflict, "COMPANY_DEFAULT_NOT_DISABLE", "请先切换默认公司，再停用当前默认公司")
+	ErrIsDefault           = apperrors.Def(http.StatusConflict, "COMPANY_IS_DEFAULT", "默认公司不能删除")
+	ErrHasOffers           = apperrors.Def(http.StatusConflict, "COMPANY_HAS_OFFERS", "已被 Offer 引用的公司不能删除")
 	// ErrEmployeeNoExhausted: every number the generator tried is taken (see NextFreeEmployeeNo).
 	ErrEmployeeNoExhausted = apperrors.Def(http.StatusConflict, "COMPANY_EMPLOYEE_NO_EXHAUSTED", "找不到可用的工号，请调整工号规则")
 )
@@ -75,6 +77,12 @@ func (s *Service) Delete(ctx context.Context, id int) error { return s.repo.Dele
 // SetDefault makes the company the one offers start from; a disabled company cannot be.
 func (s *Service) SetDefault(ctx context.Context, id int) (*Company, error) {
 	return s.repo.SetDefault(ctx, id)
+}
+
+// SetWeComSynced marks (or unmarks) the company whose employees WeCom mirrors. Only one company is marked at a time:
+// marking another one clears it, and the outbound push takes its employees from the marked company only.
+func (s *Service) SetWeComSynced(ctx context.Context, id int, synced bool) (*Company, error) {
+	return s.repo.SetWeComSynced(ctx, id, synced)
 }
 
 // SetActive enables or disables issuing offers in the company's name; the default company cannot be disabled.

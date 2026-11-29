@@ -23,6 +23,7 @@ type Handler struct {
 	calendarService     *CalendarService
 	notificationService *NotificationService
 	orgSyncService      *OrgSyncService
+	outboundService     *OutboundService
 }
 
 func NewHandler(
@@ -30,12 +31,14 @@ func NewHandler(
 	calendarService *CalendarService,
 	notificationService *NotificationService,
 	orgSyncService *OrgSyncService,
+	outboundService *OutboundService,
 ) *Handler {
 	return &Handler{
 		approvalService:     approvalService,
 		calendarService:     calendarService,
 		notificationService: notificationService,
 		orgSyncService:      orgSyncService,
+		outboundService:     outboundService,
 	}
 }
 
@@ -93,10 +96,18 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup, rbacMiddleware *auth.RBACMi
 		sync.POST("/departments", syncDepartments, h.SyncDepartments)
 		sync.POST("/employees", syncEmployees, h.SyncEmployees)
 
+		// What pushing the local employees into the WeCom address book would change. Read-only: it computes the review
+		// list and writes nothing.
+		sync.GET("/outbound/preview", syncEmployees, h.PreviewOutboundEmployees)
+		// Writing the selected employees into the address book. The diff is recomputed before anything is written.
+		sync.POST("/outbound/apply", syncEmployees, h.ApplyOutboundEmployees)
+
 		sync.GET("/pending", syncAny, h.ListPendingChanges)
 		sync.GET("/pending/:id", syncAny, h.GetPendingChange)
 		sync.POST("/pending/:id/approve", syncAny, h.ApprovePendingChange)
 		sync.POST("/pending/:id/reject", syncAny, h.RejectPendingChange)
+		// "This new member is somebody we already have": the create becomes a review of that employee.
+		sync.POST("/pending/:id/link", syncAny, h.LinkPendingChange)
 		sync.POST("/pending/approve-all-new", syncAny, h.ApproveAllNew)
 
 		// Which local department each WeCom department stands for, and giving the employees who have no
@@ -123,6 +134,40 @@ func (h *Handler) SyncStatus(c *gin.Context) {
 		return
 	}
 	response.OK(c, status)
+}
+
+// PreviewOutboundEmployees reports what pushing the local employees into the WeCom address book would change. It is
+// read-only: the review list is computed from the WeCom directory and the local records, nothing is written.
+func (h *Handler) PreviewOutboundEmployees(c *gin.Context) {
+	preview, err := h.outboundService.PreviewEmployees(c.Request.Context())
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+	response.OK(c, preview)
+}
+
+// outboundApplyRequest is the selection a reviewer confirmed: the employees to write into WeCom. There is no size
+// limit: WeCom has none, and every employee is written by its own call. A very large selection is the page's problem
+// (it sends the selection in batches so that one request does not outlast the gateway), not the API's.
+type outboundApplyRequest struct {
+	EmployeeIDs []int `json:"employee_ids" binding:"required,min=1,dive,gt=0"`
+}
+
+// ApplyOutboundEmployees writes the selected employees into the WeCom address book. The diff is recomputed first, and
+// each employee is reported on its own: one refusal does not stop the rest.
+func (h *Handler) ApplyOutboundEmployees(c *gin.Context) {
+	var req outboundApplyRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Error(c, ErrOutboundNoSelection)
+		return
+	}
+	result, err := h.outboundService.ApplyEmployees(c.Request.Context(), req.EmployeeIDs)
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+	response.OK(c, result)
 }
 
 // allowedEntityTypes lists the staged-change types the current user may see and decide.
@@ -614,6 +659,33 @@ func (h *Handler) ApprovePendingChange(c *gin.Context) {
 	}
 
 	response.OK(c, gin.H{"id": id, "status": "approved"})
+}
+
+// LinkPendingChange handles POST /sync/pending/:id/link {"employee_id": N}: the reviewer says a staged new member is
+// an existing local employee, so it is reviewed (and approved) as that employee instead of creating a new record.
+func (h *Handler) LinkPendingChange(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		response.Error(c, apperrors.Param("id"))
+		return
+	}
+	if !h.canHandleChange(c, id) {
+		response.Error(c, ErrChangeNotFound)
+		return
+	}
+	var req struct {
+		EmployeeID int `json:"employee_id" binding:"required,gt=0"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BindError(c, err)
+		return
+	}
+	change, err := h.orgSyncService.LinkEmployeeChange(c.Request.Context(), id, req.EmployeeID)
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+	response.OK(c, change)
 }
 
 func (h *Handler) RejectPendingChange(c *gin.Context) {

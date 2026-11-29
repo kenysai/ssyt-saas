@@ -32,6 +32,7 @@ type writeCase struct {
 // so there is nothing over-long to send.
 var noStringInput = map[string]string{
 	"PUT /api/departments/reorder":                  "ids and orders",
+	"PUT /api/companies/:id/wecom-synced":           "a boolean",
 	"PUT /api/departments/:id/move":                 "ids",
 	"POST /api/candidates/trash/restore":            "ids",
 	"POST /api/candidates/:id/restore":              "no body",
@@ -43,8 +44,10 @@ var noStringInput = map[string]string{
 	"PUT /api/wecom/calendar/events/:id/complete":   "no body",
 	"POST /api/wecom/calendar/events/:id/attendees": "an employee id",
 	"POST /api/wecom/sync/departments":              "no body",
+	"POST /api/wecom/sync/outbound/apply":           "employee ids",
 	"POST /api/wecom/sync/employees":                "no body",
 	"POST /api/wecom/sync/pending/:id/approve":      "no body",
+	"POST /api/wecom/sync/pending/:id/link":         "an employee id",
 	"POST /api/wecom/sync/pending/:id/reject":       "no body",
 	"POST /api/wecom/sync/pending/approve-all-new":  "a sync record id",
 	"PUT /api/wecom/sync/department-map":            "ids",

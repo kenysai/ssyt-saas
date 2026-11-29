@@ -13,8 +13,10 @@
 #                    ("ratelimit:*") are cleared by `up`: they outlive a run, and a suite that spends the 20 wrong
 #                    guesses of the offer link would make a second run within the hour fail with 429 for no reason.
 #                    REDIS_CONTAINER (default dgt-redis) is the container those counters are cleared through.
-#   WeCom keys are overridden with dummies, so the test backend can never call external services. TypeSafe is the
-#   fake TypeSafe program (backend/cmd/faketypesafe) that `up` starts beside it on http://127.0.0.1:38170
+#   WeCom keys are overridden with dummies and WECOM_API_BASE_URL points at the fake address book
+#   (backend/cmd/fakewecom) that `up` starts beside it on http://127.0.0.1:38160 (TEST_FAKE_WECOM_PORT; slot N: 38160+N),
+#   so no E2E test reaches a real WeCom: scriptable from E2E specs through e2e/fake-wecom.ts.
+#   TypeSafe is the fake TypeSafe program (backend/cmd/faketypesafe) that `up` starts beside it on http://127.0.0.1:38170
 #   (TEST_FAKE_TS_PORT; slot N: 38170+N), with a made-up key: scriptable from E2E specs through e2e/fake-typesafe.ts.
 #   The AI provider (AI_BASE_URL) is the fake AI program (backend/cmd/fakeai) that `up` starts beside it on
 #   http://127.0.0.1:38190 (TEST_FAKE_AI_PORT; slot N: 38190+N): scriptable from E2E specs through e2e/fake-ai.ts.
@@ -23,7 +25,8 @@
 #   Files: .local/test-backend.pid, .local/test-backend.log, .local/test-backend-bin, .local/test-uploads,
 #          .local/test-exports (report exports; the default <tmp>/dgt-report-exports is the dev backend's),
 #          .local/test-fakeai.pid, .local/test-fakeai.log, .local/test-fakeai-bin,
-#          .local/test-faketypesafe.pid, .local/test-faketypesafe.log, .local/test-faketypesafe-bin
+#          .local/test-faketypesafe.pid, .local/test-faketypesafe.log, .local/test-faketypesafe-bin,
+#          .local/test-fakewecom.pid, .local/test-fakewecom.log, .local/test-fakewecom-bin
 #          (slot N: under .local/test-slot-N/)
 # Prereq: `scripts/test-db.sh reset` (or `make test-db`). Never touches port 38010.
 set -euo pipefail
@@ -34,6 +37,7 @@ PIDFILE="$LOCAL/test-backend.pid"; LOG="$LOCAL/test-backend.log"
 PORT="$TEST_BACKEND_PORT"
 AI_PIDFILE="$LOCAL/test-fakeai.pid"; AI_LOG="$LOCAL/test-fakeai.log"; AI_PORT="$TEST_FAKE_AI_PORT"
 TS_PIDFILE="$LOCAL/test-faketypesafe.pid"; TS_LOG="$LOCAL/test-faketypesafe.log"; TS_PORT="$TEST_FAKE_TS_PORT"
+WC_PIDFILE="$LOCAL/test-fakewecom.pid"; WC_LOG="$LOCAL/test-fakewecom.log"; WC_PORT="$TEST_FAKE_WECOM_PORT"
 [ "$PORT" = "38010" ] && { echo "refusing port 38010 (dev backend)" >&2; exit 1; }
 
 # A port that something answers on is taken by another process (another slot's backend, the dev backend, a stale
@@ -71,6 +75,18 @@ start_fake_ts() {
   done
   echo "timeout waiting for the fake TypeSafe on :$TS_PORT; see $TS_LOG" >&2; exit 1
 }
+# The fake WeCom address book is (re)started with the backend for the same reason.
+start_fake_wecom() {
+  stop_pid "$WC_PIDFILE" >/dev/null
+  nohup "$LOCAL/test-fakewecom-bin" -addr "127.0.0.1:$WC_PORT" >"$WC_LOG" 2>&1 &
+  echo $! >"$WC_PIDFILE"
+  for _ in $(seq 1 40); do
+    if curl -fsS "http://127.0.0.1:$WC_PORT/__fake/state" >/dev/null 2>&1; then return; fi
+    kill -0 "$(cat "$WC_PIDFILE")" 2>/dev/null || { echo "fake WeCom exited; see $WC_LOG" >&2; tail -20 "$WC_LOG" >&2; exit 1; }
+    sleep 0.25
+  done
+  echo "timeout waiting for the fake WeCom on :$WC_PORT; see $WC_LOG" >&2; exit 1
+}
 # stop ONLY the process whose pid this script wrote
 stop_pid() { if [ -f "$1" ]; then kill "$(cat "$1")" 2>/dev/null || true; rm -f "$1"; fi; }
 
@@ -95,16 +111,19 @@ up() {
   require_free_port "$PORT" "the test backend"
   require_free_port "$AI_PORT" "the fake AI"
   require_free_port "$TS_PORT" "the fake TypeSafe"
+  require_free_port "$WC_PORT" "the fake WeCom"
   local url="${TEST_DATABASE_URL:-$("$ROOT/scripts/test-db.sh" url | sed -n 's/^TEST_DATABASE_URL=//p')}"
-  (cd "$ROOT/backend" && go build -o "$LOCAL/test-backend-bin" ./cmd/server && go build -o "$LOCAL/test-fakeai-bin" ./cmd/fakeai && go build -o "$LOCAL/test-faketypesafe-bin" ./cmd/faketypesafe)
+  (cd "$ROOT/backend" && go build -o "$LOCAL/test-backend-bin" ./cmd/server && go build -o "$LOCAL/test-fakeai-bin" ./cmd/fakeai && go build -o "$LOCAL/test-faketypesafe-bin" ./cmd/faketypesafe && go build -o "$LOCAL/test-fakewecom-bin" ./cmd/fakewecom)
   start_fake_ai
   start_fake_ts
+  start_fake_wecom
   # NB: no `&&` before the backgrounded command, otherwise $! is the wrapper subshell, not the server
   cd "$ROOT/backend"
   env DATABASE_URL="$url" APP_ENV=development APP_PORT="$PORT" \
     REDIS_URL="$TEST_REDIS_URL" \
     JWT_SECRET_KEY="test-jwt-secret" CORS_ALLOWED_ORIGINS="*" \
-    WECOM_CORP_ID=test-corp WECOM_SECRET=test-secret WECOM_AGENT_ID=1 WECOM_TOKEN= WECOM_ENCODING_AES_KEY= \
+    WECOM_CORP_ID=test-corp WECOM_SECRET=test-secret WECOM_CONTACTS_SECRET=test-contact-secret WECOM_AGENT_ID=1 WECOM_TOKEN= WECOM_ENCODING_AES_KEY= \
+    WECOM_API_BASE_URL="http://127.0.0.1:$WC_PORT" \
     AI_API_KEY=fake-ai-key AI_BASE_URL="http://127.0.0.1:$AI_PORT" AI_MODEL=fake-model TYPESAFE_API_KEY=fake-ts-key TYPESAFE_BASE_URL="http://127.0.0.1:$TS_PORT/v1" TYPESAFE_MODEL=fake-model STORAGE_BASE_DIR="$LOCAL/test-uploads" REPORT_EXPORT_DIR="$LOCAL/test-exports" \
     SETTLEMENT_LAUNCH_MONTH=2023-01 \
     nohup "$LOCAL/test-backend-bin" >"$LOG" 2>&1 &
@@ -119,9 +138,10 @@ up() {
 down() {
   stop_pid "$AI_PIDFILE"
   stop_pid "$TS_PIDFILE"
+  stop_pid "$WC_PIDFILE"
   if [ -f "$PIDFILE" ]; then
     kill "$(cat "$PIDFILE")" 2>/dev/null || true
     rm -f "$PIDFILE"; echo "test backend stopped"
   else echo "not running"; fi
 }
-case "${1:-}" in up) up ;; down) down ;; *) sed -n 2,23p "$0"; exit 1 ;; esac
+case "${1:-}" in up) up ;; down) down ;; *) sed -n 2,31p "$0"; exit 1 ;; esac

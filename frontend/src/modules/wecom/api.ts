@@ -179,6 +179,71 @@ export interface PendingChangeListResponse {
   department_names?: Record<string, string>
   local_department_names?: Record<string, string>
   local_employee_names?: Record<string, string>
+  // WeCom department id -> the local department it is mapped to; a WeCom department missing from it has no local
+  // counterpart yet, so approving will not put anyone in it.
+  wx_department_map?: Record<string, string>
+}
+
+// Outbound push (this system -> WeCom address book). The preview compares local employees with the members WeCom
+// returned; the apply writes the selected ones. Nobody is created twice: an employee whose userid is already in WeCom
+// is an update.
+export type OutboundAction = 'create' | 'update' | 'archive'
+
+export interface OutboundChange {
+  field: string
+  from: string
+  to: string
+}
+
+export interface OutboundItem {
+  action: OutboundAction
+  employee_id: number
+  employee_no: string
+  name: string
+  wecom_userid: string
+  wx_department_ids: number[] | null
+  main_department_id: number
+  changes: OutboundChange[] | null
+  problems: string[] | null
+}
+
+export interface OutboundSummary {
+  wecom_members: number
+  local_employees: number
+  create: number
+  update: number
+  archive: number
+  unchanged: number
+  with_problems: number
+  wecom_only: number
+  read_failures: number
+}
+
+export interface OutboundPreview {
+  generated_at?: string
+  summary: OutboundSummary
+  problems: string[] | null
+  department_names: Record<string, string> | null
+  items: OutboundItem[] | null
+}
+
+export type OutboundApplyStatus = 'applied' | 'failed' | 'refused' | 'skipped'
+
+export interface OutboundApplyItem {
+  employee_id: number
+  employee_no: string
+  action: string
+  status: OutboundApplyStatus
+  wecom_userid: string
+  message: string
+}
+
+export interface OutboundApplyResult {
+  applied: number
+  failed: number
+  refused: number
+  skipped: number
+  results: OutboundApplyItem[]
 }
 
 // API
@@ -394,6 +459,11 @@ export const wecomApi = {
       return apiClient.post(`/api/wecom/sync/pending/${id}/reject`) as Promise<ApiResponse<{ id: number; status: string }>>
     },
 
+    // A staged "new member" that is really an existing local employee: reviewed (and approved) as that employee.
+    linkPending: async (id: number, employeeId: number): Promise<ApiResponse<PendingChange>> => {
+      return apiClient.post(`/api/wecom/sync/pending/${id}/link`, { employee_id: employeeId }) as Promise<ApiResponse<PendingChange>>
+    },
+
     approveAllNew: async (syncRecordId: number): Promise<ApiResponse<{ synced_record_id: number; applied: number }>> => {
       return apiClient.post('/api/wecom/sync/pending/approve-all-new', { sync_record_id: syncRecordId }) as Promise<ApiResponse<{ synced_record_id: number; applied: number }>>
     },
@@ -422,6 +492,16 @@ export const wecomApi = {
 
     applyEmployeeDepartments: async (): Promise<ApiResponse<FillSummary>> => {
       return apiClient.post('/api/wecom/sync/department-map/employees') as Promise<ApiResponse<FillSummary>>
+    },
+
+    // What pushing the local employees into the WeCom address book would change. Reads only.
+    previewOutbound: async (): Promise<ApiResponse<OutboundPreview>> => {
+      return apiClient.get('/api/wecom/sync/outbound/preview') as Promise<ApiResponse<OutboundPreview>>
+    },
+
+    // Writes the selected employees. The server recomputes the diff first; no size limit on the selection.
+    applyOutbound: async (employeeIds: number[]): Promise<ApiResponse<OutboundApplyResult>> => {
+      return apiClient.post('/api/wecom/sync/outbound/apply', { employee_ids: employeeIds }) as Promise<ApiResponse<OutboundApplyResult>>
     },
   },
 }

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Alert, Button, Tag, Tooltip } from 'antd'
+import { Alert, Button, Modal, Select, Tag, Tooltip } from 'antd'
 import { ApproveAllIcon, ApproveIcon, RefreshIcon, RejectIcon, SyncIcon } from '@/ui/icons'
 import type { ColumnDef, RowSelection, SortModel } from '@/components/table/types'
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
@@ -11,6 +11,7 @@ import { FilterSelect } from '@/components/antd/FilterControls'
 import { useAuthStore } from '@/store/authStore'
 import { Box, Text } from '@/ui'
 import { wecomApi, PendingChange, PendingChangeStatus, SyncRecord } from '../api'
+import { employeeApi } from '@/modules/employee/api'
 import { apiErrorMessage } from '@/utils/apiError'
 import { sortParams } from '@/utils/tableSort'
 import { listJoin } from '@/utils/list'
@@ -35,105 +36,138 @@ const changeColor = (type: string) => (type === 'create' ? 'success' : type === 
 // A column of lines that each keep to one line (MUI's `Stack spacing`).
 const LINES = { display: 'flex', flexDirection: 'column', gap: 0.25, py: 0.25, overflow: 'hidden' }
 
-// Format a single field value in a pending change using department/employee name lookups.
-function formatDiffValue(
-  field: string,
-  val: unknown,
-  wxDeptNames: Record<string, string>,
-  localDeptNames: Record<string, string>,
-  t: (key: string, opts?: Record<string, unknown>) => string,
-): string {
-  if (val === undefined || val === null || val === '') return '—'
+// WeCom answers its own key for a value while the diff names the local column; these are the same value under two
+// names, and reading only the local one is what made the review show "主部门: — → —".
+const WECOM_TO_LOCAL_FIELD: Record<string, string> = { main_department_id: 'main_department', wecom_status: 'status' }
+const wecomValueOf = (field: string, proposed: Record<string, unknown>) =>
+  field in WECOM_TO_LOCAL_FIELD ? proposed[WECOM_TO_LOCAL_FIELD[field]] : proposed[field]
 
-  const resolveDept = (raw: unknown): string => {
-    const k = String(raw)
-    if (k === '0' || k === '') return '—'
-    const name = wxDeptNames[k] || localDeptNames[k]
-    return name ? `${name} (#${k})` : `#${k}`
-  }
+// Which employment state a WeCom status code means.
+const WECOM_STATUS_KEY: Record<string, string> = { '1': 'active', '2': 'disabled', '4': 'notActivated', '5': 'quit' }
 
-  if (field === 'main_department_id' || field === 'wx_parent_id' || field === 'parentid' || field === 'parent_id') {
-    return resolveDept(val)
-  }
-  if (field === 'department' || field === 'is_leader_in_dept') {
-    if (Array.isArray(val)) {
-      if (val.length === 0) return '—'
-      if (field === 'department') {
-        return listJoin(val.map(resolveDept))
-      }
-      return listJoin(val)
-    }
-    return resolveDept(val)
-  }
+interface ReviewFormat {
+  wxNames: Record<string, string> // WeCom department id -> the path WeCom gives it
+  wxLocal: Record<string, string> // WeCom department id -> the local department it is mapped to
+  localNames: Record<string, string> // local department id -> its path
+  t: (key: string, opts?: Record<string, unknown>) => string
+}
+
+// A department on the WeCom side: the local path it is mapped to, else the name WeCom has for it, else 未映射.
+function wecomDeptLabel(raw: unknown, f: ReviewFormat): string {
+  const id = String(raw ?? '')
+  if (!id || id === '0') return f.t('wecom.sync.review.notSet')
+  if (f.wxLocal[id]) return `${f.wxLocal[id]} (#${id})`
+  if (f.wxNames[id]) return `${f.wxNames[id]} (#${id})`
+  return f.t('wecom.sync.review.unmappedDept', { id })
+}
+
+// A department on the local side: its path, else its id.
+function localDeptLabel(raw: unknown, f: ReviewFormat): string {
+  const id = String(raw ?? '')
+  if (!id || id === '0') return f.t('wecom.sync.review.notSet')
+  const name = f.localNames[id]
+  return name ? `${name} (#${id})` : `#${id}`
+}
+
+function statusLabel(raw: unknown, f: ReviewFormat): string {
+  const key = WECOM_STATUS_KEY[String(raw ?? '')]
+  return key ? f.t(`wecom.sync.review.wecomStatus.${key}`) : f.t('wecom.sync.review.wecomStatus.unknown')
+}
+
+function yesNo(raw: unknown, f: ReviewFormat): string {
+  if (raw === undefined || raw === null || raw === '') return f.t('wecom.sync.review.notSet')
+  const on = raw === true || raw === 1 || raw === '1' || raw === 'true'
+  return on ? f.t('wecom.sync.review.yes') : f.t('wecom.sync.review.no')
+}
+
+function plainValue(field: string, val: unknown, f: ReviewFormat): string {
+  if (val === undefined || val === null || val === '') return f.t('wecom.sync.review.notSet')
   if (field === 'gender') {
-    if (val === 'male' || val === '1' || val === 1) return t('common.gender.male', { defaultValue: '男' })
-    if (val === 'female' || val === '2' || val === 2) return t('common.gender.female', { defaultValue: '女' })
+    if (val === 'male' || val === '1' || val === 1) return f.t('common.gender.male', { defaultValue: '男' })
+    if (val === 'female' || val === '2' || val === 2) return f.t('common.gender.female', { defaultValue: '女' })
     return String(val)
   }
-  if (Array.isArray(val)) {
-    return val.length ? listJoin(val) : '—'
-  }
+  if (Array.isArray(val)) return val.length ? listJoin(val.map(String)) : f.t('wecom.sync.review.notSet')
   return String(val)
 }
 
+// The two sides of one diff field. The local side reads the local record; the WeCom side reads WeCom's own key for
+// the same value, and every department id is named, so "主部门" and "部门" say where each side has the person.
+function localFieldValue(field: string, current: Record<string, unknown>, f: ReviewFormat): string {
+  switch (field) {
+    case 'department':
+      if (Array.isArray(current.department_names) && current.department_names.length) {
+        return listJoin(current.department_names.map(String))
+      }
+      if (Array.isArray(current.department) && current.department.length) {
+        return listJoin(current.department.map((id) => localDeptLabel(id, f)))
+      }
+      return f.t('wecom.sync.review.notSet')
+    // The local column stores the WeCom main department id, so both sides speak the same id space.
+    case 'main_department_id': return wecomDeptLabel(current.main_department_id, f)
+    case 'wecom_status': return statusLabel(current.wecom_status, f)
+    case 'hide_mobile': return yesNo(current.hide_mobile, f)
+    default: return plainValue(field, current[field], f)
+  }
+}
+
+function wecomFieldValue(field: string, proposed: Record<string, unknown>, f: ReviewFormat): string {
+  switch (field) {
+    case 'department': {
+      const ids = Array.isArray(proposed.department) ? proposed.department : []
+      return ids.length ? listJoin(ids.map((id) => wecomDeptLabel(id, f))) : f.t('wecom.sync.review.notSet')
+    }
+    case 'main_department_id': return wecomDeptLabel(proposed.main_department, f)
+    case 'wecom_status': return statusLabel(proposed.status, f)
+    case 'hide_mobile': return yesNo(proposed.hide_mobile, f)
+    default: return plainValue(field, wecomValueOf(field, proposed), f)
+  }
+}
+
 // Renders the reviewable fields of a staged change as a readable summary.
-function renderSummary(
-  change: PendingChange,
-  wxDeptNames: Record<string, string>,
-  localDeptNames: Record<string, string>,
-  t: (key: string, opts?: Record<string, unknown>) => string,
-) {
+function renderSummary(change: PendingChange, f: ReviewFormat) {
   const proposed = change.proposed_data ?? {}
   const current = change.current_data ?? {}
   return change.diff_fields
-    .filter((f) => f !== 'wecom_userid')
-    .map((f) => {
-      const label = t(`wecom.sync.review.field.${f}`, { defaultValue: f })
-      const localStr = formatDiffValue(f, current[f], wxDeptNames, localDeptNames, t)
-      const remoteStr = formatDiffValue(f, proposed[f], wxDeptNames, localDeptNames, t)
-      return { field: f, label, local: localStr, remote: remoteStr }
-    })
+    .filter((field) => field !== 'wecom_userid')
+    .map((field) => ({
+      field,
+      label: f.t(`wecom.sync.review.field.${field}`, { defaultValue: field }),
+      local: localFieldValue(field, current, f),
+      remote: wecomFieldValue(field, proposed, f),
+    }))
 }
 
 // Renders a human-readable summary for a newly staged ('create') record.
-function renderCreateSummary(
-  change: PendingChange,
-  wxDeptNames: Record<string, string>,
-  localDeptNames: Record<string, string>,
-  t: (key: string, opts?: Record<string, unknown>) => string,
-): string {
+function renderCreateSummary(change: PendingChange, f: ReviewFormat): string {
   const p = change.proposed_data ?? {}
   if (change.entity_type === 'department') {
     const parts: string[] = []
     const parentId = p.parentid ?? p.wx_parent_id
     if (parentId !== undefined && parentId !== null && String(parentId) !== '0') {
-      const parentName = wxDeptNames[String(parentId)] || localDeptNames[String(parentId)]
-      parts.push(`${t('wecom.sync.review.field.wx_parent_id', { defaultValue: '上级部门' })}: ${parentName ? `${parentName} (#${parentId})` : `#${parentId}`}`)
+      parts.push(`${f.t('wecom.sync.review.field.wx_parent_id', { defaultValue: '上级部门' })}: ${wecomDeptLabel(parentId, f)}`)
     }
     const leaders = Array.isArray(p.department_leader) ? p.department_leader : []
     if (leaders.length > 0) {
-      parts.push(`${t('wecom.sync.review.field.department_leader', { defaultValue: '部门负责人' })}: ${listJoin(leaders)}`)
+      parts.push(`${f.t('wecom.sync.review.field.department_leader', { defaultValue: '部门负责人' })}: ${listJoin(leaders)}`)
     }
     return parts.length > 0
-      ? `${t('wecom.sync.review.newRecord')}（${parts.join(' · ')}）`
-      : t('wecom.sync.review.newRecord')
+      ? `${f.t('wecom.sync.review.newRecord')}（${parts.join(' · ')}）`
+      : f.t('wecom.sync.review.newRecord')
   }
   const parts: string[] = []
-  const mainDept = p.main_department ?? p.main_department_id
-  if (mainDept) {
-    const deptName = wxDeptNames[String(mainDept)] || localDeptNames[String(mainDept)]
-    parts.push(`${t('wecom.sync.review.field.main_department_id', { defaultValue: '主部门' })}: ${deptName ? `${deptName} (#${mainDept})` : `#${mainDept}`}`)
-  } else if (Array.isArray(p.department) && p.department.length > 0) {
-    const d0 = String(p.department[0])
-    const deptName = wxDeptNames[d0] || localDeptNames[d0]
-    parts.push(`${t('wecom.sync.review.field.department', { defaultValue: '所属部门' })}: ${deptName ? `${deptName} (#${d0})` : `#${d0}`}`)
+  if (p.main_department) {
+    parts.push(`${f.t('wecom.sync.review.field.main_department_id', { defaultValue: '主部门' })}: ${wecomDeptLabel(p.main_department, f)}`)
+  }
+  if (Array.isArray(p.department) && p.department.length > 0) {
+    parts.push(`${f.t('wecom.sync.review.field.department', { defaultValue: '所属部门' })}: ${listJoin((p.department as unknown[]).map((id) => wecomDeptLabel(id, f)))}`)
   }
   if (p.position) {
-    parts.push(`${t('wecom.sync.review.field.position', { defaultValue: '岗位' })}: ${String(p.position)}`)
+    parts.push(`${f.t('wecom.sync.review.field.position', { defaultValue: '岗位' })}: ${String(p.position)}`)
   }
   return parts.length > 0
-    ? `${t('wecom.sync.review.newRecord')}（${parts.join(' · ')}）`
-    : t('wecom.sync.review.newRecord')
+    ? `${f.t('wecom.sync.review.newRecord')}（${parts.join(' · ')}）`
+    : f.t('wecom.sync.review.newRecord')
 }
 
 // Reviews and triggers the WeCom sync of ONE kind of record. Departments and employees are
@@ -148,6 +182,7 @@ export function SyncPanel({ entityType, embedded = false }: { entityType: SyncEn
   const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: DEFAULT_PAGE_SIZE })
   const [sortModel, setSortModel] = useState<SortModel>([])
   const [statusFilter, setStatusFilter] = useState<'' | PendingChangeStatus>('pending')
+  const [linkRow, setLinkRow] = useState<PendingChange | null>(null)
   const [selection, setSelection] = useState<RowSelection>({ type: 'include', ids: new Set() })
   const selectedIds = Array.from(selection.ids, Number)
   const clearSelection = () => setSelection({ type: 'include', ids: new Set() })
@@ -264,6 +299,8 @@ export function SyncPanel({ entityType, embedded = false }: { entityType: SyncEn
   const wxDeptNames = data?.success ? (data.data.department_names ?? {}) : {}
   const localDeptNames = data?.success ? (data.data.local_department_names ?? {}) : {}
   const localEmpNames = data?.success ? (data.data.local_employee_names ?? {}) : {}
+  const wxDeptMap = data?.success ? (data.data.wx_department_map ?? {}) : {}
+  const fmt: ReviewFormat = { wxNames: wxDeptNames, wxLocal: wxDeptMap, localNames: localDeptNames, t }
 
   // Without the permission for this kind there is nothing to show (admin passes automatically).
   if (!canSync) {
@@ -330,13 +367,13 @@ export function SyncPanel({ entityType, embedded = false }: { entityType: SyncEn
       field: 'summary', headerName: t('wecom.sync.review.differences'), flex: 1, minWidth: 300, sortable: false,
       renderCell: ({ row }: { row: PendingChange }) => {
         if (row.change_type === 'create') {
-          const text = renderCreateSummary(row, wxDeptNames, localDeptNames, t)
+          const text = renderCreateSummary(row, fmt)
           return <Text variant="body2" color="text.secondary" noWrap title={text}>{text}</Text>
         }
         if (row.change_type === 'remove') {
           return <Text variant="body2" color="error.main">{t(`wecom.sync.review.removeNote.${row.entity_type}`)}</Text>
         }
-        const diffs = renderSummary(row, wxDeptNames, localDeptNames, t)
+        const diffs = renderSummary(row, fmt)
         if (diffs.length === 0) {
           return <Text variant="body2" color="text.secondary">{t('wecom.sync.review.noDiff')}</Text>
         }
@@ -364,12 +401,18 @@ export function SyncPanel({ entityType, embedded = false }: { entityType: SyncEn
       ),
     },
     {
-      field: 'actions', headerName: t('common.label.actions'), width: 120, sortable: false,
+      field: 'actions', headerName: t('common.label.actions'), width: 210, sortable: false,
       renderCell: ({ row }: { row: PendingChange }) => (
         row.status !== 'pending' ? (
           <Text variant="caption" color="text.secondary">{t('wecom.sync.review.reviewed')}</Text>
         ) : (
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+            {/* A new member may be somebody this system already has: point the create at that employee before approving. */}
+            {row.entity_type === 'employee' && row.change_type === 'create' && (
+              <Button size="small" onClick={() => setLinkRow(row)}>
+                {t('wecom.sync.review.link')}
+              </Button>
+            )}
             <Button size="small" color="green" variant="solid"
               icon={<ApproveIcon aria-hidden />}
               disabled={approveMutation.isPending}
@@ -444,6 +487,13 @@ export function SyncPanel({ entityType, embedded = false }: { entityType: SyncEn
 
   const body = (
     <>
+      {linkRow && (
+        <LinkEmployeeDialog
+          change={linkRow}
+          onClose={() => setLinkRow(null)}
+          onDone={() => { setLinkRow(null); invalidate() }}
+        />
+      )}
       {departmentsNotLinked && (
         <Alert type="warning" showIcon title={t('wecom.sync.departmentsFirst')} style={{ marginBottom: 16, flexShrink: 0 }} />
       )}
@@ -494,6 +544,61 @@ export function SyncPanel({ entityType, embedded = false }: { entityType: SyncEn
     <ListPageShell actions={actions} filters={filters} selectionBar={selectionBar}>
       {body}
     </ListPageShell>
+  )
+}
+
+
+// The reviewer says a staged new member is an employee this system already has: pick them, then the create turns into
+// that employee's "需确认" (the fields and departments are reviewed as usual) and the link is written on approval.
+function LinkEmployeeDialog({ change, onClose, onDone }: { change: PendingChange; onClose: () => void; onDone: () => void }) {
+  const { t } = useTranslation()
+  const toast = useToast()
+  const [query, setQuery] = useState('')
+  const [employeeId, setEmployeeId] = useState<number | null>(null)
+  const { data, isFetching } = useQuery({
+    queryKey: ['employee-options', query],
+    queryFn: () => employeeApi.options({ name: query.trim(), limit: 20 }),
+  })
+  const options = (data?.success ? data.data : []).map((e) => ({
+    value: e.id,
+    label: [e.name, e.employee_no && `（${e.employee_no}）`, e.department_name && ` · ${e.department_name}`].filter(Boolean).join(''),
+  }))
+  const link = useMutation({
+    mutationFn: () => wecomApi.sync.linkPending(change.id, employeeId as number),
+    onSuccess: () => {
+      toast.success(t('wecom.sync.review.linked'))
+      onDone()
+    },
+    onError: (err: unknown) => toast.error(apiErrorMessage(err, t('common.toast.actionFailed'))),
+  })
+
+  return (
+    <Modal
+      open
+      title={t('wecom.sync.review.linkTitle')}
+      okText={t('wecom.sync.review.linkConfirm')}
+      cancelText={t('common.action.cancel')}
+      okButtonProps={{ disabled: !employeeId }}
+      confirmLoading={link.isPending}
+      onOk={() => link.mutate()}
+      onCancel={onClose}
+      destroyOnHidden
+    >
+      <Text variant="body2" color="text.secondary" component="div">{t('wecom.sync.review.linkHint', { name: String(change.proposed_data?.name ?? change.wecom_id) })}</Text>
+      <Select
+        showSearch
+        filterOption={false}
+        value={employeeId}
+        onChange={setEmployeeId}
+        onSearch={setQuery}
+        loading={isFetching}
+        options={options}
+        placeholder={t('wecom.sync.review.linkPlaceholder')}
+        notFoundContent={t('wecom.sync.review.linkNotFound')}
+        aria-label={t('wecom.sync.review.linkPlaceholder')}
+        style={{ width: '100%', marginTop: 12 }}
+      />
+    </Modal>
   )
 }
 

@@ -26,6 +26,10 @@ var (
 	ErrSyncRecordNotFound       = apperrors.Def(http.StatusNotFound, "WECOM_SYNC_RECORD_NOT_FOUND", "同步记录不存在")
 	ErrChangeNotFound           = apperrors.Def(http.StatusNotFound, "WECOM_CHANGE_NOT_FOUND", "待审核变更不存在")
 	ErrChangeReviewed           = apperrors.Def(http.StatusConflict, "WECOM_CHANGE_ALREADY_REVIEWED", "该变更已处理")
+	// ErrChangeNotLinkable: only a staged "new member" can be pointed at an existing employee.
+	ErrChangeNotLinkable = apperrors.Def(http.StatusConflict, "WECOM_CHANGE_NOT_LINKABLE", "只有待审核的新增员工可以关联到已有员工")
+	// ErrLinkTargetNotFound: the employee picked to link to does not exist (or was deleted).
+	ErrLinkTargetNotFound = apperrors.Def(http.StatusNotFound, "WECOM_LINK_TARGET_NOT_FOUND", "要关联的员工不存在")
 
 	// ErrSyncTargetDeleted: approving a staged change whose local department/employee was soft-deleted after
 	// staging. The change is left pending (the transaction rolls back) rather than reviving the deleted row.
@@ -37,6 +41,9 @@ var (
 	// WeCom record.
 	ErrSyncTargetTaken = apperrors.Def(http.StatusConflict, "WECOM_SYNC_TARGET_TAKEN", "目标记录已关联其他企业微信记录")
 	ErrNoSyncedCompany = apperrors.Def(http.StatusConflict, "WECOM_NO_SYNCED_COMPANY", "尚未配置企业微信同步的公司")
+
+	// ErrOutboundNoSelection: an apply request without employees (the page sent an empty selection).
+	ErrOutboundNoSelection = apperrors.Def(http.StatusBadRequest, "WECOM_OUTBOUND_NO_SELECTION", "请先选择要推送的员工")
 
 	ErrAccessDenied      = apperrors.Def(http.StatusBadRequest, "WECOM_ACCESS_DENIED", "企业微信拒绝了通讯录读取，请联系管理员检查企业微信应用的可见范围、权限和可信 IP")
 	ErrSyncNoDepartments = apperrors.Def(http.StatusBadRequest, "WECOM_SYNC_NO_DEPARTMENTS", "企业微信没有返回任何部门")

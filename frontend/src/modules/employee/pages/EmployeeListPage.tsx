@@ -28,6 +28,7 @@ import {
   LogoutOutlined,
   ProjectIcon,
   RefreshIcon,
+  SendIcon,
   SyncOutlined,
   UploadIcon,
   WarningIcon,
@@ -58,7 +59,7 @@ import { companyApi } from '@/modules/company/api'
 import { workplaceApi, type WorkplaceType } from '@/modules/workplace/api'
 import { positionConfigApi } from '@/modules/position_config/api'
 import { projectApi } from '@/modules/project/api'
-import { useToast, ConfirmDialog, StatusChip, WeComStatusChip, ImportDialog, DepartmentCascader, CityField, CityName, cityLabel, DetailDrawer, DetailSection, DetailField, ListPageShell, SelectionBar, DEFAULT_PAGE_SIZE, clientLabel, EMPTY_CITY, CITY_NONE, cityFields, type CityValue } from '@/components'
+import { useToast, ConfirmDialog, StatusChip, WeComStatusChip, ImportDialog, DepartmentCascader, CityField, CityName, cityLabel, DetailDrawer, DetailSection, DetailField, ListPageShell, SelectionBar, DEFAULT_PAGE_SIZE, clientLabel, EMPTY_CITY, CITY_NONE, CITY_OTHER, cityFields, type CityValue } from '@/components'
 import { useAuthStore } from '@/store/authStore'
 import { parseTableFile, cleanText, exportToExcel, type SampleColumn } from '@/utils/importFile'
 import { apiErrorBody, apiErrorMessage } from '@/utils/apiError'
@@ -154,7 +155,7 @@ const emptyResignForm = (): ResignFormValues => ({
 // a flag: a city can be called anything, so no text says "nobody".
 function cityFilterParams(value: CityValue) {
   if (value.code === CITY_NONE) return { no_base_city: true }
-  if (value.code) return { district_code: value.code }
+  if (value.code && value.code !== CITY_OTHER) return { district_code: value.code }
   const text = value.text.trim()
   return text ? { base_city: text } : {}
 }
@@ -525,7 +526,7 @@ export function EmployeeListPage() {
       company_id: d.draft.company_id != null ? String(d.draft.company_id) : defaultCompanyId,
       workplace_id: d.draft.workplace_id != null ? String(d.draft.workplace_id) : '',
       // an offer's Base地 is a text, so it arrives as 其他（手填）
-      city: { code: null, text: d.draft.base_city ?? '' },
+      city: { code: d.draft.base_city ? CITY_OTHER : null, text: d.draft.base_city ?? '' },
       hire_date: d.draft.hire_date ?? '',
       project_id: d.draft.project_id != null ? String(d.draft.project_id) : '',
     })
@@ -647,7 +648,9 @@ export function EmployeeListPage() {
             english_name: data.english_name || '',
             company_id: String(data.company_id ?? defaultCompanyId),
             workplace_id: data.workplace_id ? String(data.workplace_id) : '',
-            city: data.district_code ? { code: data.district_code, text: '' } : { code: null, text: data.base_city || '' },
+            city: data.district_code
+              ? { code: data.district_code, text: '' }
+              : { code: data.base_city ? CITY_OTHER : null, text: data.base_city || '' },
             email: data.email || '',
             phone: data.phone || '',
             position: data.position || '',
@@ -1226,6 +1229,16 @@ export function EmployeeListPage() {
               />
             </AntTooltip>
           )}
+          {canSyncWecom && (
+            <AntTooltip title={t('employee.action.wecomPush')}>
+              <AntButton
+                type="text"
+                icon={<SendIcon aria-hidden />}
+                aria-label={t('employee.action.wecomPush')}
+                onClick={() => navigate('/employees/wecom-push')}
+              />
+            </AntTooltip>
+          )}
           <AntTooltip title={t('common.action.refresh')}>
             <AntButton
               type="text"
@@ -1651,8 +1664,9 @@ export function EmployeeListPage() {
                 </AntForm.Item>
               </Box>
               <Box sx={SPAN_HALF_THIRD}>
-                {/* The picker takes its value and its handler as required props; the item hands it both. */}
-                <AntForm.Item name="department_ids" style={NO_ITEM_MARGIN}>
+                {/* The picker takes its value and its handler as required props; the item hands it both. The label is
+                    the item's, like every field beside it: without one the picker sat a label's height above its row. */}
+                <AntForm.Item name="department_ids" label={t('common.label.department')} style={NO_ITEM_MARGIN}>
                   <DepartmentCascader
                     fullWidth
                     departments={deptData?.success ? deptData.data.departments : []}

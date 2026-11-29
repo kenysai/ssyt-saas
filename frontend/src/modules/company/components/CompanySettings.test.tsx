@@ -61,6 +61,22 @@ describe('CompanySettings as the issuer of offers', () => {
     expect(within(second).getByRole('button', { name: '启用' })).toBeEnabled()
   })
 
+  it('marks the company WeCom mirrors straight from the list', async () => {
+    show([hq, sub])
+    const set = vi.spyOn(companyApi, 'setWeComSynced').mockResolvedValue(ok({ ...sub, is_wecom_synced: true }))
+    const row = await rowOf('子公司有限公司')
+    expect(within(row).getByRole('switch', { name: '同步企业微信' })).not.toBeChecked()
+    await userEvent.click(within(row).getByRole('switch', { name: '同步企业微信' }))
+    await waitFor(() => expect(set).toHaveBeenCalledWith(2, true))
+  })
+
+  it('shows the WeCom switch read-only without the edit permission', async () => {
+    useAuthStore.setState({ permissions: [], user: null })
+    show([hq, sub])
+    const row = await rowOf('子公司有限公司')
+    expect(within(row).getByRole('switch', { name: '同步企业微信' })).toBeDisabled()
+  })
+
   it('switches a company on, off and to the default', async () => {
     show([hq, sub, { ...base, id: 3, name: '丙', display_name: '丙' } as Company])
     const enable = vi.spyOn(companyApi, 'enable').mockResolvedValue(ok(sub))

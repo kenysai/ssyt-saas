@@ -112,6 +112,22 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 		log.Info("WeCom client initialized")
 	}
 
+	// The address-book write client. WeCom refuses contact details to the address-book sync secret from a new IP
+	// (48009) but lets that secret write, while the application secret above only reads; so the two are separate
+	// clients over the same corp. The writer is only built when WECOM_CONTACTS_SECRET is configured.
+	var wecomContactClient *client.Client
+	if cfg.WeCom.CorpID != "" && cfg.WeCom.ContactSecret != "" {
+		contactCfg := client.DefaultConfig()
+		contactCfg.CorpID = cfg.WeCom.CorpID
+		contactCfg.AgentID = cfg.WeCom.AgentID
+		contactCfg.Secret = cfg.WeCom.ContactSecret
+		if cfg.WeCom.APIBaseURL != "" {
+			contactCfg.APIBaseURL = cfg.WeCom.APIBaseURL
+		}
+		wecomContactClient = client.NewClient(contactCfg, client.NewTokenManager(contactCfg, rd.Client, log), log)
+		log.Info("WeCom address-book write client initialized")
+	}
+
 	// Initialize auth module
 	jwtMgr := auth.NewJWTManager(cfg.JWT.SecretKey)
 	sessionMgr := auth.NewSessionManager(rd.Client, cfg.Auth.SessionIdleTimeout)
@@ -284,7 +300,9 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 		calendarService := wecom.NewCalendarService(database.Pool)
 		notificationService := wecom.NewNotificationService(wecomClient, database.Pool)
 		orgSyncService := wecom.NewOrgSyncService(wecomClient, database.Pool)
-		wecomHandler = wecom.NewHandler(approvalService, calendarService, notificationService, orgSyncService)
+		pushEcho := wecom.NewPushEcho()
+		outboundService := wecom.NewOutboundService(wecomClient, wecomContactClient, database.Pool, pushEcho)
+		wecomHandler = wecom.NewHandler(approvalService, calendarService, notificationService, orgSyncService, outboundService)
 		log.Info("WeCom module initialized")
 
 		// The public callback is only registered when it can be verified.
@@ -293,7 +311,8 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 		} else if callbackCrypto, err := wecom.NewCallbackCrypto(cfg.WeCom.Token, cfg.WeCom.EncodingAESKey, cfg.WeCom.CorpID); err != nil {
 			log.Warn("invalid WeCom callback config; WeCom callback route disabled", zap.Error(err))
 		} else {
-			wecomCallbackHandler = wecom.NewCallbackHandler(callbackCrypto, approvalService, orgSyncService).WithReplayGuard(rd.Client)
+			wecomCallbackHandler = wecom.NewCallbackHandler(callbackCrypto, approvalService, orgSyncService).
+				WithReplayGuard(rd.Client).WithPushEcho(pushEcho)
 			log.Info("WeCom callback enabled at /api/wecom/callback")
 		}
 	}

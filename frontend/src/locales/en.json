@@ -18,6 +18,9 @@
         "m12": "Last 12 months"
       }
     },
+    "city": {
+      "loadFailed": "Could not load the city list"
+    },
     "action": {
       "cancel": "Cancel",
       "saving": "Saving...",
@@ -29,6 +32,7 @@
       "confirm": "Confirm",
       "close": "Close",
       "refresh": "Refresh",
+      "retry": "Retry",
       "reload": "Reload",
       "viewDetail": "View Detail",
       "add": "Add",
@@ -592,6 +596,7 @@
       "joinProject": "Join a project",
       "leaveProject": "Move or leave: {{name}}",
       "wecomSync": "WeCom Sync",
+      "wecomPush": "Push to WeCom",
       "linkToEmployee": "Link to this employee",
       "batchUpdate": "Batch Update"
     },
@@ -4551,6 +4556,66 @@
     "selectDate": "Select Date"
   },
   "wecom": {
+    "push": {
+      "action": {
+        "create": "Create",
+        "update": "Update",
+        "archive": "Archive"
+      },
+      "filter": {
+        "problems": "With problems"
+      },
+      "summary": {
+        "localEmployees": "Local employees",
+        "wecomMembers": "WeCom members",
+        "create": "To create",
+        "update": "To update",
+        "archive": "To archive",
+        "unchanged": "In sync",
+        "wecomOnly": "WeCom only",
+        "withProblems": "Needs attention"
+      },
+      "column": {
+        "employeeNo": "Employee no.",
+        "name": "Name / userid",
+        "action": "Action",
+        "departments": "Departments",
+        "changes": "Changes",
+        "problems": "Problems"
+      },
+      "field": {
+        "name": "Name",
+        "position": "Position",
+        "alias": "Alias",
+        "phone": "Mobile",
+        "telephone": "Telephone",
+        "email": "Email",
+        "gender": "Gender",
+        "department": "Departments",
+        "main_department": "Main department",
+        "is_leader_in_dept": "Department leader"
+      },
+      "noChanges": "No change",
+      "empty": "Nothing to push.",
+      "search": "Search name or employee no.",
+      "loadFailed": "Could not read the WeCom directory",
+      "apply": "Push to WeCom",
+      "confirm": {
+        "title": "Push to WeCom",
+        "message": "Writes {{count}} employees into the WeCom address book. Employees already in sync are not touched, and archiving is not performed."
+      },
+      "toast": {
+        "applied": "Pushed {{count}} employees",
+        "partial": "Pushed {{applied}}; {{failed}} were not written — see the result"
+      },
+      "result": {
+        "summary": "Pushed {{applied}}, failed {{failed}}, refused {{refused}}, skipped {{skipped}}",
+        "applied": "Pushed",
+        "failed": "Failed",
+        "refused": "Refused",
+        "skipped": "Skipped"
+      }
+    },
     "deptMap": {
       "intro": "WeCom's department structure is not the local one, and a WeCom department id means nothing here until it is mapped to a local department. Syncing employees and filling in their departments both go through this mapping; a department that is not mapped gives employees no department.",
       "empty": "There is no WeCom department data yet. Sync departments once under \"Department sync\" (you can reject all of it; this page only needs the list of WeCom departments).",
@@ -4674,7 +4739,25 @@
         },
         "removeNote": {
           "department": "WeCom no longer lists this department. Approving removes it here.",
-          "employee": "WeCom no longer lists this employee. Approving only unlinks WeCom; the employee record is kept."
+          "employee": "WeCom no longer lists this employee. Approving marks them resigned (on the day of approval) and drops the WeCom link; the record is kept."
+        },
+        "notSet": "Not set",
+        "unmappedDept": "Unmapped (#{{id}})",
+        "yes": "Yes",
+        "no": "No",
+        "link": "Link",
+        "linkTitle": "Link to an existing employee",
+        "linkHint": "If “{{name}}” in WeCom is an employee this system already has, pick them: the new record becomes their “needs review”, so the differences are reviewed before anything is written.",
+        "linkPlaceholder": "Search name or employee no.",
+        "linkConfirm": "Link",
+        "linked": "Linked — review the differences",
+        "linkNotFound": "No matching employee",
+        "wecomStatus": {
+          "active": "Activated",
+          "disabled": "Disabled",
+          "notActivated": "Not activated",
+          "quit": "Left the enterprise",
+          "unknown": "Unknown"
         }
       },
       "triggerDepartments": "Sync departments",
@@ -4746,6 +4829,8 @@
       "createSuccess": "Created",
       "updateSuccess": "Updated",
       "deleteSuccess": "Deleted",
+      "wecomOn": "This company now syncs with WeCom",
+      "wecomOff": "This company no longer syncs with WeCom",
       "createError": "Failed to create",
       "updateError": "Failed to update",
       "deleteError": "Failed to delete",
@@ -4907,6 +4992,8 @@
       "export": "Export",
       "download": "Download file",
       "approve": "Approve",
+      "apply": "Push employees",
+      "link": "Link employee",
       "approve_all_new": "Approve all new",
       "reject": "Reject",
       "restore": "Restore",
@@ -5362,6 +5449,8 @@
     "WECOM_APPROVAL_TYPE_INVALID": "The approval type is not valid",
     "WECOM_CALLBACK_INVALID": "Invalid callback.",
     "WECOM_CALLBACK_REJECTED": "Callback verification failed.",
+    "WECOM_CHANGE_NOT_LINKABLE": "Only a new member awaiting review can be linked to an existing employee.",
+    "WECOM_LINK_TARGET_NOT_FOUND": "The employee to link to does not exist.",
     "WECOM_CHANGE_ALREADY_REVIEWED": "This change has already been reviewed.",
     "WECOM_CHANGE_NOT_FOUND": "The pending change does not exist.",
     "WECOM_DEPARTMENT_INVALID": "WeCom department {{id}} is invalid.",
@@ -5378,6 +5467,7 @@
     "WECOM_NOTIFICATION_TYPE_INVALID": "The message type must be text, Markdown or card",
     "WECOM_NO_SYNCED_COMPANY": "No WeCom-synced company is configured yet.",
     "WECOM_SYNC_NO_DEPARTMENTS": "WeCom returned no departments.",
+    "WECOM_OUTBOUND_NO_SELECTION": "Select the employees to push first.",
     "WECOM_SYNC_NO_MEMBERS": "WeCom returned no members. Check the app's visible range and address book permission.",
     "WECOM_SYNC_RECORD_NOT_FOUND": "The sync record does not exist.",
     "WECOM_SYNC_TARGET_CHANGED": "The target record changed after the change was proposed. Sync again.",
@@ -5469,6 +5559,7 @@
       "emergency_contact": "Emergency contact",
       "emergency_phone": "Emergency phone",
       "employee_id": "Employee",
+      "employee_ids": "Employees",
       "employee_no": "Employee number",
       "employee_no_next": "Next employee number",
       "employee_no_prefix": "Employee number prefix",
@@ -5779,6 +5870,7 @@
     "COMPANY_OFFER_PAYROLL_BANK_TOO_LONG": "The payroll card bank cannot exceed 64 characters.",
     "COMPANY_OFFER_VALID_DAYS_INVALID": "The offer validity must be between 1 and 90 days.",
     "COMPANY_VERSION_CONFLICT": "The company was changed by someone else. Refresh and try again.",
+    "COMPANY_WECOM_SYNC_REQUIRED": "Say whether this company syncs with WeCom.",
     "WORKPLACE_OFFER_SALARY_STRUCTURE_TOO_LONG": "The default salary structure for offers cannot exceed 500 characters.",
     "WORKPLACE_OFFER_SOCIAL_INSURANCE_TOO_LONG": "The default social insurance note for offers cannot exceed 1000 characters."
   },

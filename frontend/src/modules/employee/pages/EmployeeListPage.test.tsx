@@ -210,6 +210,7 @@ describe('EmployeeListPage: workplace and Base地 in the list', () => {
     await screen.findByText('张三')
     await userEvent.click(screen.getByRole('button', { name: '更多筛选' }))
     const panel = document.querySelector('.ant-popover:not(.ant-popover-hidden)') as HTMLElement
+    await pickCity(filterSelect('Base地'), '其他（手填）')
     await userEvent.type(within(panel).getByRole('textbox', { name: '其他城市' }), '绍兴')
     await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ base_city: '绍兴' })))
     expect(list.mock.calls.at(-1)![0]).not.toHaveProperty('district_code')
@@ -385,9 +386,9 @@ describe('EmployeeListPage: workplace and Base地 in the form', () => {
   it('offers the province-and-city dictionary, and stops at the province for a municipality', async () => {
     show()
     const dialog = await openAdd()
-    // nothing picked: the box below the picker is where a city outside the dictionary goes
+    // nothing picked: the picker alone, and no box to type into until 其他（手填）is chosen
     const picker = cityOf(dialog, 'Base地')
-    expect(cityText(dialog)).toHaveAttribute('maxlength', '50')
+    expect(within(dialog).queryByRole('textbox', { name: '其他城市' })).not.toBeInTheDocument()
     await userEvent.click(picker)
     const panel = cityPanel()
     expect(await within(panel).findByTitle('浙江')).toBeInTheDocument()

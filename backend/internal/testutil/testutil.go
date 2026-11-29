@@ -231,6 +231,14 @@ func (e *Env) startFakeWeCom() *httptest.Server {
 	// QR-code login (the documented endpoint) and web OAuth use different endpoints and field names.
 	mux.HandleFunc("/auth/getuserinfo", func(w http.ResponseWriter, r *http.Request) { lookup(w, r, "userid") })
 	mux.HandleFunc("/user/getuserinfo", func(w http.ResponseWriter, r *http.Request) { lookup(w, r, "UserId") })
+	// The directory the outbound employee preview reads: one department with one member, and no local employee stands
+	// for that member, so a test counts it as WeCom-only.
+	mux.HandleFunc("/department/list", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"errcode":0,"errmsg":"ok","department":[{"id":1,"name":"Root","parentid":0}]}`))
+	})
+	mux.HandleFunc("/user/list", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"errcode":0,"errmsg":"ok","userlist":[{"UserId":"wx-root","name":"Root Member","department":[1],"main_department":1,"status":1}]}`))
+	})
 	srv := httptest.NewServer(mux)
 	return srv
 }

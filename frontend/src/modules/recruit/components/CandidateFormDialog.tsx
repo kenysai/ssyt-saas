@@ -1,7 +1,7 @@
 import { Button, Form, Input, Modal, Select } from 'antd'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { CityField, EMPTY_CITY, cityFields, useToast, type CityValue } from '@/components'
+import { CityField, EMPTY_CITY, CITY_OTHER, cityFields, useToast, type CityValue } from '@/components'
 import { Box } from '@/ui'
 import { SOURCES, candidateApi, jobApi, type CandidateDetail, type Job } from '../api'
 import { errorMessage, listOf, sourceLabel } from '../utils'
@@ -31,7 +31,9 @@ interface CandidateFormValues {
 // The Base地 the form starts from: the district the record has, else the city typed by hand (「未知」is what a
 // candidate with no city was stored as, and it stays there like any other text).
 const cityOf = (candidate?: CandidateDetail): CityValue =>
-  candidate ? { code: candidate.district_code ?? null, text: candidate.district_code ? '' : candidate.base_city || '' } : { ...EMPTY_CITY }
+  candidate
+    ? { code: candidate.district_code ?? (candidate.base_city ? CITY_OTHER : null), text: candidate.district_code ? '' : candidate.base_city || '' }
+    : { ...EMPTY_CITY }
 
 // What the 省-市 control sends: the code when a district was picked, else the text of 其他（手填） - and 「未知」when
 // nothing was filled, which is what a candidate without a city has always been stored as.

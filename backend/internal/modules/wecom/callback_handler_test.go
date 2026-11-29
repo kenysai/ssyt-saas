@@ -180,3 +180,27 @@ func TestCallbackHandler_ContactAndUnknownEvents(t *testing.T) {
 		t.Errorf("approvals: %v", fa.calls)
 	}
 }
+
+// The contact change caused by this system's own push is acknowledged without being staged as an inbound review item.
+func TestCallbackHandler_PushEchoIsAcknowledgedWithoutStaging(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	c := newTestCrypto(t)
+	fa, fc := &fakeApprovals{}, &fakeContacts{}
+	echo := NewPushEcho()
+	echo.Remember("lisi")
+	r := gin.New()
+	testCallbackHandler(c, fa, fc).WithPushEcho(echo).RegisterPublicRoutes(r.Group("/api"))
+
+	ev := func(body string) string {
+		return `<xml><ToUserName>x</ToUserName><CreateTime>1</CreateTime><MsgType><![CDATA[event]]></MsgType>` + body + `</xml>`
+	}
+	for _, uid := range []string{"lisi", "wangwu"} {
+		inner := ev(`<Event><![CDATA[change_contact]]></Event><ChangeType><![CDATA[update_user]]></ChangeType><UserID><![CDATA[` + uid + `]]></UserID>`)
+		if w := postEvent(t, r, c, inner, testCorpID, false); w.Code != http.StatusOK || w.Body.String() != "success" {
+			t.Fatalf("%s: got %d %q", uid, w.Code, w.Body.String())
+		}
+	}
+	if strings.Join(fc.users, ",") != "wangwu:update" {
+		t.Fatalf("staged %v, want only the member this system did not write", fc.users)
+	}
+}

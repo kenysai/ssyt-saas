@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/render'
 import { districtApi, type District } from '@/modules/district/api'
 import { CityField } from './CityField'
-import { CITY_NONE, EMPTY_CITY, cityFields, type CityValue } from './cityValue'
+import { CITY_NONE, CITY_OTHER, EMPTY_CITY, cityFields, type CityValue } from './cityValue'
 
 // The dictionary as the API answers it: provinces, the cities under them, and a municipality with no cities of its own.
 const districts: District[] = [
@@ -80,29 +80,26 @@ describe('CityField', () => {
     expect(box()).toHaveTextContent('香港')
   })
 
-  it('takes a city outside the dictionary: 其他（手填）opens the text box and the text is what is stored', async () => {
+  it('shows the text box only once 其他（手填）is chosen', async () => {
     const onChange = vi.fn()
     renderWithProviders(<Field onChange={onChange} />)
+    // an empty field offers the picker alone: nothing to type into before 其他 is chosen
+    expect(screen.queryByRole('textbox', { name: '其他城市' })).not.toBeInTheDocument()
+
     await openPicker()
     await userEvent.click(option('其他（手填）'))
     const text = await screen.findByRole('textbox', { name: '其他城市' })
+    expect(box()).toHaveTextContent('其他（手填）') // the choice shows in the picker itself
     await userEvent.type(text, '  火星基地 ')
-    await waitFor(() => expect(onChange).toHaveBeenLastCalledWith({ code: null, text: '  火星基地 ' }))
+    await waitFor(() => expect(onChange).toHaveBeenLastCalledWith({ code: CITY_OTHER, text: '  火星基地 ' }))
     // One answer, two sides: what the server is sent is the trimmed text, and no code at all.
-    expect(cityFields({ code: null, text: '  火星基地 ' })).toEqual({ base_city: '火星基地' })
+    expect(cityFields({ code: CITY_OTHER, text: '  火星基地 ' })).toEqual({ base_city: '火星基地' })
     expect(text).toHaveValue('  火星基地 ')
-  })
-
-  it('lets a city be typed without opening the picker first (an empty field is the 其他 side)', async () => {
-    const onChange = vi.fn()
-    renderWithProviders(<Field onChange={onChange} />)
-    await userEvent.type(otherInput(), '成都')
-    await waitFor(() => expect(onChange).toHaveBeenLastCalledWith({ code: null, text: '成都' }))
   })
 
   it('drops the typed text when a district is picked, and keeps it when 其他 is picked', async () => {
     const onChange = vi.fn()
-    renderWithProviders(<Field initial={{ code: null, text: '成都' }} onChange={onChange} />)
+    renderWithProviders(<Field initial={{ code: CITY_OTHER, text: '成都' }} onChange={onChange} />)
     await openPicker()
     await userEvent.click(option('浙江'))
     await userEvent.click(await screen.findByTitle('宁波'))
@@ -110,8 +107,22 @@ describe('CityField', () => {
 
     await openPicker()
     await userEvent.click(option('其他（手填）'))
-    await waitFor(() => expect(onChange).toHaveBeenLastCalledWith({ code: null, text: '' }))
+    await waitFor(() => expect(onChange).toHaveBeenLastCalledWith({ code: CITY_OTHER, text: '' }))
     expect(otherInput()).toHaveValue('')
+  })
+
+  it('says when the dictionary could not be loaded, and offers a retry that fills it', async () => {
+    const list = vi.mocked(districtApi.list)
+    list.mockRejectedValueOnce(new Error('offline'))
+    renderWithProviders(<Field />)
+
+    expect(await screen.findByText(/城市字典加载失败/)).toBeInTheDocument()
+    // a picker that holds only 其他（手填） would read as "there are no cities", so it is disabled while the list is missing
+    expect(picker()).toBeDisabled()
+    await userEvent.click(screen.getByRole('button', { name: '重试' }))
+    await waitFor(() => expect(picker()).toBeEnabled())
+    await openPicker()
+    expect(await screen.findByTitle('浙江')).toBeInTheDocument()
   })
 
   it('shows the name of the district it was given', async () => {
@@ -161,10 +172,10 @@ describe('CityField', () => {
 
   it('sends a district code, or a text, never both', () => {
     expect(cityFields({ code: '330100', text: '' })).toEqual({ district_code: '330100' })
-    expect(cityFields({ code: null, text: '成都' })).toEqual({ base_city: '成都' })
-    expect(cityFields({ code: null, text: '  ' })).toEqual({})
+    expect(cityFields({ code: CITY_OTHER, text: '成都' })).toEqual({ base_city: '成都' })
+    expect(cityFields({ code: CITY_OTHER, text: '  ' })).toEqual({})
     // an edit says "no Base地" by sending the empty pair; a create says it by sending nothing
-    expect(cityFields({ code: null, text: '' }, true)).toEqual({ district_code: null, base_city: '' })
+    expect(cityFields({ code: CITY_OTHER, text: '' }, true)).toEqual({ district_code: null, base_city: '' })
   })
 
   it('offers the English name in the English interface, and the Chinese one where there is none', async () => {

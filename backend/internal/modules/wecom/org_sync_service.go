@@ -433,6 +433,7 @@ func (s *OrgSyncService) ListPendingChanges(ctx context.Context, filter *Pending
 
 	deptNames, localDeptNames := s.buildDepartmentNameLookups(ctx)
 	localEmpNames := s.buildLocalEmployeeNameLookup(ctx, items)
+	wxLocalPaths := s.buildWxToLocalPaths(ctx, localDeptNames)
 
 	return &PendingChangeListResponse{
 		Items:                items,
@@ -442,7 +443,24 @@ func (s *OrgSyncService) ListPendingChanges(ctx context.Context, filter *Pending
 		DepartmentNames:      deptNames,
 		LocalDepartmentNames: localDeptNames,
 		LocalEmployeeNames:   localEmpNames,
+		WxDepartmentMap:      wxLocalPaths,
 	}, nil
+}
+
+// buildWxToLocalPaths maps each WeCom department id that has a local counterpart to that department's path, so the
+// review can tell "WeCom lists a department nobody mapped" from "this is BU2".
+func (s *OrgSyncService) buildWxToLocalPaths(ctx context.Context, localDeptNames map[string]string) map[string]string {
+	mapping, err := s.wxToLocal(ctx, s.pool)
+	if err != nil {
+		return nil
+	}
+	out := make(map[string]string, len(mapping))
+	for wx, local := range mapping {
+		if path, ok := localDeptNames[strconv.Itoa(local)]; ok {
+			out[strconv.Itoa(wx)] = path
+		}
+	}
+	return out
 }
 
 // buildDepartmentNameLookups returns WeCom department ID -> full path and local department ID -> full path
@@ -642,16 +660,16 @@ func (s *OrgSyncService) stageDepartment(ctx context.Context, syncRecordID int, 
 	}
 
 	return s.insertPendingChange(ctx, &PendingChange{
-		SyncRecordID: syncRecordID,
-		EntityType:   "department",
-		WecomID:      strconv.Itoa(dept.ID),
+		SyncRecordID:  syncRecordID,
+		EntityType:    "department",
+		WecomID:       strconv.Itoa(dept.ID),
 		LocalEntityID: boolPtrToIntPtr(existingID > 0, existingID),
-		ChangeType:   changeType,
-		ProposedData: string(proposedJSON),
-		CurrentData:  curData,
-		DiffFields:   diffFields,
-		Status:       PendingChangeStatusPending,
-		CreatedAt:    time.Now(),
+		ChangeType:    changeType,
+		ProposedData:  string(proposedJSON),
+		CurrentData:   curData,
+		DiffFields:    diffFields,
+		Status:        PendingChangeStatusPending,
+		CreatedAt:     time.Now(),
 	})
 }
 
@@ -665,6 +683,14 @@ func (s *OrgSyncService) stageEmployee(ctx context.Context, syncRecordID int, us
 	}
 
 	matchedBy := "wx_userid"
+	// The WeCom userid is very often the employee number (our own push writes it that way), so an unlinked local
+	// employee carrying that number is this member; it is a stronger match than a name and needs no WeCom field.
+	if existingID == 0 {
+		existingID, _ = s.getUnlinkedEmployeeByEmployeeNo(ctx, user.UserID)
+		if existingID > 0 {
+			matchedBy = "employee_no"
+		}
+	}
 	if existingID == 0 && user.Email != "" {
 		existingID, _ = s.getEmployeeByEmail(ctx, user.Email)
 		if existingID > 0 {
@@ -692,6 +718,11 @@ func (s *OrgSyncService) stageEmployee(ctx context.Context, syncRecordID int, us
 			return nil, err
 		}
 		diffFields = diffEmployee(user, current, matchedBy != "wx_userid")
+		// The departments approving this would write (WeCom ids mapped to local ones) against what the employee has.
+		// When nothing maps, SyncEmployeeDepartments leaves the departments alone, so there is nothing to review.
+		if departmentSetDiffers, err := s.departmentSetDiffers(ctx, existingID, user.Department); err == nil && departmentSetDiffers {
+			diffFields = append(diffFields, "department")
+		}
 		if len(diffFields) == 0 {
 			return nil, nil
 		}
@@ -944,9 +975,15 @@ func (s *OrgSyncService) applyRemoval(ctx context.Context, tx pgx.Tx, change *Pe
 			return fmt.Errorf("department %d: %w", localTarget(change), ErrSyncTargetChanged)
 		}
 	case "employee":
+		// The person has left the enterprise: the local record becomes a resignation and the WeCom link goes away.
+		// WeCom gives no resignation date, so the day the removal is approved stands in for it; an employee who is
+		// already resigned keeps the date they had.
 		tag, err := tx.Exec(ctx,
-			`UPDATE employees SET wecom_userid = NULL, updated_at = $3 WHERE id = $1 AND wecom_userid = $2`,
-			localTarget(change), change.WecomID, now)
+			`UPDATE employees
+			 SET status = 'resigned', resign_date = COALESCE(resign_date, $3::date),
+			     wecom_userid = NULL, updated_at = $4
+			 WHERE id = $1 AND wecom_userid = $2 AND deleted_at IS NULL`,
+			localTarget(change), change.WecomID, bizdate.Today(now), now)
 		if err != nil {
 			return err
 		}
@@ -1258,7 +1295,13 @@ func (s *OrgSyncService) getEmployeeCurrent(ctx context.Context, id int) (string
 	if err != nil {
 		return "", err
 	}
+	deptIDs, deptNames, err := s.employeeDepartments(ctx, id)
+	if err != nil {
+		return "", err
+	}
 	b, err := json.Marshal(map[string]any{
+		"department":         deptIDs,
+		"department_names":   deptNames,
 		"wecom_userid":       wecomUserID,
 		"name":               name,
 		"email":              email,
@@ -1273,6 +1316,88 @@ func (s *OrgSyncService) getEmployeeCurrent(ctx context.Context, id int) (string
 		"wecom_status":       wecomStatus,
 	})
 	return string(b), err
+}
+
+// employeeDepartments returns the employee's departments: their local ids, and the path of each for the review.
+func (s *OrgSyncService) employeeDepartments(ctx context.Context, employeeID int) ([]int, []string, error) {
+	rows, err := s.pool.Query(ctx,
+		`SELECT department_id FROM employee_departments WHERE employee_id = $1 ORDER BY is_primary DESC, department_id`,
+		employeeID)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer rows.Close()
+	ids := make([]int, 0, 2)
+	for rows.Next() {
+		var id int
+		if err := rows.Scan(&id); err != nil {
+			return nil, nil, err
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, nil, err
+	}
+	locals, err := s.localDepartments(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	paths := make(map[int]string, len(locals))
+	for _, l := range locals {
+		paths[l.ID] = l.Path
+	}
+	names := make([]string, 0, len(ids))
+	for _, id := range ids {
+		if p, ok := paths[id]; ok {
+			names = append(names, p)
+		} else {
+			names = append(names, strconv.Itoa(id))
+		}
+	}
+	return ids, names, nil
+}
+
+// departmentSetDiffers reports whether approving this member would change the employee's local departments: the WeCom
+// ids that map to a local department, against the departments the employee has now.
+func (s *OrgSyncService) departmentSetDiffers(ctx context.Context, employeeID int, wxIDs []int) (bool, error) {
+	mapping, err := s.wxToLocal(ctx, s.pool)
+	if err != nil {
+		return false, err
+	}
+	wanted := make(map[int]bool, len(wxIDs))
+	for _, wx := range wxIDs {
+		if local, ok := mapping[wx]; ok {
+			wanted[local] = true
+		}
+	}
+	if len(wanted) == 0 {
+		return false, nil
+	}
+	rows, err := s.pool.Query(ctx, `SELECT department_id FROM employee_departments WHERE employee_id = $1`, employeeID)
+	if err != nil {
+		return false, err
+	}
+	defer rows.Close()
+	current := map[int]bool{}
+	for rows.Next() {
+		var id int
+		if err := rows.Scan(&id); err != nil {
+			return false, err
+		}
+		current[id] = true
+	}
+	if err := rows.Err(); err != nil {
+		return false, err
+	}
+	if len(current) != len(wanted) {
+		return true, nil
+	}
+	for id := range wanted {
+		if !current[id] {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // ----------------------------------------------------------------------------
@@ -1317,6 +1442,24 @@ func (s *OrgSyncService) getEmployeeByWxUserIDFromTx(ctx context.Context, tx pgx
 	err := tx.QueryRow(ctx,
 		`SELECT id FROM employees WHERE wecom_userid = $1 AND deleted_at IS NULL`, wxUserID,
 	).Scan(&id)
+	if err == pgx.ErrNoRows {
+		return 0, nil
+	}
+	return id, err
+}
+
+// getUnlinkedEmployeeByEmployeeNo returns the id of the employee whose employee number is the given WeCom userid and
+// who is not linked to WeCom yet, or 0.
+func (s *OrgSyncService) getUnlinkedEmployeeByEmployeeNo(ctx context.Context, employeeNo string) (int, error) {
+	employeeNo = strings.TrimSpace(employeeNo)
+	if employeeNo == "" {
+		return 0, nil
+	}
+	var id int
+	err := s.pool.QueryRow(ctx,
+		`SELECT id FROM employees
+		 WHERE employee_no = $1 AND (wecom_userid IS NULL OR wecom_userid = '') AND deleted_at IS NULL`,
+		employeeNo).Scan(&id)
 	if err == pgx.ErrNoRows {
 		return 0, nil
 	}

@@ -86,6 +86,7 @@ describe('CandidateFormDialog (new)', () => {
     await userEvent.type(screen.getByLabelText(/姓名/), '张三')
     await userEvent.type(screen.getByLabelText(/手机号/), '13800000000')
     await userEvent.type(screen.getByLabelText(/简历内容/), 'resume')
+    await pickCity('其他（手填）')
     await userEvent.type(cityText(), '  火星基地 ')
     await userEvent.click(screen.getByRole('button', { name: '创建' }))
     await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ base_city: '火星基地' })))

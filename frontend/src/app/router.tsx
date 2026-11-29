@@ -16,6 +16,7 @@ const WeComBindCallbackPage = lazy(() => import('@/pages/WeComBindCallbackPage')
 const ActivatePage = lazy(() => import('@/modules/user/pages/ActivatePage').then((m) => ({ default: m.ActivatePage })))
 const ClientListPage = lazy(() => import('@/modules/project/pages/ClientListPage').then((m) => ({ default: m.ClientListPage })))
 const SyncReviewPage = lazy(() => import('@/modules/wecom/pages/SyncReviewPage').then((m) => ({ default: m.SyncReviewPage })))
+const PushPreviewPage = lazy(() => import('@/modules/wecom/pages/PushPreviewPage').then((m) => ({ default: m.PushPreviewPage })))
 const DepartmentsPage = lazy(() => import('@/modules/organization/pages/DepartmentsPage').then((m) => ({ default: m.DepartmentsPage })))
 const EmployeeListPage = lazy(() => import('@/modules/employee/pages/EmployeeListPage').then((m) => ({ default: m.EmployeeListPage })))
 const ProjectListPage = lazy(() => import('@/modules/project/pages/ProjectListPage').then((m) => ({ default: m.ProjectListPage })))
@@ -156,6 +157,8 @@ export function AppRouter() {
             <Route path="employees" element={<MenuGuard><EmployeeListPage /></MenuGuard>} />
             {/* 员工同步是员工管理的子视图（wecom:sync-employees）；部门同步在 系统设置 → 企业微信（wecom:sync-departments） */}
             <Route path="employees/wecom-sync" element={<MenuGuard><SyncReviewPage /></MenuGuard>} />
+            {/* 反向：把本系统的员工推送进企业微信通讯录（预览 → 逐条确认 → 写入） */}
+            <Route path="employees/wecom-push" element={<MenuGuard><PushPreviewPage /></MenuGuard>} />
             <Route path="projects" element={<MenuGuard><Outlet /></MenuGuard>}>
               <Route index element={<ProjectListPage />} />
               {/* Clients are the upstream of projects, so they live here and share menu:projects. */}
