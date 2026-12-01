@@ -1,12 +1,13 @@
 // DingTalk notifications. The robot itself (webhook, 加签/keyword, which chats it posts to) is configured in
-// Manage Jenkins > System > 钉钉; the step refers to its 机器人ID. Everything here is best effort: a missing robot, an
-// uninstalled plugin or a DingTalk outage must never turn a good deploy into a failed build, so every call is caught
-// and reported as a log line.
+// Manage Jenkins > System > 钉钉; the step is `dingtalk` (all lowercase — the name the installed plugin registers) and
+// its `robot` is the 机器人ID. Everything here is best effort: a missing robot, an uninstalled plugin or a DingTalk
+// outage must never turn a good deploy into a failed build. The catch is Throwable on purpose: an unknown step throws
+// a java.lang.Error (NoSuchMethodError), which catch(Exception) lets through.
 def dingTalkNotify(String title, List<String> lines) {
     try {
-        dingTalk(robot: '9c7b63b7-d293-44fb-bee8-e315b26f929d', type: 'MARKDOWN', title: title, text: lines)
-    } catch (Exception e) {
-        echo "DingTalk notification skipped (check robot 9c7b63b7-d293-44fb-bee8-e315b26f929d in Manage Jenkins > System > 钉钉): ${e}"
+        dingtalk(robot: '9c7b63b7-d293-44fb-bee8-e315b26f929d', type: 'MARKDOWN', title: title, text: lines)
+    } catch (Throwable e) {
+        echo "DingTalk notification skipped (step 'dingtalk', robot 9c7b63b7-d293-44fb-bee8-e315b26f929d in Manage Jenkins > System > 钉钉): ${e}"
     }
 }
 
@@ -14,7 +15,7 @@ def dingTalkNotify(String title, List<String> lines) {
 def gitSubject() {
     try {
         return sh(returnStdout: true, script: 'git log -1 --pretty=%s').trim()
-    } catch (Exception e) {
+    } catch (Throwable e) {
         return ''
     }
 }
