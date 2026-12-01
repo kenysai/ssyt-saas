@@ -2,8 +2,9 @@ import { useId, type ReactNode } from 'react'
 import { Drawer } from 'antd'
 import { Loading } from '@/ui'
 
-// Drawer widths on desktop; on a phone the drawer is always full width.
-const WIDTHS = { sm: 420, md: 560, lg: 720, xl: 1080 }
+// Drawer widths on desktop; on a phone the drawer is always full width. xxl carries the widest tables the app has
+// (the project team's ten columns): at 1080 the name and position column was squeezed into wrapping.
+const WIDTHS = { sm: 420, md: 560, lg: 720, xl: 1080, xxl: 1320 }
 
 interface DetailDrawerProps {
   open: boolean

@@ -1158,14 +1158,16 @@ export function ProjectListPage() {
     const noteCount = m.tracking_note_count ?? 0
     return (
       <tr key={m.id}>
-        <Td>
+        {/* 姓名 and 岗位 read as one person: the column keeps them on one line each, whatever their length, instead of
+            wrapping the pair into a wall of text. */}
+        <Td sx={{ whiteSpace: 'nowrap' }}>
           <Box>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-              <Text variant="body2">{m.employee?.name ?? '-'}</Text>
+              <Text variant="body2" noWrap>{m.employee?.name ?? '-'}</Text>
               {m.is_tl && <Tag color="blue" style={{ marginInlineEnd: 0 }}>{t('project.members.tl')}</Tag>}
             </Box>
             {m.employee?.position && (
-              <Text variant="caption" color="text.secondary">{m.employee.position}</Text>
+              <Text variant="caption" color="text.secondary" noWrap component="div">{m.employee.position}</Text>
             )}
           </Box>
         </Td>
@@ -1769,7 +1771,7 @@ export function ProjectListPage() {
         open={detailDrawerOpen}
         onClose={() => setDetailDrawerOpen(false)}
         title={selectedProject ? t('project.detail.title', { name: selectedProject.name }) : ''}
-        size={detailTab === 'team' ? 'xl' : 'md'}
+        size={detailTab === 'team' ? 'xxl' : 'md'}
         actions={selectedProject && canEdit && (
           <>
             <Button
