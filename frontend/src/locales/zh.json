@@ -675,6 +675,7 @@
       "position": "岗位",
       "department": "部门",
       "techStack": "技术栈",
+      "direction": "方向",
       "baseLevel": "员工等级",
       "projectResource": "项目人员",
       "projectResourceHint": "取消勾选后，该员工视为非项目人员，不纳入项目投入、闲置与负荷评估。",
@@ -712,6 +713,14 @@
       "senior": "高级",
       "staff": "资深",
       "expert": "专家"
+    },
+    "direction": {
+      "frontend": "前端",
+      "backend": "后端",
+      "fullstack": "全栈",
+      "mobile": "移动端",
+      "data": "数据",
+      "ops": "运维"
     },
     "warning": {
       "levelNotConfigured": "等级\"{{level}}\"不在系统配置中",

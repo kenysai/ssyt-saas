@@ -675,6 +675,7 @@
       "position": "Position",
       "department": "Department",
       "techStack": "Tech Stack",
+      "direction": "Direction",
       "baseLevel": "Level",
       "projectResource": "Project resource",
       "projectResourceHint": "When unchecked, the employee is treated as a non-project employee and left out of project input, idle and workload reports.",
@@ -712,6 +713,14 @@
       "senior": "Senior",
       "staff": "Staff",
       "expert": "Expert"
+    },
+    "direction": {
+      "frontend": "Frontend",
+      "backend": "Backend",
+      "fullstack": "Full stack",
+      "mobile": "Mobile",
+      "data": "Data",
+      "ops": "Ops"
     },
     "warning": {
       "levelNotConfigured": "Level \"{{level}}\" is not configured in the system",

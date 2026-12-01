@@ -48,6 +48,7 @@ import { RemoveAssignmentDialog } from '@/modules/allocation/components/RemoveAs
 import { assetApi } from '@/modules/asset/api'
 import { settlementApi } from '@/modules/settlement/api'
 import { techStackConfigApi } from '@/modules/tech_stack_config/api'
+import { techDirection, type TechDirection } from '../techDirection'
 import { EmployeeProjectInfo } from '../components/EmployeeProjectInfo'
 import { EmployeeAuditHistory } from '../components/EmployeeAuditHistory'
 import { EmployeeTimeline } from '../components/EmployeeTimeline'
@@ -72,6 +73,16 @@ import palette from '@/theme/palette'
 import { listJoin } from '@/utils/list'
 
 const IMPORT_PAGE_SIZE = 50
+
+// The colour of each derived direction, so the same side of the product reads the same on every screen.
+const DIRECTION_COLORS: Record<TechDirection, string> = {
+  frontend: 'blue',
+  backend: 'geekblue',
+  fullstack: 'purple',
+  mobile: 'cyan',
+  data: 'orange',
+  ops: 'green',
+}
 
 // The add/edit dialog's fields. The form holds them, so this is also the shape a save hands over.
 interface EmployeeFormValues {
@@ -1061,6 +1072,42 @@ export function EmployeeListPage() {
                   aria-label={t('employee.warning.editSuggestion', { warnings })}
                   style={{ fontSize: ICON_SIZE.md, color: palette.warning.main, cursor: 'help', flexShrink: 0 }}
                 />
+              </AntTooltip>
+            )}
+          </span>
+        )
+      },
+    },
+    {
+      // What the person works on, read from the stacks they carry: 前端 / 后端 / 全栈 (both) / 移动端 / 数据 / 运维.
+      key: 'direction',
+      title: t('employee.field.direction'),
+      width: 96,
+      render: (_, row) => {
+        const direction = techDirection(row.tech_stack)
+        return direction ? (
+          <AntTag color={DIRECTION_COLORS[direction]} style={{ marginInlineEnd: 0 }}>
+            {t(`employee.direction.${direction}`)}
+          </AntTag>
+        ) : '-'
+      },
+    },
+    {
+      key: 'tech_stack',
+      title: t('employee.field.techStack'),
+      width: 200,
+      render: (_, row) => {
+        const stacks = row.tech_stack ?? []
+        if (stacks.length === 0) return '-'
+        const shown = stacks.slice(0, 3)
+        return (
+          <span style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+            {shown.map((stack) => (
+              <AntTag key={stack} style={{ marginInlineEnd: 0 }}>{stack}</AntTag>
+            ))}
+            {stacks.length > shown.length && (
+              <AntTooltip title={stacks.join('、')}>
+                <AntTag style={{ marginInlineEnd: 0 }}>+{stacks.length - shown.length}</AntTag>
               </AntTooltip>
             )}
           </span>

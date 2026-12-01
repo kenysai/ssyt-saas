@@ -178,6 +178,31 @@ const openEdit = async (name: string) => {
 }
 const save = (dialog: HTMLElement) => userEvent.click(within(dialog).getByRole('button', { name: /^(创建|更新)$/ }))
 
+describe('EmployeeListPage: tech stack and direction in the list', () => {
+  it('shows the stacks and the direction they add up to, and a dash when there are none', async () => {
+    show(workplaces, [], [], [
+      emp(1, '前端甲', { tech_stack: ['React', 'TypeScript', 'MySQL'] }),
+      emp(2, '全栈乙', { tech_stack: ['Java', 'React'] }),
+      emp(3, '后端丙', { tech_stack: ['Go'] }),
+      emp(4, '无栈丁'),
+    ])
+    const front = await rowOf('前端甲')
+    expect(within(front).getByText('前端')).toBeInTheDocument()
+    // MySQL sits beside React without making a frontend developer 全栈
+    expect(within(front).getByText('React')).toBeInTheDocument()
+    expect(within(front).getByText('MySQL')).toBeInTheDocument()
+    expect(within(await rowOf('全栈乙')).getByText('全栈')).toBeInTheDocument()
+    expect(within(await rowOf('后端丙')).getByText('后端')).toBeInTheDocument()
+    expect(within(await rowOf('无栈丁')).getAllByText('-').length).toBeGreaterThanOrEqual(2)
+  })
+
+  it('keeps the row short: three stacks and a count for the rest', async () => {
+    show(workplaces, [], [], [emp(1, '多栈甲', { tech_stack: ['Java', 'Go', 'React', 'MySQL', 'Redis'] })])
+    const row = await rowOf('多栈甲')
+    expect(within(row).getByText('+2')).toBeInTheDocument()
+  })
+})
+
 describe('EmployeeListPage: workplace and Base地 in the list', () => {
   it('shows the Base地 (a district as 省 / 市, a typed city as it was typed) and the workplace, "-" when empty', async () => {
     show()
