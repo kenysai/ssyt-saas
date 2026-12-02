@@ -214,11 +214,14 @@ export function DeptDetailPanel({ departmentId, departmentName, department, depa
   })()
 
   const memberColumns: ColumnsType<MemberRow> = [
-    { title: t('common.label.name'), dataIndex: 'name', width: 90 },
-    { title: t('employee.field.employeeNo'), dataIndex: 'employee_no', width: 80 },
+    // The widths add up to the table's scroll width below, so the panel scrolls sideways on a narrow screen instead of
+    // squeezing a column to nothing; 认证 takes whatever is left.
+    { title: t('common.label.name'), dataIndex: 'name', width: 120, ellipsis: true },
+    { title: t('employee.field.employeeNo'), dataIndex: 'employee_no', width: 100 },
     {
       title: t('employee.field.displayTitle'),
-      width: 130,
+      width: 150,
+      ellipsis: true,
       render: (_, emp) => {
         const levelLabel = BASE_LEVEL_LABELS[emp.base_level as BaseLevel] || emp.base_level
         const position = emp.position || ''
@@ -227,8 +230,13 @@ export function DeptDetailPanel({ departmentId, departmentName, department, depa
         return `${levelLabel}${position}`
       },
     },
-    { title: t('employee.field.baseCity'), width: 90, render: (_, emp) => <CityName name={emp.district_name} nameEn={emp.district_name_en} text={emp.base_city} /> },
-    { title: t('employee.field.workplace'), width: 120, render: (_, emp) => emp.workplace?.name || '-' },
+    { title: t('employee.field.baseCity'), width: 100, render: (_, emp) => <CityName name={emp.district_name} nameEn={emp.district_name_en} text={emp.base_city} /> },
+    {
+      title: t('employee.field.workplace'),
+      width: 130,
+      ellipsis: true,
+      render: (_, emp) => <span title={emp.workplace?.name}>{emp.workplace?.name || '-'}</span>,
+    },
     {
       title: t('org.deptDetail.col.certification'),
       render: (_, emp) =>
@@ -251,12 +259,12 @@ export function DeptDetailPanel({ departmentId, departmentName, department, depa
           <Text variant="inherit" color="text.secondary">-</Text>
         ),
     },
-    { title: t('common.label.status'), width: 80, render: (_, emp) => <StatusChip status={emp.status} /> },
+    { title: t('common.label.status'), width: 84, render: (_, emp) => <StatusChip status={emp.status} /> },
   ]
   if (canEditEmployee) {
     memberColumns.push({
       title: t('common.label.actions'),
-      width: 56,
+      width: 64,
       onCell: () => ({ 'data-field': 'actions' }) as React.HTMLAttributes<HTMLElement>,
       render: (_, emp) => (
         <Tooltip title={t('org.deptDetail.adjustDept')}>
@@ -340,6 +348,7 @@ export function DeptDetailPanel({ departmentId, departmentName, department, depa
         <Table
           size="small"
           tableLayout="fixed"
+          scroll={{ x: 950 }}
           pagination={false}
           rowKey="key"
           dataSource={employees.map((emp) => ({ key: emp.id, ...emp }))}
