@@ -326,6 +326,10 @@ export interface FillSummary {
   unmapped_samples: FillSample[] | null
 }
 
+// A sync call holds the connection until WeCom has been asked about every department and member; the
+// client's default timeout is for ordinary requests.
+const SYNC_TIMEOUT_MS = 10 * 60 * 1000
+
 export const wecomApi = {
   // Approval endpoints
   approvals: {
@@ -431,11 +435,13 @@ export const wecomApi = {
     },
 
     departments: async (): Promise<ApiResponse<SyncRecord>> => {
-      return apiClient.post('/api/wecom/sync/departments') as Promise<ApiResponse<SyncRecord>>
+      // A full org sync asks WeCom about every department: longer than the client's default timeout, which
+      // aborted the request mid-way and showed "cancelled" while part of the org had already been staged.
+      return apiClient.post('/api/wecom/sync/departments', undefined, { timeout: SYNC_TIMEOUT_MS }) as Promise<ApiResponse<SyncRecord>>
     },
 
     employees: async (): Promise<ApiResponse<SyncRecord>> => {
-      return apiClient.post('/api/wecom/sync/employees') as Promise<ApiResponse<SyncRecord>>
+      return apiClient.post('/api/wecom/sync/employees', undefined, { timeout: SYNC_TIMEOUT_MS }) as Promise<ApiResponse<SyncRecord>>
     },
 
     // How many departments / employees are already linked to WeCom.

@@ -292,6 +292,9 @@ export function SyncPanel({ entityType, embedded = false }: { entityType: SyncEn
       invalidate()
     },
     onError: (err: unknown) => toast.error(apiErrorMessage(err, t('wecom.sync.syncFailed'))),
+    // The sync runs to the end on the server whatever happens to this request; refreshing the records either
+    // way means a slow one shows its progress instead of a bare "cancelled".
+    onSettled: () => invalidate(),
   })
 
   // Employees get their departments from the departments already linked to WeCom. With
