@@ -597,3 +597,25 @@ func TestWeComPendingChangesReturnDataAsObjects(t *testing.T) {
 		t.Errorf("proposed_data.name = %v, want 赵旋", proposed["name"])
 	}
 }
+
+// A review must not need the reviewer to have a `users` row: the development mock login has none, and the foreign key
+// on reviewed_by used to turn the confirm into a 500. The reviewer's id is recorded as it is.
+func TestWeComSyncApprovesWhenTheReviewerHasNoUsersRow(t *testing.T) {
+	env := testutil.New(t)
+	root := env.Department(t, "公司", 0)
+
+	svc := newDirectoryService(t, env, `[{"id":1,"name":"公司","parentid":0}]`, nil)
+	if _, err := svc.SyncDepartments(t.Context(), "tester"); err != nil {
+		t.Fatalf("SyncDepartments: %v", err)
+	}
+	id, _, _, _ := pendingFor(t, env, "department", "1")
+	if resp := env.Do(t, testutil.Admin, "POST", "/api/wecom/sync/pending/"+strconv.Itoa(id)+"/approve", nil); resp.Status != 200 {
+		t.Fatalf("approve = %s, want 200", resp)
+	}
+	if n := env.QueryInt(t, `SELECT count(*) FROM wecom_sync_pending_changes WHERE id = $1 AND status = 'approved' AND reviewed_by = 'dev_user'`, id); n != 1 {
+		t.Errorf("the review must record the reviewer even without a users row")
+	}
+	if n := env.QueryInt(t, `SELECT count(*) FROM departments WHERE id = $1 AND wx_dept_id = 1`, root); n != 1 {
+		t.Errorf("approving did not link the matched local department")
+	}
+}

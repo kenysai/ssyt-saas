@@ -1,6 +1,5 @@
 import { expect, test } from '@playwright/test'
 import { Api, gridRow, t, uniq } from './helpers'
-import { runOnTestDb } from './db'
 import { fakeWeCom } from './fake-wecom'
 
 // The review page of the WeCom -> local sync: a new member is first reviewed (the differences, with readable
@@ -12,8 +11,6 @@ test.describe('WeCom org sync review', () => {
   const departmentIds: number[] = []
 
   test.beforeAll(async () => {
-    // The mock token's subject must exist: approving records who reviewed and reviewed_by is a foreign key.
-    runOnTestDb(`INSERT INTO users (id, name, status) VALUES ('dev_user', 'Developer', 'active') ON CONFLICT (id) DO NOTHING`)
     api = await Api.create()
   })
 

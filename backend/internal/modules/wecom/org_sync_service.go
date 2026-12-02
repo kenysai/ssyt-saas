@@ -998,9 +998,12 @@ func (s *OrgSyncService) applyRemoval(ctx context.Context, tx pgx.Tx, change *Pe
 
 func (s *OrgSyncService) setPendingChangeReviewed(ctx context.Context, id int, reviewerID string, status PendingChangeStatus) error {
 	now := time.Now()
+	// reviewed_by names the account as the auth layer knows it. It is deliberately not a foreign key to users: a
+	// reviewer can be an identity from outside that table (a WeCom userid, the development mock login), and the key
+	// used to turn a review into a 500 instead of recording who did it. An empty id is stored as NULL.
 	query := `
 		UPDATE wecom_sync_pending_changes
-		SET status = $2, reviewed_by = $3, reviewed_at = $4
+		SET status = $2, reviewed_by = NULLIF($3, ''), reviewed_at = $4
 		WHERE id = $1
 	`
 	_, err := s.pool.Exec(ctx, query, id, string(status), reviewerID, now)
