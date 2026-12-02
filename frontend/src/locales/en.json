@@ -1317,7 +1317,7 @@
       "noChanges": "No change records match the filters"
     },
     "alert": {
-      "anomalies": "Found {{count}} allocation anomalies"
+      "anomalies": "{{count}} allocation anomalies in the period"
     },
     "stat": {
       "scoped": "{{count}} people",

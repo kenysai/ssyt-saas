@@ -1317,7 +1317,7 @@
       "noChanges": "没有符合条件的变更记录"
     },
     "alert": {
-      "anomalies": "发现 {{count}} 个分配异常"
+      "anomalies": "本期有 {{count}} 条分配异常"
     },
     "stat": {
       "scoped": "共 {{count}} 人",

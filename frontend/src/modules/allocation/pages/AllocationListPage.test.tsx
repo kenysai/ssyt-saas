@@ -206,3 +206,26 @@ describe('AllocationListPage: the issue list speaks Chinese', () => {
     expect(screen.queryByText('Over-allocated: 200% (exceeds 100%)')).not.toBeInTheDocument()
   })
 })
+
+describe('AllocationListPage: the anomaly count and the tab it belongs to', () => {
+  it('keeps the monthly count on 全部人员, where no today-state chips would sit beside it', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(allocationApi, 'getMonthlyAllocations').mockResolvedValue(ok([
+      { ...row, employee_id: 1, employee_name: '空闲的人', today_state: 'idle' as const },
+    ]) as never)
+    vi.spyOn(allocationApi, 'getAllocationAnomalies').mockResolvedValue(ok({
+      month: '2026-11', issues: [], invalid_count: 2, valid_count: 3, total_employees: 5,
+    }) as never)
+    vi.spyOn(allocationApi, 'listAssignments').mockResolvedValue(ok({ items: [], total: 0, page: 1, page_size: 100 }) as never)
+    vi.spyOn(departmentApi, 'tree').mockResolvedValue(ok({ departments: [] }) as never)
+
+    renderWithProviders(<AllocationListPage />)
+    // 待调度 counts today: the month's number is not shown there, so 1 (the chips) is the only count in sight
+    expect(await screen.findByText('空闲的人')).toBeInTheDocument()
+    expect(screen.getByText('空闲 1')).toBeInTheDocument()
+    expect(screen.queryByText('本期有 2 条分配异常')).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('tab', { name: '全部人员' }))
+    expect(await screen.findByText('本期有 2 条分配异常')).toBeInTheDocument()
+  })
+})

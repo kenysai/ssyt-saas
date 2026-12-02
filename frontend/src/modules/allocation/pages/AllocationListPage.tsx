@@ -413,7 +413,10 @@ export function AllocationListPage() {
               title={t('common.message.dataTruncated', { shown: truncation.shown, total: truncation.total })}
             />
           )}
-          {tabShown !== 'issues' && (validationResult?.invalid_count ?? 0) > 0 && (
+          {/* The month's validation count belongs to the full list: on 待调度 the counts beside the chips are today's
+              states, and the month scales an under-100% total up to 100% (a lone 35% assignment reads 100% there) while
+              today's state uses the raw sum, so the two numbers would sit side by side and never add up. */}
+          {tabShown === 'all' && (validationResult?.invalid_count ?? 0) > 0 && (
             <Alert
               type="warning"
               showIcon
