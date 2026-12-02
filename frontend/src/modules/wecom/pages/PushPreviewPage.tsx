@@ -22,6 +22,11 @@ const ACTION_COLORS: Record<OutboundAction, string> = { create: 'success', updat
 
 const LINES = { display: 'flex', flexDirection: 'column', gap: 0.25, py: 0.25 }
 
+// Stable empty values: `preview?.x ?? []` builds a new array each render, which would make the filtered list below
+// change on every render and defeat its memo.
+const NO_ITEMS: OutboundItem[] = []
+const NO_PROBLEMS: string[] = []
+
 // Pushes the local employees into the WeCom address book: a preview of every difference (create / update / archive),
 // a selection a human confirms, and the per-employee outcome of the write. Nothing is written before the confirm.
 export function PushPreviewPage() {
@@ -46,10 +51,10 @@ export function PushPreviewPage() {
   })
 
   const preview = data?.success ? data.data : undefined
-  const items = preview?.items ?? []
+  const items = preview?.items ?? NO_ITEMS
   const departmentNames = preview?.department_names ?? {}
   const summary = preview?.summary
-  const problems = preview?.problems ?? []
+  const problems = preview?.problems ?? NO_PROBLEMS
 
   const visible = useMemo(() => {
     let list = items
