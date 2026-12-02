@@ -21,7 +21,9 @@ WORKDIR /workspace
 # both npm packages and the exact browser revision installed by Playwright.
 COPY scripts/ci-retry.sh /usr/local/lib/dgt-ci-retry.sh
 COPY frontend/package.json frontend/package-lock.json frontend/.npmrc ./frontend/
+# --no-audit: advisories are checked in scripts/ci-test-runner.sh on every build, over the packages that ship. A new
+# advisory against a dev-only tool must not fail the install (and a layer cached in the image would never notice one).
 RUN --mount=type=cache,id=dgt-ci-npm,target=/root/.npm \
-    bash -c '. /usr/local/lib/dgt-ci-retry.sh; cd frontend; ci_retry npm ci && ci_retry npx playwright install --with-deps chromium'
+    bash -c '. /usr/local/lib/dgt-ci-retry.sh; cd frontend; ci_retry npm ci --no-audit && ci_retry npx playwright install --with-deps chromium'
 COPY . .
 CMD ["bash", "scripts/ci-test-runner.sh"]
