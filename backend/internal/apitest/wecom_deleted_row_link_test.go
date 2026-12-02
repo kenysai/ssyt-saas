@@ -35,8 +35,8 @@ func TestWeComApprovingADepartmentWhoseDeletedRowHoldsItsID(t *testing.T) {
 	if n := env.QueryInt(t, `SELECT count(*) FROM departments WHERE wx_dept_id = 5 AND deleted_at IS NULL`); n != 1 {
 		t.Errorf("live rows holding wx_dept_id 5 = %d, want 1 (the approved department)", n)
 	}
-	if n := env.QueryInt(t, `SELECT count(*) FROM departments WHERE id = $1 AND wx_dept_id IS NULL`, dead); n != 1 {
-		t.Error("the deleted row still claims the WeCom id")
+	if n := env.QueryInt(t, `SELECT count(*) FROM departments WHERE id = $1 AND deleted_at IS NOT NULL`, dead); n != 1 {
+		t.Error("approving the department resurrected the deleted row")
 	}
 }
 
@@ -64,7 +64,7 @@ func TestWeComApprovingAMemberWhoseDeletedRowHoldsTheirUserID(t *testing.T) {
 	if n := env.QueryInt(t, `SELECT count(*) FROM employees WHERE wecom_userid = 'ghost' AND deleted_at IS NULL`); n != 1 {
 		t.Errorf("live rows holding the userid = %d, want 1 (the approved member)", n)
 	}
-	if n := env.QueryInt(t, `SELECT count(*) FROM employees WHERE id = $1 AND wecom_userid IS NULL`, dead); n != 1 {
-		t.Error("the deleted row still claims the WeCom userid")
+	if n := env.QueryInt(t, `SELECT count(*) FROM employees WHERE id = $1 AND deleted_at IS NOT NULL`, dead); n != 1 {
+		t.Error("approving the member resurrected the deleted row")
 	}
 }
