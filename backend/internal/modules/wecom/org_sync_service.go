@@ -1040,6 +1040,14 @@ func (s *OrgSyncService) upsertDepartment(ctx context.Context, tx pgx.Tx, dept c
 	if err != nil {
 		return err
 	}
+	// A department the organisation deleted keeps its wx_dept_id, and the plain UNIQUE index counts deleted
+	// rows: without releasing the id first, approving the department WeCom brought back collided and answered
+	// 500 — every time. A deleted row no longer belongs to WeCom.
+	if _, err := tx.Exec(ctx,
+		`UPDATE departments SET wx_dept_id = NULL WHERE wx_dept_id = $1 AND deleted_at IS NOT NULL`, dept.ID,
+	); err != nil {
+		return err
+	}
 	if existingID == 0 && bindTo > 0 {
 		// A reviewed proposal to link an existing local department. Only an unlinked
 		// one may be linked, so two WeCom departments can never claim the same row.
@@ -1103,6 +1111,15 @@ func (s *OrgSyncService) upsertEmployee(ctx context.Context, tx pgx.Tx, user cli
 	existingID, err := s.getEmployeeByWxUserIDFromTx(ctx, tx, user.UserID)
 	if err != nil {
 		return err
+	}
+	// Same as a department: a deleted employee keeps the WeCom userid and would make the link or the insert
+	// collide with the UNIQUE index.
+	if user.UserID != "" {
+		if _, err := tx.Exec(ctx,
+			`UPDATE employees SET wecom_userid = NULL WHERE wecom_userid = $1 AND deleted_at IS NOT NULL`, user.UserID,
+		); err != nil {
+			return err
+		}
 	}
 	if existingID == 0 && bindTo > 0 {
 		// A reviewed proposal to link an existing local employee (matched by email or
