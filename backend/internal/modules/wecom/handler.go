@@ -722,13 +722,13 @@ func (h *Handler) ApproveAllNew(c *gin.Context) {
 		return
 	}
 
-	applied, err := h.orgSyncService.ApproveAllNew(c.Request.Context(), req.SyncRecordID, currentUserID(c), h.allowedEntityTypes(c))
+	result, err := h.orgSyncService.ApproveAllNew(c.Request.Context(), req.SyncRecordID, currentUserID(c), h.allowedEntityTypes(c))
 	if err != nil {
 		response.Error(c, err)
 		return
 	}
 
-	response.OK(c, gin.H{"synced_record_id": req.SyncRecordID, "applied": applied})
+	response.OK(c, gin.H{"synced_record_id": req.SyncRecordID, "applied": result.Applied, "skipped": result.Skipped})
 }
 
 func (h *Handler) GetSyncRecord(c *gin.Context) {

@@ -619,3 +619,59 @@ func TestWeComSyncApprovesWhenTheReviewerHasNoUsersRow(t *testing.T) {
 		t.Errorf("approving did not link the matched local department")
 	}
 }
+
+// A second successful run replaces the queue of the first instead of adding a second copy of every member: one row
+// stays pending, the earlier proposal is retired.
+func TestWeComSyncSecondRunKeepsOnePendingCopyPerMember(t *testing.T) {
+	env := testutil.New(t)
+	svc := newSyncService(t, env,
+		`[{"id":1,"name":"Root","parentid":0}]`,
+		map[string]string{"1": `[{"UserId":"newbie","name":"Newbie","department":[1],"main_department":1,"status":1}]`})
+
+	for run := 1; run <= 2; run++ {
+		if _, err := svc.SyncEmployees(t.Context(), "tester"); err != nil {
+			t.Fatalf("SyncEmployees run %d: %v", run, err)
+		}
+	}
+	if n := env.QueryInt(t, `SELECT count(*) FROM wecom_sync_pending_changes WHERE wecom_id = 'newbie' AND status = 'pending'`); n != 1 {
+		t.Errorf("pending rows for the member = %d, want one", n)
+	}
+	if n := env.QueryInt(t, `SELECT count(*) FROM wecom_sync_pending_changes WHERE wecom_id = 'newbie' AND status = 'superseded'`); n != 1 {
+		t.Errorf("superseded rows = %d, want the earlier run's copy", n)
+	}
+}
+
+// A batch approval says what it could not apply. With no company marked as the WeCom source every create fails to
+// write, so the response names the skipped change instead of reporting a clean success over a row that stays pending.
+func TestWeComSyncApproveAllNewReportsWhatItSkipped(t *testing.T) {
+	env := testutil.New(t)
+	reviewer(t, env)
+	svc := newSyncService(t, env,
+		`[{"id":1,"name":"Root","parentid":0}]`,
+		map[string]string{"1": `[{"UserId":"newbie","name":"Newbie","department":[1],"main_department":1,"status":1}]`})
+	record, err := svc.SyncEmployees(t.Context(), "tester")
+	if err != nil {
+		t.Fatalf("SyncEmployees: %v", err)
+	}
+	env.Exec(t, `UPDATE companies SET is_wecom_synced = FALSE`)
+
+	resp := env.Do(t, testutil.Admin, "POST", "/api/wecom/sync/pending/approve-all-new", map[string]any{"sync_record_id": record.ID})
+	if resp.Status != 200 {
+		t.Fatalf("approve-all-new = %s", resp)
+	}
+	data := resp.Map(t)
+	if applied, _ := data["applied"].(float64); applied != 0 {
+		t.Errorf("applied = %v, want 0", data["applied"])
+	}
+	skipped, _ := data["skipped"].([]any)
+	if len(skipped) != 1 {
+		t.Fatalf("skipped = %v, want the one create it could not apply", data["skipped"])
+	}
+	first := skipped[0].(map[string]any)
+	if first["wecom_id"] != "newbie" || first["reason"] == "" {
+		t.Errorf("skipped entry = %v, want the member and the reason", first)
+	}
+	if n := env.QueryInt(t, `SELECT count(*) FROM wecom_sync_pending_changes WHERE wecom_id = 'newbie' AND status = 'pending'`); n != 1 {
+		t.Errorf("a skipped change must stay pending")
+	}
+}

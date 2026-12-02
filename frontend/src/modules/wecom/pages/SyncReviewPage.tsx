@@ -257,7 +257,16 @@ export function SyncPanel({ entityType, embedded = false }: { entityType: SyncEn
     mutationFn: (syncRecordId: number) => wecomApi.sync.approveAllNew(syncRecordId),
     onSuccess: (res) => {
       const applied = res?.success ? res.data.applied : 0
-      toast.success(t('wecom.sync.review.appliedAll', { count: applied }))
+      const skipped = res?.success ? (res.data.skipped ?? []) : []
+      if (skipped.length > 0) {
+        toast.warning(t('wecom.sync.review.appliedAllSkipped', {
+          count: applied,
+          skipped: skipped.length,
+          reason: skipped[0].reason,
+        }))
+      } else {
+        toast.success(t('wecom.sync.review.appliedAll', { count: applied }))
+      }
       invalidate()
     },
     onError: (err: unknown) => toast.error(apiErrorMessage(err, t('common.toast.actionFailed'))),

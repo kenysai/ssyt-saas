@@ -86,6 +86,21 @@ describe('wecom sync review', () => {
     await waitFor(() => expect(link).toHaveBeenCalledWith(12, 7))
   })
 
+  it('says how many staged changes the batch could not apply, instead of a clean success', async () => {
+    vi.spyOn(wecomApi.sync, 'approveAllNew').mockResolvedValue(ok({
+      synced_record_id: 1,
+      applied: 1,
+      skipped: [{
+        id: 12, entity_type: 'employee', wecom_id: 'ZhaoXuan', name: '赵旋',
+        reason: 'no company is marked as the WeCom source',
+      }],
+    }) as never)
+    renderWithProviders(<SyncPanel entityType="employee" />)
+
+    await userEvent.click(await screen.findByRole('button', { name: '一键批准新增' }))
+    expect(await screen.findByText(/1 条未能处理、仍留在列表里/)).toBeInTheDocument()
+  })
+
   it('offers the link only for a new employee, not for a conflict or a removal', async () => {
     renderWithProviders(<SyncPanel entityType="employee" />)
     const conflictRow = await rowOf('安文明 (SS10258)')

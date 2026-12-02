@@ -145,6 +145,14 @@ export interface SyncRecord {
 export type PendingChangeType = 'create' | 'conflict' | 'remove'
 export type PendingChangeStatus = 'pending' | 'approved' | 'rejected' | 'superseded'
 
+// What a batch approval did: `skipped` are the staged changes it could not apply — they stay pending, so the review
+// page can say why they are still in the list instead of reporting a clean success over them.
+export interface ApproveAllNewResult {
+  synced_record_id: number
+  applied: number
+  skipped?: { id: number; entity_type: string; wecom_id: string; name?: string; reason: string }[]
+}
+
 export interface PendingChange {
   id: number
   sync_record_id: number
@@ -464,8 +472,8 @@ export const wecomApi = {
       return apiClient.post(`/api/wecom/sync/pending/${id}/link`, { employee_id: employeeId }) as Promise<ApiResponse<PendingChange>>
     },
 
-    approveAllNew: async (syncRecordId: number): Promise<ApiResponse<{ synced_record_id: number; applied: number }>> => {
-      return apiClient.post('/api/wecom/sync/pending/approve-all-new', { sync_record_id: syncRecordId }) as Promise<ApiResponse<{ synced_record_id: number; applied: number }>>
+    approveAllNew: async (syncRecordId: number): Promise<ApiResponse<ApproveAllNewResult>> => {
+      return apiClient.post('/api/wecom/sync/pending/approve-all-new', { sync_record_id: syncRecordId }) as Promise<ApiResponse<ApproveAllNewResult>>
     },
 
     getDepartmentMap: async (): Promise<ApiResponse<DepartmentMapView>> => {

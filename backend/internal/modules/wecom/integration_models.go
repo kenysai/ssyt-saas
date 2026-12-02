@@ -158,6 +158,23 @@ type PendingChange struct {
 	CreatedAt     time.Time           `json:"created_at"`
 }
 
+// ApproveAllNewResult is what a batch approval did: how many staged changes it applied, and the ones it could not
+// (a create whose write conflicts, a record that changed since staging) — those stay pending, and the review page says
+// so instead of reporting a clean success over a list that still holds them.
+type ApproveAllNewResult struct {
+	Applied int                 `json:"applied"`
+	Skipped []ApproveAllNewSkip `json:"skipped"`
+}
+
+// ApproveAllNewSkip names a staged change the batch could not apply, with the reason as the service saw it.
+type ApproveAllNewSkip struct {
+	ID         int    `json:"id"`
+	EntityType string `json:"entity_type"`
+	WecomID    string `json:"wecom_id"`
+	Name       string `json:"name,omitempty"`
+	Reason     string `json:"reason"`
+}
+
 // MarshalJSON sends proposed_data and current_data as JSON objects. They are held as JSON text, which would
 // otherwise reach the client as a quoted string, so the review page could not read the member's name from it.
 func (c PendingChange) MarshalJSON() ([]byte, error) {

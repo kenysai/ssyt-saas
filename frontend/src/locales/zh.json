@@ -4699,6 +4699,7 @@
         "reviewed": "已审阅",
         "approveAll": "一键批准新增",
         "appliedAll": "已批准 {{count}} 条新增",
+        "appliedAllSkipped": "已批准 {{count}} 条，{{skipped}} 条未能处理、仍留在列表里（{{reason}}）",
         "batchApprove": "批量通过",
         "batchReject": "批量拒绝",
         "batchApproveSuccess": "已批量通过 {{count}} 条变更",

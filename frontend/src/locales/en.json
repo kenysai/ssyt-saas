@@ -4732,6 +4732,7 @@
         "reviewed": "Reviewed",
         "approveAll": "Approve all new",
         "appliedAll": "Approved {{count}} new records",
+        "appliedAllSkipped": "Approved {{count}}, {{skipped}} could not be applied and stay in the list ({{reason}})",
         "batchApprove": "Approve Selected",
         "batchReject": "Reject Selected",
         "batchApproveSuccess": "Approved {{count}} staged changes",

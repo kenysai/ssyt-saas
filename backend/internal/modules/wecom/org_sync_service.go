@@ -557,7 +557,7 @@ func (s *OrgSyncService) RejectPendingChange(ctx context.Context, id int, review
 
 // ApproveAllNew approves every still-pending staged "create" for a sync run in
 // one shot (used for the common case of a fresh, uncontested org sync).
-func (s *OrgSyncService) ApproveAllNew(ctx context.Context, syncRecordID int, reviewerID string, allowedEntityTypes []string) (int, error) {
+func (s *OrgSyncService) ApproveAllNew(ctx context.Context, syncRecordID int, reviewerID string, allowedEntityTypes []string) (ApproveAllNewResult, error) {
 	query := `
 		SELECT id, sync_record_id, entity_type, wecom_id, local_entity_id, change_type,
 		       proposed_data, current_data, diff_fields, status, reviewed_by, reviewed_at, created_at
@@ -568,7 +568,7 @@ func (s *OrgSyncService) ApproveAllNew(ctx context.Context, syncRecordID int, re
 	`
 	rows, err := s.pool.Query(ctx, query, syncRecordID, allowedEntityTypes)
 	if err != nil {
-		return 0, err
+		return ApproveAllNewResult{}, err
 	}
 	changes := make([]*PendingChange, 0)
 	for rows.Next() {
@@ -581,36 +581,60 @@ func (s *OrgSyncService) ApproveAllNew(ctx context.Context, syncRecordID int, re
 		)
 		if err != nil {
 			rows.Close()
-			return 0, err
+			return ApproveAllNewResult{}, err
 		}
 		changes = append(changes, change)
 	}
 	if err := rows.Err(); err != nil {
-		return 0, err
+		return ApproveAllNewResult{}, err
 	}
 	rows.Close()
 
-	applied := 0
+	result := ApproveAllNewResult{Skipped: make([]ApproveAllNewSkip, 0)}
 	hasDepartment := false
 	for _, change := range changes {
 		entityType, err := s.applyPendingChange(ctx, change)
 		if err != nil {
+			// The row stays pending; say why in the log too, so an operator can tell a data conflict from a missing
+			// setting without opening the database.
+			zap.L().Warn("wecom sync: a staged change could not be applied",
+				zap.Int("change_id", change.ID), zap.String("entity_type", change.EntityType),
+				zap.String("wecom_id", change.WecomID), zap.Error(err))
+			result.Skipped = append(result.Skipped, skippedChange(change, err))
 			continue
 		}
 		if entityType == "department" {
 			hasDepartment = true
 		}
 		if err := s.setPendingChangeReviewed(ctx, change.ID, reviewerID, PendingChangeStatusApproved); err != nil {
+			zap.L().Warn("wecom sync: a staged change could not be marked reviewed",
+				zap.Int("change_id", change.ID), zap.Error(err))
+			result.Skipped = append(result.Skipped, skippedChange(change, err))
 			continue
 		}
-		applied++
+		result.Applied++
 	}
 	if hasDepartment {
 		if err := s.ResolveParentIDs(ctx); err != nil {
-			return applied, err
+			return result, err
 		}
 	}
-	return applied, nil
+	return result, nil
+}
+
+// skippedChange describes a staged change the batch left pending: who it is about (for the message) and why.
+func skippedChange(change *PendingChange, err error) ApproveAllNewSkip {
+	var named struct {
+		Name string `json:"name"`
+	}
+	_ = json.Unmarshal([]byte(change.ProposedData), &named)
+	return ApproveAllNewSkip{
+		ID:         change.ID,
+		EntityType: change.EntityType,
+		WecomID:    change.WecomID,
+		Name:       named.Name,
+		Reason:     err.Error(),
+	}
 }
 
 // ----------------------------------------------------------------------------
