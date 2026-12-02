@@ -4774,8 +4774,12 @@
       },
       "triggerDepartments": "Sync departments",
       "triggerEmployees": "Sync employees",
-      "syncStarted": "Sync started: {{count}} changes staged",
       "syncFailed": "Failed to start sync",
+      "progress": {
+        "reading": "Reading the WeCom address book…",
+        "staging": "{{done}} / {{total}} departments compared ({{failed}} failed)",
+        "finished": "Sync finished: {{count}} staged, {{failed}} failed"
+      },
       "history": "Sync history",
       "noHistory": "No sync runs yet",
       "departmentsFirst": "No department is linked to WeCom yet, so synced employees will arrive without departments. Ask an administrator to sync and approve departments first (System settings → WeCom → Department sync), then sync employees."

@@ -38,18 +38,72 @@ func NewOrgSyncService(client *client.Client, pool *pgxpool.Pool) *OrgSyncServic
 	return &OrgSyncService{client: client, pool: pool}
 }
 
-// SyncDepartments fetches WeCom departments and stages them for review. It
-// never writes to departments directly.
+// SyncDepartments fetches WeCom departments and stages them for review, and returns once the run has
+// finished. It never writes to departments directly.
 func (s *OrgSyncService) SyncDepartments(ctx context.Context, triggeredBy string) (*OrgSyncRecord, error) {
 	ctx = context.WithoutCancel(ctx)
-	record := &OrgSyncRecord{SyncType: "department", Status: "running", StartedAt: time.Now()}
+	record, err := s.createRun(ctx, "department", triggeredBy)
+	if err != nil {
+		return nil, err
+	}
+	return s.runDepartments(ctx, record)
+}
+
+// StartDepartments creates the run and answers at once; the run continues in the background and writes
+// its progress to the record, which the page polls. A sync takes as long as WeCom takes, and none of it
+// belongs to the request that asked for it — the record it leaves behind is the result.
+func (s *OrgSyncService) StartDepartments(ctx context.Context, triggeredBy string) (*OrgSyncRecord, error) {
+	return s.startInBackground(ctx, "department", triggeredBy, s.runDepartments)
+}
+
+// StartEmployees is StartDepartments for members.
+func (s *OrgSyncService) StartEmployees(ctx context.Context, triggeredBy string) (*OrgSyncRecord, error) {
+	return s.startInBackground(ctx, "employee", triggeredBy, s.runEmployees)
+}
+
+// createRun inserts the running record every run starts from.
+func (s *OrgSyncService) createRun(ctx context.Context, syncType, triggeredBy string) (*OrgSyncRecord, error) {
+	record := &OrgSyncRecord{SyncType: syncType, Status: "running", StartedAt: time.Now()}
 	if triggeredBy != "" {
 		record.TriggeredBy = &triggeredBy
 	}
-
 	if err := s.createSyncRecord(ctx, record); err != nil {
 		return nil, fmt.Errorf("failed to create sync record: %w", err)
 	}
+	return record, nil
+}
+
+func (s *OrgSyncService) startInBackground(ctx context.Context, syncType, triggeredBy string,
+	run func(context.Context, *OrgSyncRecord) (*OrgSyncRecord, error),
+) (*OrgSyncRecord, error) {
+	ctx = context.WithoutCancel(ctx)
+	record, err := s.createRun(ctx, syncType, triggeredBy)
+	if err != nil {
+		return nil, err
+	}
+	go func() {
+		defer func() {
+			if r := recover(); r != nil {
+				zap.L().Error("wecom sync: the run panicked", zap.Int("record_id", record.ID), zap.Any("panic", r))
+				s.markSyncFailed(context.Background(), record, fmt.Sprintf("internal error: %v", r))
+			}
+		}()
+		if _, err := run(context.WithoutCancel(ctx), record); err != nil {
+			zap.L().Warn("wecom sync: the run failed", zap.Int("record_id", record.ID), zap.Error(err))
+		}
+	}()
+	return record, nil
+}
+
+// reportProgress writes the counters mid-run so the page can draw a bar; a failure only loses a tick.
+func (s *OrgSyncService) reportProgress(ctx context.Context, record *OrgSyncRecord) {
+	if err := s.updateSyncRecord(ctx, record); err != nil {
+		zap.L().Warn("wecom sync: could not record progress", zap.Int("record_id", record.ID), zap.Error(err))
+	}
+}
+
+// runDepartments does the work of a department run on the record it is given.
+func (s *OrgSyncService) runDepartments(ctx context.Context, record *OrgSyncRecord) (*OrgSyncRecord, error) {
 	s.startRun(ctx, record, "department")
 
 	depts, err := s.client.GetDepartmentList(ctx)
@@ -64,9 +118,16 @@ func (s *OrgSyncService) SyncDepartments(ctx context.Context, triggeredBy string
 
 	bindings := s.planBindings(ctx, depts.Department)
 
+	// The bar counts departments: how many WeCom listed, and how many have been compared so far.
+	record.TotalCount = len(depts.Department)
+	record.SuccessCount, record.FailCount = 0, 0
+	s.reportProgress(ctx, record)
+
 	var staged, failed, skipped int
 	seen := make(map[int]bool, len(depts.Department))
 	for _, dept := range depts.Department {
+		record.SuccessCount, record.FailCount = staged, failed
+		s.reportProgress(ctx, record)
 		seen[dept.ID] = true
 		change, err := s.stageDepartment(ctx, record.ID, dept, bindings[dept.ID])
 		if err != nil {
@@ -117,18 +178,19 @@ func (s *OrgSyncService) SyncDepartments(ctx context.Context, triggeredBy string
 	return record, nil
 }
 
-// SyncEmployees fetches WeCom employees (across all departments) and stages
-// them for review. It never writes to employees directly.
+// SyncEmployees fetches WeCom employees (across all departments) and stages them for review, and returns
+// once the run has finished. It never writes to employees directly.
 func (s *OrgSyncService) SyncEmployees(ctx context.Context, triggeredBy string) (*OrgSyncRecord, error) {
 	ctx = context.WithoutCancel(ctx)
-	record := &OrgSyncRecord{SyncType: "employee", Status: "running", StartedAt: time.Now()}
-	if triggeredBy != "" {
-		record.TriggeredBy = &triggeredBy
+	record, err := s.createRun(ctx, "employee", triggeredBy)
+	if err != nil {
+		return nil, err
 	}
+	return s.runEmployees(ctx, record)
+}
 
-	if err := s.createSyncRecord(ctx, record); err != nil {
-		return nil, fmt.Errorf("failed to create sync record: %w", err)
-	}
+// runEmployees does the work of a member run on the record it is given.
+func (s *OrgSyncService) runEmployees(ctx context.Context, record *OrgSyncRecord) (*OrgSyncRecord, error) {
 	s.startRun(ctx, record, "employee")
 
 	depts, err := s.client.GetDepartmentList(ctx)
@@ -141,9 +203,16 @@ func (s *OrgSyncService) SyncEmployees(ctx context.Context, triggeredBy string) 
 		return record, s.failEmptySync(ctx, record, "WeCom returned no departments", ErrSyncNoDepartments)
 	}
 
+	// The bar counts departments read: a member only appears once their department has been asked for.
+	record.TotalCount = len(depts.Department)
+	record.SuccessCount, record.FailCount = 0, 0
+	s.reportProgress(ctx, record)
+
 	var staged, failed, skipped int
 	seen := make(map[string]bool)
 	for _, dept := range depts.Department {
+		record.SuccessCount, record.FailCount = staged, failed
+		s.reportProgress(ctx, record)
 		users, err := s.client.GetDepartmentUsers(ctx, dept.ID)
 		if err != nil {
 			zap.L().Warn("wecom sync: failed to list department members",

@@ -567,7 +567,7 @@ func (h *Handler) ListNotifications(c *gin.Context) {
 
 func (h *Handler) SyncDepartments(c *gin.Context) {
 	triggeredBy := currentUserID(c)
-	record, err := h.orgSyncService.SyncDepartments(c.Request.Context(), triggeredBy)
+	record, err := h.orgSyncService.StartDepartments(c.Request.Context(), triggeredBy)
 	if err != nil {
 		response.Error(c, err)
 		return
@@ -578,7 +578,7 @@ func (h *Handler) SyncDepartments(c *gin.Context) {
 
 func (h *Handler) SyncEmployees(c *gin.Context) {
 	triggeredBy := currentUserID(c)
-	record, err := h.orgSyncService.SyncEmployees(c.Request.Context(), triggeredBy)
+	record, err := h.orgSyncService.StartEmployees(c.Request.Context(), triggeredBy)
 	if err != nil {
 		response.Error(c, err)
 		return

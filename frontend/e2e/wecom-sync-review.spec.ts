@@ -2,6 +2,16 @@ import { expect, test } from '@playwright/test'
 import { Api, gridRow, t, uniq } from './helpers'
 import { fakeWeCom } from './fake-wecom'
 
+// A run reports itself on its record; wait until it is no longer 'running' before reading the page it produced.
+async function waitForRun(api: Api, id: number) {
+  for (let i = 0; i < 150; i++) {
+    const record = await api.get<{ status: string }>(`/api/wecom/sync/records/${id}`)
+    if (record.status !== 'running') return record
+    await new Promise((resolve) => setTimeout(resolve, 100))
+  }
+  throw new Error(`sync run ${id} never finished`)
+}
+
 // The review page of the WeCom -> local sync: a new member is first reviewed (the differences, with readable
 // departments), then linked to an existing employee, and only then approved — the link is what is written, never a
 // second record.
@@ -37,7 +47,9 @@ test.describe('WeCom org sync review', () => {
     const employee = await api.createEmployee(name, { department_ids: [department.id], primary_dept_id: department.id, hire_date: '2024-01-01' })
     employeeIds.push(employee.id)
 
-    await api.post('/api/wecom/sync/employees', {})
+    // The sync answers as soon as it has started; the page reads its progress from the record it left behind.
+    const run = await api.post<{ id: number }>('/api/wecom/sync/employees', {})
+    await waitForRun(api, run.id)
 
     await page.goto('/employees/wecom-sync')
     const row = gridRow(page, '企业微信成员')

@@ -4741,8 +4741,12 @@
       },
       "triggerDepartments": "同步部门",
       "triggerEmployees": "同步员工",
-      "syncStarted": "同步已发起：待处理 {{count}} 条",
       "syncFailed": "发起同步失败",
+      "progress": {
+        "reading": "正在读取企业微信通讯录…",
+        "staging": "已比对 {{done}} / {{total}} 个部门（失败 {{failed}}）",
+        "finished": "同步完成：{{count}} 条待审，{{failed}} 条失败"
+      },
       "history": "同步历史",
       "noHistory": "暂无同步记录",
       "departmentsFirst": "系统里还没有部门与企业微信关联，员工同步后不会带上部门。请先让管理员在「系统设置 → 企业微信 → 部门同步」里同步并确认部门，再同步员工。"

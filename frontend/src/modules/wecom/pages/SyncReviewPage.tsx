@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { Alert, Button, Modal, Select, Tag, Tooltip } from 'antd'
+import { useEffect, useRef, useState } from 'react'
+import { Alert, Button, Modal, Progress, Select, Tag, Tooltip } from 'antd'
 import { ApproveAllIcon, ApproveIcon, RefreshIcon, RejectIcon, SyncIcon } from '@/ui/icons'
 import type { ColumnDef, RowSelection, SortModel } from '@/components/table/types'
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
@@ -283,12 +283,39 @@ export function SyncPanel({ entityType, embedded = false }: { entityType: SyncEn
   })
   const history: SyncRecord[] = (historyData?.success ? historyData.data : []).filter((r) => r.sync_type === entityType)
 
+  // The sync answers as soon as it has created its record; the run reports progress on that record, which
+  // the page polls until it finishes. Nothing here waits for the whole organisation to be read.
+  const [activeRunId, setActiveRunId] = useState<number | null>(null)
+  const finishedRun = useRef<number | null>(null)
+  const { data: runData } = useQuery({
+    queryKey: ['wecom', 'sync', 'run', activeRunId],
+    queryFn: () => wecomApi.sync.getRecord(activeRunId as number),
+    enabled: activeRunId !== null,
+    refetchInterval: (query) =>
+      query.state.data?.success && query.state.data.data.status === 'running' ? 1000 : false,
+  })
+  const run: SyncRecord | null = activeRunId !== null && runData?.success ? runData.data : null
+  const runDone = run?.success_count !== undefined && run.fail_count !== undefined
+    ? run.success_count + run.fail_count
+    : 0
+
+  useEffect(() => {
+    if (!run || run.status === 'running' || finishedRun.current === run.id) return
+    finishedRun.current = run.id
+    if (run.status === 'completed') {
+      toast.success(t('wecom.sync.progress.finished', { count: run.success_count, failed: run.fail_count }))
+    } else {
+      toast.error(run.error_message || t('wecom.sync.syncFailed'))
+    }
+    setActiveRunId(null)
+    queryClient.invalidateQueries({ queryKey: ['wecom', 'sync'] })
+  }, [run, toast, t, queryClient])
+
   // Triggering only stages changes for review; nothing is written until someone approves.
   const triggerMutation = useMutation({
     mutationFn: () => (entityType === 'department' ? wecomApi.sync.departments() : wecomApi.sync.employees()),
     onSuccess: (res) => {
-      const staged = res?.success ? res.data.success_count : 0
-      toast.success(t('wecom.sync.syncStarted', { count: staged }))
+      if (res?.success) setActiveRunId(res.data.id)
       invalidate()
     },
     onError: (err: unknown) => toast.error(apiErrorMessage(err, t('wecom.sync.syncFailed'))),
@@ -508,6 +535,20 @@ export function SyncPanel({ entityType, embedded = false }: { entityType: SyncEn
       )}
       {departmentsNotLinked && (
         <Alert type="warning" showIcon title={t('wecom.sync.departmentsFirst')} style={{ marginBottom: 16, flexShrink: 0 }} />
+      )}
+      {(activeRunId !== null || run) && (
+        <Box sx={{ mb: 2, flexShrink: 0 }} data-testid="wecom-sync-progress">
+          <Progress
+            percent={run && run.total_count > 0 ? Math.round((runDone / run.total_count) * 100) : 0}
+            status={run?.status === 'failed' ? 'exception' : 'active'}
+            showInfo={!!run && run.total_count > 0}
+          />
+          <Text variant="body2" color="text.secondary">
+            {run && run.total_count > 0
+              ? t('wecom.sync.progress.staging', { done: runDone, total: run.total_count, failed: run.fail_count })
+              : t('wecom.sync.progress.reading')}
+          </Text>
+        </Box>
       )}
       <Box sx={embedded ? { flex: 1, minHeight: 320, display: 'flex', flexDirection: 'column' } : { height: '100%' }}>
         <DataTable
