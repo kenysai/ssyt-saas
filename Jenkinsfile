@@ -20,6 +20,22 @@ def gitSubject() {
     }
 }
 
+// Jenkins reports BUILD_URL from its own Jenkins URL, which on this host is the container address
+// (http://localhost:8090): a phone tapping the link opens its own localhost and nothing happens. JENKINS_PUBLIC_URL
+// — Manage Jenkins > System > Global properties > Environment variables, e.g. http://192.168.1.10:8090 — is the
+// address people actually use; the job/build path is taken from BUILD_URL. Without it a loopback address is left out
+// of the message rather than shipped as a link that cannot open.
+def buildUrl() {
+    String url = (env.BUILD_URL ?: '').trim()
+    if (url.isEmpty()) return ''
+    String base = (env.JENKINS_PUBLIC_URL ?: '').trim()
+    if (!base.isEmpty()) {
+        def m = url =~ /^[a-zA-Z][a-zA-Z0-9+.\-]*:\/\/[^\/]+(\/.*)$/
+        if (m.matches()) return base.replaceAll('/+$', '') + m.group(1)
+    }
+    return url ==~ /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/.*)?$/ ? '' : url
+}
+
 // The body every notification shares: which job/build, from which branch and commit, how long, and the way in.
 def buildMessage(String headline, List<String> extra = []) {
     List<String> lines = [
@@ -30,7 +46,9 @@ def buildMessage(String headline, List<String> extra = []) {
         "- 耗时: ${currentBuild.durationString.replace(' and counting', '')}"
     ]
     lines.addAll(extra)
-    lines.add("- [查看构建](${env.BUILD_URL})")
+    String url = buildUrl()
+    echo(url ? "DingTalk 构建链接: ${url}" : 'DingTalk 构建链接: BUILD_URL 不可从外部访问（设置 JENKINS_PUBLIC_URL 后可附上链接）')
+    if (url) lines.add("- [查看构建](${url})")
     return lines
 }
 
@@ -71,6 +89,17 @@ pipeline {
             steps {
                 // The launcher needs Docker/Compose, not host Go/Node/browser installations.
                 sh 'bash scripts/ci-test.sh'
+            }
+        }
+
+        // The pipeline has started and the commit is known: say so before the test gate spends its minutes, so the
+        // room knows a build is running and not only how it ended.
+        stage('Notify Build Start') {
+            steps {
+                script {
+                    dingTalkNotify("🔔 开始构建: ${env.JOB_NAME} #${env.BUILD_NUMBER}",
+                        buildMessage('开始构建', ['- 阶段: 测试门禁 (Test Gate)']))
+                }
             }
         }
 
