@@ -365,7 +365,9 @@ func (r *Repository) ListUsers(ctx context.Context, req *UserListRequest) ([]*Us
 // Role operations
 
 func (r *Repository) GetRoleByID(ctx context.Context, id int) (*Role, error) {
-	query := `SELECT id, code, name, description, menu_codes, is_system, data_scope, recruit_data_scope, project_data_scope FROM roles WHERE id = $1`
+	query := `SELECT id, code, name, COALESCE(description,''), menu_codes, is_system,
+		COALESCE(data_scope,'all'), COALESCE(recruit_data_scope,'all'), COALESCE(project_data_scope,'own')
+		FROM roles WHERE id = $1`
 	role := &Role{}
 	err := r.pool.QueryRow(ctx, query, id).Scan(
 		&role.ID, &role.Code, &role.Name, &role.Description, &role.MenuCodes, &role.IsSystem, &role.DataScope, &role.RecruitDataScope, &role.ProjectDataScope,
@@ -380,7 +382,9 @@ func (r *Repository) GetRoleByID(ctx context.Context, id int) (*Role, error) {
 }
 
 func (r *Repository) GetRoleByCode(ctx context.Context, code string) (*Role, error) {
-	query := `SELECT id, code, name, description, menu_codes, is_system, data_scope, recruit_data_scope, project_data_scope FROM roles WHERE code = $1`
+	query := `SELECT id, code, name, COALESCE(description,''), menu_codes, is_system,
+		COALESCE(data_scope,'all'), COALESCE(recruit_data_scope,'all'), COALESCE(project_data_scope,'own')
+		FROM roles WHERE code = $1`
 	role := &Role{}
 	err := r.pool.QueryRow(ctx, query, code).Scan(
 		&role.ID, &role.Code, &role.Name, &role.Description, &role.MenuCodes, &role.IsSystem, &role.DataScope, &role.RecruitDataScope, &role.ProjectDataScope,
@@ -395,7 +399,9 @@ func (r *Repository) GetRoleByCode(ctx context.Context, code string) (*Role, err
 }
 
 func (r *Repository) ListRoles(ctx context.Context) ([]*Role, error) {
-	query := `SELECT id, code, name, description, menu_codes, is_system, data_scope, recruit_data_scope, project_data_scope FROM roles ORDER BY id`
+	query := `SELECT id, code, name, COALESCE(description,''), menu_codes, is_system,
+		COALESCE(data_scope,'all'), COALESCE(recruit_data_scope,'all'), COALESCE(project_data_scope,'own')
+		FROM roles ORDER BY id`
 	rows, err := r.pool.Query(ctx, query)
 	if err != nil {
 		return nil, err
@@ -715,7 +721,8 @@ func (r *Repository) GetRoleIDs(ctx context.Context, ids []int) (map[int]bool, e
 // GetUserRoles gets roles assigned to a user
 func (r *Repository) GetUserRoles(ctx context.Context, userID string) ([]Role, error) {
 	query := `
-		SELECT r.id, r.code, r.name, r.description, r.menu_codes, r.is_system, r.data_scope, r.recruit_data_scope, r.project_data_scope
+		SELECT r.id, r.code, r.name, COALESCE(r.description,''), r.menu_codes, r.is_system,
+		COALESCE(r.data_scope,'all'), COALESCE(r.recruit_data_scope,'all'), COALESCE(r.project_data_scope,'own')
 		FROM roles r
 		JOIN user_roles ur ON r.id = ur.role_id
 		WHERE ur.user_id = $1

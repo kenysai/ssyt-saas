@@ -109,3 +109,28 @@ func TestMockRolesListIsPublicInDevelopment(t *testing.T) {
 		t.Fatalf("roles: %v", codes)
 	}
 }
+
+// A role's description is optional in the table, and a role made without one used to break every read of
+// the role list: scanning NULL into a string failed the request with a 500.
+func TestRoleListToleratesARoleWithoutDescription(t *testing.T) {
+	env := testutil.New(t)
+	env.Exec(t, `INSERT INTO roles (code, name) VALUES ('no_desc', '没有描述的角色')
+		ON CONFLICT (code) DO UPDATE SET name = EXCLUDED.name`)
+
+	r := env.Do(t, testutil.Anonymous, "GET", "/api/auth/mock-roles", nil)
+	want(t, r, 200)
+	var roles []map[string]string
+	r.Decode(t, &roles)
+	found := false
+	for _, role := range roles {
+		if role["code"] == "no_desc" {
+			found = true
+			if role["name"] != "没有描述的角色" {
+				t.Errorf("role name = %q", role["name"])
+			}
+		}
+	}
+	if !found {
+		t.Error("the role without a description is missing from the list")
+	}
+}
