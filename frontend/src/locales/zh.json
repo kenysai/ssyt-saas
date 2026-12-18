@@ -1804,6 +1804,7 @@
       "invoicePartyNoOption": "暂无可用抬头，可新建"
     },
     "detail": {
+      "tabInvoices": "报价与发票",
       "notFound": "没有找到这个项目，或你没有查看它的权限",
       "amountUnit": "元",
       "basicSection": "基本信息",

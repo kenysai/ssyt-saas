@@ -1804,6 +1804,7 @@
       "invoicePartyNoOption": "No entity yet — create one"
     },
     "detail": {
+      "tabInvoices": "Invoices",
       "notFound": "This project does not exist, or you cannot view it",
       "amountUnit": "CNY",
       "basicSection": "Basics",

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { Tabs } from 'antd'
+import { Tabs, Timeline } from 'antd'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { DataTable, ListPageShell, ClientName } from '@/components'
@@ -15,6 +15,9 @@ import { Box, Text } from '@/ui'
 import { EditIcon, LeaveIcon, AddIcon } from '@/ui/icons'
 import { Button, Checkbox, Input, Tag } from 'antd'
 import { allocationApi, type ProjectAssignment } from '@/modules/allocation/api'
+import { invoiceApi } from '@/modules/invoice/api'
+import { PROJECT_STATUS_COLORS, tagColor, useProjectStatusText } from '../status'
+import { formatDateTime } from '@/utils/date'
 import { projectApi, type Project, type ProjectOption } from '../api'
 import { MEMBER_GROUP_LABEL, groupMembers, positionSummaryOf } from '../members'
 
@@ -30,8 +33,12 @@ export function ProjectDetailPage() {
   const id = Number(useParams().id)
   // The list's member count links straight to the team tab, so the tab travels in the URL.
   const [params, setParams] = useSearchParams()
-  const tab = params.get('tab') === 'team' ? 'team' : 'overview'
-  const setTab = (next: 'overview' | 'team') => setParams(next === 'team' ? { tab: 'team' } : {}, { replace: true })
+  const wanted = params.get('tab')
+  const tab = wanted === 'team' || wanted === 'invoices' || wanted === 'history' ? wanted : 'overview'
+  const setTab = (next: string) => setParams(next === 'overview' ? {} : { tab: next }, { replace: true })
+
+  const canInvoice = useAuthStore((sm) => sm.hasMenu('menu:tools'))
+  const statusText = useProjectStatusText()
 
   const { data, isLoading } = useQuery({
     queryKey: ['projects', id],
@@ -63,11 +70,13 @@ export function ProjectDetailPage() {
 
       <Tabs
         activeKey={tab}
-        onChange={(key) => setTab(key as 'overview' | 'team')}
+        onChange={setTab}
         destroyInactiveTabPane
         items={[
           { key: 'overview', label: t('project.detail.tabOverview'), children: <Overview project={project} /> },
           { key: 'team', label: t('project.detail.tabTeam'), children: <Team project={project} /> },
+          ...(canInvoice ? [{ key: 'invoices', label: t('project.detail.tabInvoices'), children: <Invoices project={project} /> }] : []),
+          { key: 'history', label: t('project.detail.statusHistory'), children: <StatusHistory project={project} statusText={statusText} /> },
         ]}
         style={{ flex: 1, minHeight: 0 }}
       />
@@ -114,6 +123,83 @@ function Overview({ project }: { project: Project }) {
         </Box>
       )}
     </Box>
+  )
+}
+
+// What this project has been invoiced for, the party its invoices are made out to, and the way to issue one.
+function Invoices({ project }: { project: Project }) {
+  const { t } = useTranslation()
+  const navigate = useNavigate()
+  const { data } = useQuery({
+    queryKey: ['invoices', 'by-project', project.id],
+    queryFn: () => invoiceApi.list({ project_id: project.id, page: 1, page_size: 10 }),
+  })
+  const invoices = data?.success ? data.data.items : []
+
+  return (
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+      <Field label={t('project.detail.invoiceParty')}>
+        {project.invoice_party ? (
+          <Text>{project.invoice_party.name}</Text>
+        ) : (
+          // The legal name is what a 抬头 must carry: it is deliberately not the client's short name.
+          <Text color="warning.main">{t('projectLink.noInvoiceParty')}</Text>
+        )}
+      </Field>
+      <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+        <Button type="primary" onClick={() => navigate(`/tools/invoice?project_id=${project.id}`)}>{t('projectLink.createInvoice')}</Button>
+      </Box>
+      {invoices.length === 0 ? (
+        <Text variant="body2" color="text.secondary">{t('projectLink.noProjectInvoices')}</Text>
+      ) : (
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+          {invoices.map((inv) => (
+            <Box key={inv.id} sx={{ p: 1, border: '1px solid', borderColor: 'divider', borderRadius: 1, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
+              <Box sx={{ minWidth: 0 }}>
+                <Text variant="body2" sx={{ fontWeight: 600 }} noWrap>{inv.invoice_no}</Text>
+                <Text variant="caption" color="text.secondary" sx={{ display: 'block' }}>{inv.invoice_date} · {inv.bill_to_name}</Text>
+              </Box>
+              <Tag>{`${inv.currency} ${inv.total}`}</Tag>
+            </Box>
+          ))}
+        </Box>
+      )}
+    </Box>
+  )
+}
+
+// How the project's status got where it is: every change, who made it and why.
+function StatusHistory({ project, statusText }: { project: Project; statusText: Record<string, string> }) {
+  const { t } = useTranslation()
+  const { data } = useQuery({
+    queryKey: ['projects', project.id, 'statusLogs'],
+    queryFn: () => projectApi.getStatusLogs(project.id),
+  })
+  const logs = data?.success ? data.data : []
+
+  if (logs.length === 0) {
+    return <Text variant="body2" color="text.secondary">{t('project.detail.noStatusHistory')}</Text>
+  }
+  return (
+    <Timeline
+      items={logs.map((log, index) => ({
+        key: log.id,
+        color: index === 0 ? 'blue' : 'gray',
+        content: (
+          <>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flexWrap: 'wrap' }}>
+              <Tag>{log.old_status ? (statusText[log.old_status] ?? log.old_status) : t('project.detail.initialStatus')}</Tag>
+              →
+              <Tag color={tagColor(PROJECT_STATUS_COLORS[log.new_status])}>{statusText[log.new_status] ?? log.new_status}</Tag>
+            </Box>
+            {log.reason && <Text variant="caption" color="text.secondary" sx={{ display: 'block' }}>{t('project.detail.reason', { reason: log.reason })}</Text>}
+            <Text variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+              {formatDateTime(log.changed_at)}{log.changed_by && ` by ${log.changed_by}`}
+            </Text>
+          </>
+        ),
+      }))}
+    />
   )
 }
 
