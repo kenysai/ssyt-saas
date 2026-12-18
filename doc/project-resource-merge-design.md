@@ -1,6 +1,6 @@
 # 项目与资源调度：合并职责 + 项目详情设计
 
-状态：**评审中**（只出设计，不写代码）。依据：`menu:projects` / `menu:allocation`、`/projects`（列表 +
+状态：**已评审**；P0 进行中（菜单合并已上线，资源调度的项目作用域权限已实现，见 §5）。依据：`menu:projects` / `menu:allocation`、`/projects`（列表 +
 详情抽屉，团队页签只读）、`/allocation`（唯一的改人入口）、assignment 权限 `allocation:view|edit|withdraw`。
 
 ## 1. 结论

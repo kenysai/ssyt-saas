@@ -11,12 +11,63 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-type Handler struct {
-	service *Service
+// permissionChecker answers whether the caller holds a permission; the RBAC middleware is the production
+// implementation.
+type permissionChecker interface {
+	HasDBPermission(c *gin.Context, permCode string) bool
 }
 
-func NewHandler(service *Service) *Handler {
-	return &Handler{service: service}
+type Handler struct {
+	service *Service
+	authz   permissionChecker
+}
+
+func NewHandler(service *Service, authz permissionChecker) *Handler {
+	return &Handler{service: service, authz: authz}
+}
+
+// canActOnProject reports whether the caller may read (write=false) or change the people of this project:
+// holding the module's permission is enough, and so is running the project. A request that names no project
+// is cross-project and keeps the permission alone.
+func (h *Handler) canActOnProject(c *gin.Context, write bool, projectID int) bool {
+	perm := "allocation:view"
+	if write {
+		perm = "allocation:edit"
+	}
+	if h.authz != nil && h.authz.HasDBPermission(c, perm) {
+		return true
+	}
+	employeeID := auth.GetEmployeeID(c)
+	if employeeID <= 0 || projectID <= 0 {
+		return false
+	}
+	var one int
+	err := h.service.repo.pool.QueryRow(c.Request.Context(), `
+		SELECT 1 FROM projects
+		WHERE id = $1 AND deleted_at IS NULL AND (owner_id = $2 OR project_manager_id = $2)`,
+		projectID, employeeID).Scan(&one)
+	return err == nil
+}
+
+// projectOfAssignment names the project an assignment belongs to, or 0 when there is no live assignment with
+// that id (the handler then answers "not found" as it always did).
+func (h *Handler) projectOfAssignment(c *gin.Context, id int) int {
+	var projectID int
+	err := h.service.repo.pool.QueryRow(c.Request.Context(),
+		`SELECT project_id FROM project_assignments WHERE id = $1 AND deleted_at IS NULL`, id).Scan(&projectID)
+	if err != nil {
+		return 0
+	}
+	return projectID
+}
+
+// guard answers 403 when the caller may neither hold the permission nor run the project.
+func (h *Handler) guard(c *gin.Context, write bool, projectID int) bool {
+	if h.canActOnProject(c, write, projectID) {
+		return true
+	}
+	response.Error(c, apperrors.Forbidden)
+	return false
 }
 
 // RegisterRoutes registers allocation and certification routes: reads require
@@ -32,13 +83,15 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup, rbacMiddleware *auth.RBACMi
 
 	assignments := r.Group("/allocations/assignments", scoped)
 	{
-		assignments.GET("", view, h.ListAssignments)
-		assignments.POST("", edit, h.JoinProject)
-		assignments.GET("/:id", view, h.GetAssignment)
-		assignments.PUT("/:id", edit, h.UpdateAssignment)
+		// These six answer to the project as well as to the module: whoever runs a project manages the people on
+		// it (see canActOnProject). The permission is checked in the handlers, where the project is known.
+		assignments.GET("", h.ListAssignments)
+		assignments.POST("", h.JoinProject)
+		assignments.GET("/:id", h.GetAssignment)
+		assignments.PUT("/:id", h.UpdateAssignment)
 		assignments.POST("/:id/withdraw", withdraw, h.WithdrawAssignment)
-		assignments.POST("/:id/leave", edit, h.LeaveProject)
-		assignments.POST("/:id/transfer", edit, h.TransferAssignment)
+		assignments.POST("/:id/leave", h.LeaveProject)
+		assignments.POST("/:id/transfer", h.TransferAssignment)
 	}
 
 	trackingNotes := r.Group("/allocations/tracking-notes", scoped)
@@ -106,6 +159,10 @@ func (h *Handler) JoinProject(c *gin.Context) {
 		return
 	}
 
+	if !h.guard(c, true, req.ProjectID) {
+		return
+	}
+
 	createdBy := auth.GetUserID(c)
 	assignment, err := h.service.JoinProject(c.Request.Context(), &req, createdBy)
 	if err != nil {
@@ -148,6 +205,9 @@ func (h *Handler) GetAssignment(c *gin.Context) {
 		response.Error(c, err)
 		return
 	}
+	if !h.guard(c, false, assignment.ProjectID) {
+		return
+	}
 
 	response.OK(c, assignment)
 }
@@ -172,6 +232,14 @@ func (h *Handler) ListAssignments(c *gin.Context) {
 		}
 	}
 
+	projectID := 0
+	if filter.ProjectID != nil {
+		projectID = *filter.ProjectID
+	}
+	if !h.guard(c, false, projectID) {
+		return
+	}
+
 	resp, err := h.service.ListAssignments(c.Request.Context(), filter)
 	if err != nil {
 		response.Error(c, err)
@@ -186,6 +254,12 @@ func (h *Handler) UpdateAssignment(c *gin.Context) {
 	if err != nil {
 		response.Error(c, apperrors.Param("id"))
 		return
+	}
+
+	if projectID := h.projectOfAssignment(c, id); projectID > 0 {
+		if !h.guard(c, true, projectID) {
+			return
+		}
 	}
 
 	var req UpdateAssignmentRequest
@@ -229,6 +303,12 @@ func (h *Handler) LeaveProject(c *gin.Context) {
 		return
 	}
 
+	if projectID := h.projectOfAssignment(c, id); projectID > 0 {
+		if !h.guard(c, true, projectID) {
+			return
+		}
+	}
+
 	var req LeaveProjectRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.BindError(c, err)
@@ -255,6 +335,12 @@ func (h *Handler) TransferAssignment(c *gin.Context) {
 	if err != nil {
 		response.Error(c, apperrors.Param("id"))
 		return
+	}
+
+	if projectID := h.projectOfAssignment(c, id); projectID > 0 {
+		if !h.guard(c, true, projectID) {
+			return
+		}
 	}
 	var req TransferRequest
 	if err := c.ShouldBindJSON(&req); err != nil {

@@ -238,7 +238,7 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 	// Initialize allocation module
 	allocationRepo := allocation.NewRepository(database.Pool)
 	allocationService := allocation.NewService(allocationRepo)
-	allocationHandler := allocation.NewHandler(allocationService)
+	allocationHandler := allocation.NewHandler(allocationService, rbacMiddleware)
 	changeLogHandler := assignmentlog.NewHandler(assignmentlog.NewService(assignmentlog.NewRepository(database.Pool)))
 
 	// Initialize report module (read-only reports; allocation numbers come from the allocation service)
