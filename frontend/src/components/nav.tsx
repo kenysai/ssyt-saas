@@ -201,6 +201,8 @@ function matchNav(pathname: string): { tool?: ToolDef; item?: MenuItemDef; child
     if (pathname.startsWith(`${item.key}/`) && (!best || item.key.length > best.key.length)) best = item
   }
   if (best) return { item: best }
+  // A project's own page is reached from the list, not from the menu.
+  if (/^\/projects\/\d+$/.test(pathname)) return { offMenu: 'nav.projectDetail' }
   // Personal settings is reachable from the sidebar user-area icon (not in the nav menu)
   if (pathname.startsWith('/settings')) return { offMenu: 'nav.settings' }
   const offMenu = OFF_MENU_TITLES[pathname]

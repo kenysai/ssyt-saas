@@ -20,6 +20,7 @@ const PushPreviewPage = lazy(() => import('@/modules/wecom/pages/PushPreviewPage
 const DepartmentsPage = lazy(() => import('@/modules/organization/pages/DepartmentsPage').then((m) => ({ default: m.DepartmentsPage })))
 const EmployeeListPage = lazy(() => import('@/modules/employee/pages/EmployeeListPage').then((m) => ({ default: m.EmployeeListPage })))
 const ProjectListPage = lazy(() => import('@/modules/project/pages/ProjectListPage').then((m) => ({ default: m.ProjectListPage })))
+const ProjectDetailPage = lazy(() => import('@/modules/project/pages/ProjectDetailPage').then((m) => ({ default: m.ProjectDetailPage })))
 const AllocationListPage = lazy(() => import('@/modules/allocation/pages/AllocationListPage').then((m) => ({ default: m.AllocationListPage })))
 const AllocationChangeLogPage = lazy(() => import('@/modules/allocation/pages/AllocationChangeLogPage').then((m) => ({ default: m.AllocationChangeLogPage })))
 const RecruitReportPage = lazy(() => import('@/modules/recruit_report/pages/RecruitReportPage').then((m) => ({ default: m.RecruitReportPage })))
@@ -161,6 +162,8 @@ export function AppRouter() {
             <Route path="employees/wecom-push" element={<MenuGuard><PushPreviewPage /></MenuGuard>} />
             <Route path="projects" element={<MenuGuard><Outlet /></MenuGuard>}>
               <Route index element={<ProjectListPage />} />
+              {/* A project has its own page: the team is managed there, not in a drawer. */}
+              <Route path=":id" element={<ProjectDetailPage />} />
               {/* Clients are the upstream of projects, so they live here and share menu:projects. */}
               <Route path="clients" element={<ClientListPage />} />
             </Route>

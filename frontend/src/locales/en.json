@@ -23,6 +23,7 @@
     },
     "action": {
       "cancel": "Cancel",
+      "back": "Back",
       "saving": "Saving...",
       "save": "Save",
       "create": "Create",
@@ -202,6 +203,7 @@
     "groupSystem": "System",
     "projectsList": "Projects",
     "projectsClients": "Clients",
+      "projectDetail": "Project details",
     "groupAdmin": "Administration",
     "hrKanban": "Recruitment board",
     "hrCalendar": "Interview calendar",
@@ -1764,6 +1766,7 @@
     "action": {
       "create": "New Project",
       "changeStatus": "Change Project Status",
+      "open": "Open project page",
       "import": "Import"
     },
     "filter": {
@@ -1798,6 +1801,8 @@
       "invoicePartyNoOption": "No entity yet — create one"
     },
     "detail": {
+      "notFound": "This project does not exist, or you cannot view it",
+      "amountUnit": "CNY",
       "basicSection": "Basics",
       "scheduleSection": "Schedule and billing",
       "title": "Project Detail - {{name}}",

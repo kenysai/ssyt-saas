@@ -13,6 +13,7 @@ import {
   LeaveIcon,
   LinkIcon,
   MatchIcon,
+  OpenIcon,
   RecruitIcon,
   RefreshIcon,
   SearchIcon,
@@ -23,6 +24,7 @@ import {
 } from '@/ui/icons'
 import type { ColumnDef, SortModel } from '@/components/table/types'
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
+import { MEMBER_GROUP_LABEL, MEMBER_STATUSES, byPositionThenTLThenName, positionSummaryOf } from '../members'
 import { projectApi, clientApi, type Client, type Project, type ProjectStatusLog, type ImportProjectRow, type ImportProjectResult, type ImportProjectResultRow, type InvoicePartyOption, type ProjectOption } from '../api'
 import { employeeApi } from '@/modules/employee/api'
 import { departmentApi, type Department } from '@/modules/organization/api'
@@ -41,28 +43,6 @@ import { sortParams } from '@/utils/tableSort'
 import palette from '@/theme/palette'
 
 
-// The team tab lists every stint, so each group of the table carries the name of its status.
-const MEMBER_STATUSES = ['active', 'planned', 'suspended', 'left'] as const
-
-const MEMBER_GROUP_LABEL: Record<(typeof MEMBER_STATUSES)[number], string> = {
-  active: 'project.members.groupActive',
-  planned: 'project.members.groupPlanned',
-  suspended: 'project.members.groupSuspended',
-  left: 'project.members.groupLeft',
-}
-
-// The team reads by 岗位, and inside a 岗位 the TL comes first, then the names. Names sort the Chinese way (by pinyin),
-// and a member whose 岗位 is not set falls to the end instead of sorting ahead of everyone as an empty string.
-const POSITION_COLLATOR = new Intl.Collator('zh-Hans', { numeric: true })
-const byPositionThenTLThenName = (a: ProjectAssignment, b: ProjectAssignment) => {
-  const positionA = a.employee?.position?.trim() ?? ''
-  const positionB = b.employee?.position?.trim() ?? ''
-  if (!positionA !== !positionB) return positionA ? -1 : 1
-  const byPosition = POSITION_COLLATOR.compare(positionA, positionB)
-  if (byPosition !== 0) return byPosition
-  if (Boolean(a.is_tl) !== Boolean(b.is_tl)) return a.is_tl ? -1 : 1
-  return POSITION_COLLATOR.compare(a.employee?.name ?? '', b.employee?.name ?? '')
-}
 
 const projectStatusColors: Record<string, 'default' | 'primary' | 'secondary' | 'error' | 'warning' | 'info' | 'success'> = {
   pending: 'default',
@@ -1131,13 +1111,7 @@ export function ProjectListPage() {
   const activeMembers = visibleMembers.filter((m) => m.status === 'active')
 
   // How many people of each 岗位 the project has today, in one line above the table.
-  const positionCounts = new Map<string, number>()
-  for (const m of activeMembers) {
-    const position = m.employee?.position?.trim() || t('project.members.noPosition')
-    positionCounts.set(position, (positionCounts.get(position) ?? 0) + 1)
-  }
-  const positionSummary = [...positionCounts.entries()]
-    .sort((a, b) => b[1] - a[1] || POSITION_COLLATOR.compare(a[0], b[0]))
+  const positionSummary = positionSummaryOf(activeMembers, t('project.members.noPosition'))
 
   // The TL mark is per assignment: the person the rest of that 岗位 goes to.
   const tlMutation = useMutation({
@@ -1371,16 +1345,25 @@ export function ProjectListPage() {
     },
     { field: 'start_date', headerName: t('project.column.startDate'), width: 105, valueGetter: (value) => dateOnly(value) || '-' },
     { field: 'end_date', headerName: t('project.column.endDate'), width: 105, valueGetter: (value) => dateOnly(value) || '-' },
-    ...((canEdit || canDelete) ? [{
+    ...[{
       field: 'actions',
       headerName: t('common.label.actions'),
-      width: canEdit && canDelete ? 108 : canEdit ? 80 : 56,
+      width: canEdit && canDelete ? 132 : canEdit ? 104 : 80,
       sortable: false,
       renderCell: (params) => {
         const row = params.row as Project
         const allowedTransitions = statusTransitions[row.status] || []
         return (
           <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
+            <Tooltip title={t('project.action.open')}>
+              <Button
+                type="text"
+                size="small"
+                icon={<OpenIcon aria-hidden />}
+                aria-label={t('project.action.open')}
+                onClick={() => navigate(`/projects/${row.id}`)}
+              />
+            </Tooltip>
             {canEdit && (
               <Button
                 type="text"
@@ -1429,8 +1412,8 @@ export function ProjectListPage() {
           </Box>
         )
       },
-    } satisfies ColumnDef] : []),
-  ], [t, projectStatusText, statusMenuProject, statusMenuItems, canEdit, canDelete, handleEdit, handleStatusChange, handleStatusMenuOpen, handleStatusMenuClose, handleViewDetail])
+    } satisfies ColumnDef],
+  ], [t, projectStatusText, statusMenuProject, statusMenuItems, canEdit, canDelete, handleEdit, handleStatusChange, handleStatusMenuOpen, handleStatusMenuClose, handleViewDetail, navigate])
 
   return (
     <ListPageShell

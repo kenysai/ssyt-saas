@@ -23,6 +23,7 @@
     },
     "action": {
       "cancel": "取消",
+      "back": "返回",
       "saving": "保存中...",
       "save": "保存",
       "create": "创建",
@@ -202,6 +203,7 @@
     "groupSystem": "系统",
     "projectsList": "项目",
     "projectsClients": "客户",
+      "projectDetail": "项目详情",
     "groupAdmin": "行政管理",
     "hrKanban": "招聘看板",
     "hrCalendar": "面试日历",
@@ -1764,6 +1766,7 @@
     "action": {
       "create": "新建项目",
       "changeStatus": "更改项目状态",
+      "open": "打开项目页",
       "import": "导入"
     },
     "filter": {
@@ -1798,6 +1801,8 @@
       "invoicePartyNoOption": "暂无可用抬头，可新建"
     },
     "detail": {
+      "notFound": "没有找到这个项目，或你没有查看它的权限",
+      "amountUnit": "元",
       "basicSection": "基本信息",
       "scheduleSection": "周期与结算",
       "title": "项目详情 - {{name}}",
