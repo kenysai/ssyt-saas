@@ -12,7 +12,7 @@ const ok = <T,>(data: T) => ({ success: true as const, data })
 
 const project: Project = {
   id: 7, client_id: 2, name: '星海银行移动端', code: 'P-7', status: 'active',
-  start_date: '2025-01-06', end_date: '2026-12-31', contract_amount: 1200000,
+  start_date: '2025-01-06', end_date: '2026-12-31', contract_amount: 1200000, owner_id: 11,
   client: { id: 2, name: '星海银行股份有限公司', short_name: '星海', status: 'active' } as Project['client'],
   owner: { id: 11, name: '张三' },
 } as Project
@@ -72,5 +72,28 @@ describe('the project page', () => {
     await userEvent.click(screen.getByRole('checkbox', { name: '查看已离场人员' }))
     await waitFor(() => expect(list).toHaveBeenCalledTimes(2))
     expect(await screen.findByText('王五')).toBeInTheDocument()
+  })
+
+  it('offers the staffing actions to whoever runs the project, and to nobody else', async () => {
+    vi.spyOn(allocationApi, 'listAssignments').mockResolvedValue(ok({
+      items: [{ id: 1, employee_id: 11, project_id: 7, is_tl: false, status: 'active', join_date: '2025-01-06',
+        allocation_pct: 100, employee: { id: 11, name: '张三', position: '前端' } }],
+      total: 1, page: 1, page_size: 200,
+    } as never))
+
+    // the project's owner, without any allocation permission
+    useAuthStore.setState({ permissions: [], user: { employee_id: 11 } as never })
+    const first = at('/projects/7?tab=team')
+    expect(await screen.findByRole('button', { name: '加入项目' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: '调整' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '移出' })).toBeInTheDocument()
+    first.unmount()
+
+    // somebody else, reading the same project
+    useAuthStore.setState({ permissions: [], user: { employee_id: 999 } as never })
+    at('/projects/7?tab=team')
+    expect(await screen.findByText('张三')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '加入项目' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '调整' })).not.toBeInTheDocument()
   })
 })

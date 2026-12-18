@@ -1644,6 +1644,9 @@
       "onHold": "On Hold"
     },
     "members": {
+      "join": "Add to project",
+      "adjust": "Adjust",
+      "remove": "Remove",
       "searchPlaceholder": "Search by name or employee no.",
       "noMatch": "No matching member",
       "empty": "Nobody is on this project right now",

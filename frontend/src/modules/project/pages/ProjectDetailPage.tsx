@@ -4,12 +4,18 @@ import { Tabs } from 'antd'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { DataTable, ListPageShell, ClientName } from '@/components'
+import { useAuthStore } from '@/store/authStore'
+import { useQueryClient } from '@tanstack/react-query'
+import { JoinProjectDialog } from '@/modules/allocation/components/JoinProjectDialog'
+import { AssignmentProfileDialog } from '@/modules/allocation/components/AssignmentProfileDialog'
+import { RemoveAssignmentDialog } from '@/modules/allocation/components/RemoveAssignmentDialog'
 import type { ColumnDef } from '@/components/table/types'
 import { PrevIcon } from '@/ui/icons'
 import { Box, Text } from '@/ui'
+import { EditIcon, LeaveIcon, AddIcon } from '@/ui/icons'
 import { Button, Checkbox, Input, Tag } from 'antd'
-import { allocationApi } from '@/modules/allocation/api'
-import { projectApi, type Project } from '../api'
+import { allocationApi, type ProjectAssignment } from '@/modules/allocation/api'
+import { projectApi, type Project, type ProjectOption } from '../api'
 import { MEMBER_GROUP_LABEL, groupMembers, positionSummaryOf } from '../members'
 
 const PROJECT_STATUS_COLOR: Record<string, string> = {
@@ -69,6 +75,14 @@ export function ProjectDetailPage() {
   )
 }
 
+// The join dialog picks from the project options, so the page hands it the option it already is.
+function asOption(project: Project): ProjectOption {
+  return {
+    id: project.id, name: project.name, code: project.code, status: project.status,
+    client_id: project.client_id, client_name: project.client?.name ?? '', client_short_name: project.client?.short_name,
+  }
+}
+
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <Box>
@@ -105,8 +119,19 @@ function Overview({ project }: { project: Project }) {
 
 function Team({ project }: { project: Project }) {
   const { t } = useTranslation()
+  const queryClient = useQueryClient()
   const [showLeft, setShowLeft] = useState(false)
   const [search, setSearch] = useState('')
+  const [joining, setJoining] = useState(false)
+  const [adjusting, setAdjusting] = useState<ProjectAssignment | null>(null)
+  const [removing, setRemoving] = useState<ProjectAssignment | null>(null)
+
+  // Whoever runs the project manages its people, exactly as the API decides it: the module's edit permission, or
+  // being the project's owner or manager. The buttons only follow that rule; the server still has the last word.
+  const hasAllocationEdit = useAuthStore((sm) => sm.hasPermission('allocation:edit'))
+  const me = useAuthStore((sm) => sm.user?.employee_id)
+  const canEdit = hasAllocationEdit || (!!me && (me === project.owner_id || me === project.project_manager_id))
+  const done = () => queryClient.invalidateQueries({ queryKey: ['allocations', 'assignments'] })
 
   const { data: membersData, isFetching } = useQuery({
     queryKey: ['allocations', 'assignments', { project_id: project.id, exclude_status: 'left' }],
@@ -158,6 +183,15 @@ function Team({ project }: { project: Project }) {
       field: 'status', headerName: t('project.detail.status'), width: 100,
       valueGetter: (_, row) => t(MEMBER_GROUP_LABEL[row.status as keyof typeof MEMBER_GROUP_LABEL] ?? 'project.status.active'),
     },
+    ...(canEdit ? [{
+      field: 'actions', headerName: t('common.label.actions'), width: 96, sortable: false,
+      renderCell: ({ row }: { row: ProjectAssignment }) => (
+        <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
+          <Button type="text" size="small" icon={<EditIcon aria-hidden />} aria-label={t('project.members.adjust')} title={t('project.members.adjust')} onClick={() => setAdjusting(row)} />
+          <Button type="text" size="small" icon={<LeaveIcon aria-hidden />} aria-label={t('project.members.remove')} title={t('project.members.remove')} onClick={() => setRemoving(row)} />
+        </Box>
+      ),
+    } satisfies ColumnDef] : []),
   ]
 
   return (
@@ -167,6 +201,9 @@ function Team({ project }: { project: Project }) {
         {summary.map(([position, count]) => (
           <Text key={position} variant="body2" color="text.secondary">{`${position} ${count}`}</Text>
         ))}
+        {canEdit && (
+          <Button size="small" icon={<AddIcon aria-hidden />} onClick={() => setJoining(true)}>{t('project.members.join')}</Button>
+        )}
         <Box sx={{ flex: 1 }} />
         <Input.Search allowClear placeholder={t('project.members.searchPlaceholder')} style={{ width: 220 }} onChange={(e) => setSearch(e.target.value)} />
         <Checkbox checked={showLeft} onChange={(e) => setShowLeft(e.target.checked)}>{t('project.members.showLeft')}</Checkbox>
@@ -174,6 +211,27 @@ function Team({ project }: { project: Project }) {
       <Box sx={{ flex: 1, minHeight: 0 }}>
         <DataTable rows={groups.flatMap((g) => g.rows)} columns={columns} loading={isFetching} />
       </Box>
+
+      {joining && (
+        <JoinProjectDialog employee={null} project={asOption(project)} onClose={() => setJoining(false)} onDone={() => { setJoining(false); done() }} />
+      )}
+      {adjusting && (
+        <AssignmentProfileDialog
+          assignment={adjusting}
+          projectName={project.name}
+          employeeName={adjusting.employee?.name ?? ''}
+          employeeNo={adjusting.employee?.employee_no ?? ''}
+          onClose={() => { setAdjusting(null); done() }}
+        />
+      )}
+      {removing && (
+        <RemoveAssignmentDialog
+          assignment={removing}
+          projectName={project.name}
+          onClose={() => setRemoving(null)}
+          onDone={() => { setRemoving(null); done() }}
+        />
+      )}
     </Box>
   )
 }

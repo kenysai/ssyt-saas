@@ -1644,6 +1644,9 @@
       "onHold": "暂停"
     },
     "members": {
+      "join": "加入项目",
+      "adjust": "调整",
+      "remove": "移出",
       "searchPlaceholder": "搜索姓名或工号",
       "noMatch": "没有匹配的人员",
       "empty": "当前没有人员在这个项目里",
