@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/render'
 import { useAuthStore } from '@/store/authStore'
 import { allocationApi } from '@/modules/allocation/api'
+import { invoiceApi } from '@/modules/invoice/api'
 import { projectApi, type Project } from '../api'
 import { ProjectDetailPage } from './ProjectDetailPage'
 
@@ -28,7 +29,7 @@ const at = (path: string) =>
 beforeEach(() => {
   vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(600)
   vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1800)
-  useAuthStore.setState({ permissions: [], user: null })
+  useAuthStore.setState({ permissions: [], menus: [], user: null })
   vi.spyOn(projectApi, 'get').mockResolvedValue(ok(project))
 })
 
@@ -95,5 +96,35 @@ describe('the project page', () => {
     expect(await screen.findByText('张三')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '加入项目' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '调整' })).not.toBeInTheDocument()
+  })
+
+  it('shows the invoices issued for the project, and the party they are made out to', async () => {
+    // the invoice tool is its own menu; without it the tab is not offered at all
+    useAuthStore.setState({ permissions: [], menus: ['menu:tools'], user: null })
+    const list = vi.spyOn(invoiceApi, 'list').mockResolvedValue(ok({
+      items: [{ id: 1, invoice_no: 'INV-001', invoice_date: '2025-03-01', bill_to_name: '星海银行股份有限公司', currency: 'CNY', total: '120000.00' }],
+      total: 1, page: 1, page_size: 10,
+    } as never))
+
+    at('/projects/7?tab=invoices')
+    expect(await screen.findByText('INV-001')).toBeInTheDocument()
+    // each invoice reads as its own row: the number, the day it was issued, who it is made out to
+    expect(screen.getByText(/星海银行股份有限公司/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '按本项目去开票' })).toBeInTheDocument()
+    expect(list).toHaveBeenCalledWith(expect.objectContaining({ project_id: 7 }))
+  })
+
+  it('tells how the status got where it is: from where, to where, why, and by whom', async () => {
+    vi.spyOn(projectApi, 'getStatusLogs').mockResolvedValue(ok([
+      { id: 2, old_status: 'active', new_status: 'completed', reason: '验收通过', changed_at: '2025-06-01T10:00:00Z', changed_by: '张三' },
+      { id: 1, old_status: null, new_status: 'active', changed_at: '2025-01-06T09:00:00Z', changed_by: '张三' },
+    ] as never))
+
+    at('/projects/7?tab=history')
+    // the first change has no previous status: it reads as the project starting
+    expect(await screen.findByText('初始')).toBeInTheDocument()
+    // the header chip and the timeline both name the status the project is in now
+    expect(screen.getAllByText('进行中').length).toBeGreaterThanOrEqual(2)
+    expect(screen.getByText('原因：验收通过')).toBeInTheDocument()
   })
 })
