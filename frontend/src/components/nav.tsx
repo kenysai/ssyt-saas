@@ -6,6 +6,7 @@ import {
   ControlOutlined,
   DashboardOutlined,
   FolderIcon,
+  HistoryIcon,
   InboxOutlined,
   PeopleIcon,
   RecruitIcon,
@@ -56,26 +57,13 @@ export const menuGroups: MenuGroupDef[] = [
     key: 'work',
     labelKey: 'nav.groupWork',
     items: [
-      {
-        key: '/projects',
-        icon: <FolderIcon aria-hidden />,
-        labelKey: 'nav.projects',
-        menuCode: 'menu:projects',
-        children: [
-          { key: '/projects', labelKey: 'nav.projectsList', exact: true },
-          { key: '/projects/clients', labelKey: 'nav.projectsClients' },
-        ],
-      },
-      {
-        key: '/allocation',
-        icon: <ApartmentOutlined aria-hidden />,
-        labelKey: 'nav.allocation',
-        menuCode: 'menu:allocation',
-        children: [
-          { key: '/allocation', labelKey: 'nav.allocationOverview', exact: true },
-          { key: '/allocation/changes', labelKey: 'nav.allocationChanges' },
-        ],
-      },
+      // A project and the people on it are one piece of work: the group lists both, side by side, so staffing a
+      // project does not live in a second module's menu. Each entry keeps its own menu code, so who sees what is
+      // unchanged.
+      { key: '/projects', icon: <FolderIcon aria-hidden />, labelKey: 'nav.projects', menuCode: 'menu:projects' },
+      { key: '/projects/clients', icon: <ContactsOutlined aria-hidden />, labelKey: 'nav.projectsClients', menuCode: 'menu:projects' },
+      { key: '/allocation', icon: <ApartmentOutlined aria-hidden />, labelKey: 'nav.allocation', menuCode: 'menu:allocation' },
+      { key: '/allocation/changes', icon: <HistoryIcon aria-hidden />, labelKey: 'nav.allocationChanges', menuCode: 'menu:allocation' },
     ],
   },
   {
@@ -202,10 +190,17 @@ function matchNav(pathname: string): { tool?: ToolDef; item?: MenuItemDef; child
       if (childMatches(child, pathname)) return { item, child }
     }
   }
+  // The most specific entry wins: /allocation/changes is the change history, not the scheduling page whose path
+  // is a prefix of it, and /projects/clients is the client list, not the project list.
   for (const item of menuDefs) {
-    if (item.key !== '/' && pathname.startsWith(item.key)) return { item }
     if (item.key === pathname) return { item }
   }
+  let best: MenuItemDef | undefined
+  for (const item of menuDefs) {
+    if (!item.key.startsWith('/') || item.key === '/') continue
+    if (pathname.startsWith(`${item.key}/`) && (!best || item.key.length > best.key.length)) best = item
+  }
+  if (best) return { item: best }
   // Personal settings is reachable from the sidebar user-area icon (not in the nav menu)
   if (pathname.startsWith('/settings')) return { offMenu: 'nav.settings' }
   const offMenu = OFF_MENU_TITLES[pathname]

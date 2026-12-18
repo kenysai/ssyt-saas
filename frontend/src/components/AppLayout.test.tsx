@@ -48,40 +48,41 @@ describe('AppLayout', () => {
       await userEvent.click(screen.getByRole('button', { name: '收起侧边栏' }))
     }
 
+    // Projects and the people on them are siblings now, so an entry with a sub-menu is the recruitment one.
     it('shows the sub-menu of an entry beside it when the pointer is on the entry', async () => {
       await collapsedAt('/')
-      expect(screen.queryByRole('button', { name: '变更记录' })).not.toBeInTheDocument()
-      await userEvent.hover(screen.getByRole('button', { name: '资源调度' }))
-      expect(await screen.findByRole('button', { name: '概览' })).toBeInTheDocument()
-      expect(screen.getByRole('button', { name: '变更记录' })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: '候选人管理' })).not.toBeInTheDocument()
+      await userEvent.hover(screen.getByRole('button', { name: '招聘管理' }))
+      expect(await screen.findByRole('button', { name: '候选人管理' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: '面试日历' })).toBeInTheDocument()
     })
 
     it('goes to the chosen page and closes the panel', async () => {
       await collapsedAt('/')
-      await userEvent.hover(screen.getByRole('button', { name: '资源调度' }))
-      await userEvent.click(await screen.findByRole('button', { name: '变更记录' }))
-      expect(within(screen.getAllByRole('navigation')[0]).getByText('变更记录')).toBeInTheDocument()
-      await waitFor(() => expect(screen.queryByRole('button', { name: '变更记录' })).not.toBeInTheDocument())
+      await userEvent.hover(screen.getByRole('button', { name: '招聘管理' }))
+      await userEvent.click(await screen.findByRole('button', { name: '候选人管理' }))
+      expect(within(screen.getAllByRole('navigation')[0]).getByText('候选人管理')).toBeInTheDocument()
+      await waitFor(() => expect(screen.queryByRole('button', { name: '候选人管理' })).not.toBeInTheDocument())
     })
 
     it('closes the panel on Escape', async () => {
       await collapsedAt('/')
-      await userEvent.hover(screen.getByRole('button', { name: '资源调度' }))
-      await screen.findByRole('button', { name: '变更记录' })
+      await userEvent.hover(screen.getByRole('button', { name: '招聘管理' }))
+      await screen.findByRole('button', { name: '候选人管理' })
       await userEvent.keyboard('{Escape}')
-      await waitFor(() => expect(screen.queryByRole('button', { name: '变更记录' })).not.toBeInTheDocument())
+      await waitFor(() => expect(screen.queryByRole('button', { name: '候选人管理' })).not.toBeInTheDocument())
     })
 
     it('marks the page the user is on inside the panel', async () => {
-      await collapsedAt('/allocation/changes')
-      await userEvent.hover(screen.getByRole('button', { name: '资源调度' }))
-      expect(await screen.findByRole('button', { name: '变更记录' })).toHaveAttribute('aria-current', 'page')
-      expect(screen.getByRole('button', { name: '概览' })).not.toHaveAttribute('aria-current')
+      await collapsedAt('/hr/candidates')
+      await userEvent.hover(screen.getByRole('button', { name: '招聘管理' }))
+      expect(await screen.findByRole('button', { name: '候选人管理' })).toHaveAttribute('aria-current', 'page')
+      expect(screen.getByRole('button', { name: '面试日历' })).not.toHaveAttribute('aria-current')
     })
   })
 
   describe('the order of the menu groups', () => {
-    it('puts the human resources group after projects and business', () => {
+    it('puts the human resources group after projects and resources', () => {
       renderWithProviders(
         <Routes>
           <Route element={<AppLayout />}>
@@ -92,14 +93,17 @@ describe('AppLayout', () => {
       )
       const sideNav = screen.getAllByRole('navigation')[1]
       const headings = within(sideNav)
-        .getAllByText(/^(组织与人员|项目与业务|人力资源)$/)
+        .getAllByText(/^(组织与人员|项目与资源|人力资源)$/)
         .map((el) => el.textContent)
-      expect(headings).toEqual(['组织与人员', '项目与业务', '人力资源'])
+      expect(headings).toEqual(['组织与人员', '项目与资源', '人力资源'])
       expect(within(sideNav).getByRole('button', { name: '招聘管理' })).toBeInTheDocument()
+      // a project and its staffing sit side by side in that group
+      expect(within(sideNav).getByRole('button', { name: '项目管理' })).toBeInTheDocument()
+      expect(within(sideNav).getByRole('button', { name: '资源调度' })).toBeInTheDocument()
     })
   })
 
-  describe('the allocation sub-menu', () => {
+  describe('the merged project and resource group', () => {
     const at = (route: string) =>
       renderWithProviders(
         <Routes>
@@ -110,20 +114,21 @@ describe('AppLayout', () => {
         { route },
       )
 
-    it('lists the overview and the change history, and selects only the change history on its page', () => {
+    it('lists projects and resource scheduling as siblings, and selects only the page you are on', () => {
       at('/allocation/changes')
-      expect(screen.getByRole('button', { name: '概览' })).not.toHaveAttribute('aria-current')
+      expect(screen.getByRole('button', { name: '项目管理' })).not.toHaveAttribute('aria-current')
+      expect(screen.getByRole('button', { name: '资源调度' })).not.toHaveAttribute('aria-current')
       expect(screen.getByRole('button', { name: '变更记录' })).toHaveAttribute('aria-current', 'page')
-      // the breadcrumb names the page under the allocation entry
+      expect(screen.getByRole('button', { name: '客户' })).toBeInTheDocument()
       const crumbs = screen.getAllByRole('navigation')[0]
-      expect(crumbs).toHaveTextContent('资源调度')
       expect(crumbs).toHaveTextContent('变更记录')
     })
 
-    it('selects only the overview on /allocation itself', () => {
+    it('selects only the scheduling entry on /allocation itself', () => {
       at('/allocation')
-      expect(screen.getByRole('button', { name: '概览' })).toHaveAttribute('aria-current', 'page')
+      expect(screen.getByRole('button', { name: '资源调度' })).toHaveAttribute('aria-current', 'page')
       expect(screen.getByRole('button', { name: '变更记录' })).not.toHaveAttribute('aria-current')
+      expect(screen.getByRole('button', { name: '项目管理' })).not.toHaveAttribute('aria-current')
     })
   })
 

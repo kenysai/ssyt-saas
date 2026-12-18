@@ -7,20 +7,21 @@ test.describe('collapsed sidebar', () => {
     await page.goto('/')
     await page.getByRole('button', { name: t('nav.collapseSidebar'), exact: true }).click()
 
-    const entry = page.getByRole('button', { name: t('nav.allocation') })
+    // Projects and resource scheduling are siblings in the menu now, so the entry with a sub-menu is recruitment.
+    const entry = page.getByRole('button', { name: t('nav.hr') })
     await entry.hover()
-    const changes = page.getByRole('button', { name: t('nav.allocationChanges') })
+    const changes = page.getByRole('button', { name: t('nav.hrCandidates') })
     await expect(changes).toBeVisible()
-    await expect(page.getByRole('button', { name: t('nav.allocationOverview') })).toBeVisible()
+    await expect(page.getByRole('button', { name: t('nav.hrCalendar') })).toBeVisible()
 
     // the pointer can cross from the entry onto the panel without it closing
     await changes.hover()
     await expect(changes).toBeVisible()
 
     await changes.click()
-    await expect(page).toHaveURL(/\/allocation\/changes/)
+    await expect(page).toHaveURL(/\/hr\/candidates/)
     // The URL can update before the lazy route commits; wait for its UI before hovering again.
-    await expect(page.getByRole('textbox', { name: t('allocation.filter.project') })).toBeVisible()
+    await expect(page.getByPlaceholder(t('recruit.filter.searchKeyword'))).toBeVisible()
     await expect(changes).toBeHidden()
 
     // away from the entry the panel goes, and Escape closes it as well
