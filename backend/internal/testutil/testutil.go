@@ -34,6 +34,7 @@ import (
 	"github.com/dgt-saas/backend/internal/testutil/faketypesafe"
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 	"go.uber.org/zap"
@@ -296,6 +297,34 @@ func ReadMigration(t testing.TB, glob string) string {
 }
 
 // Reset wipes business data and re-seeds the test roles/users.
+// resetWithRetry empties and seeds the tables, trying again when PostgreSQL killed the statement as a deadlock or
+// serialization victim. The application's own workers (recruitment analysis, exam sweep, notifications) keep polling
+// the same database while a test resets it, so a TRUNCATE can lose a deadlock that has nothing to do with the test;
+// the statements are idempotent, so repeating one is safe. Anything else still fails at once.
+func (e *Env) resetWithRetry(ctx context.Context, sql string) error {
+	var err error
+	for attempt := 0; attempt < 4; attempt++ {
+		if _, err = e.Pool.Exec(ctx, sql); err == nil {
+			return nil
+		}
+		if !isTransientDBError(err) {
+			return err
+		}
+		time.Sleep(time.Duration(50*(attempt+1)) * time.Millisecond)
+	}
+	return err
+}
+
+// isTransientDBError reports the two conditions PostgreSQL raises when a statement was not run to the end but could
+// simply be run again: deadlock_detected and serialization_failure.
+func isTransientDBError(err error) bool {
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) {
+		return false
+	}
+	return pgErr.Code == "40P01" || pgErr.Code == "40001"
+}
+
 func (e *Env) Reset(t testing.TB) {
 	t.Helper()
 	ctx := context.Background()
@@ -311,7 +340,7 @@ func (e *Env) Reset(t testing.TB) {
 		_ = os.RemoveAll(filepath.Join(e.StorageDir, "resumes"))
 	}
 	for _, q := range []string{resetSQL, seedRBACSQL} {
-		if _, err := e.Pool.Exec(ctx, q); err != nil {
+		if err := e.resetWithRetry(ctx, q); err != nil {
 			t.Fatalf("reset test data: %v", err)
 		}
 	}
