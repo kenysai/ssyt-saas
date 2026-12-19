@@ -9,6 +9,8 @@ import { useQueryClient } from '@tanstack/react-query'
 import { JoinProjectDialog } from '@/modules/allocation/components/JoinProjectDialog'
 import { AssignmentProfileDialog } from '@/modules/allocation/components/AssignmentProfileDialog'
 import { RemoveAssignmentDialog } from '@/modules/allocation/components/RemoveAssignmentDialog'
+import { MatchEmployeesDialog } from '../components/MatchEmployeesDialog'
+import { LinkInvoicesDialog } from '../components/LinkInvoicesDialog'
 import type { ColumnDef } from '@/components/table/types'
 import { PrevIcon } from '@/ui/icons'
 import { Box, Text } from '@/ui'
@@ -103,6 +105,7 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 
 function Overview({ project }: { project: Project }) {
   const { t } = useTranslation()
+  const [matching, setMatching] = useState(false)
   return (
     <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 2 }}>
       <Field label={t('project.detail.client')}>
@@ -117,6 +120,10 @@ function Overview({ project }: { project: Project }) {
       </Field>
       <Field label={t('project.detail.status')}>{t(`project.status.${project.status}`)}</Field>
       <Field label={t('project.detail.code')}>{project.code ?? '—'}</Field>
+      <Box sx={{ gridColumn: '1 / -1', display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+        <Button onClick={() => setMatching(true)}>{t('projectLink.matchInternal')}</Button>
+      </Box>
+      {matching && <MatchEmployeesDialog project={asOption(project)} onClose={() => setMatching(false)} />}
       {project.description && (
         <Box sx={{ gridColumn: '1 / -1' }}>
           <Field label={t('project.field.description')}>{project.description}</Field>
@@ -130,6 +137,9 @@ function Overview({ project }: { project: Project }) {
 function Invoices({ project }: { project: Project }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
+  const [linking, setLinking] = useState(false)
+  const canEdit = useAuthStore((sm) => sm.hasPermission('project:edit'))
+  const canCreateInvoice = useAuthStore((sm) => sm.hasPermission('invoice:create'))
   const { data } = useQuery({
     queryKey: ['invoices', 'by-project', project.id],
     queryFn: () => invoiceApi.list({ project_id: project.id, page: 1, page_size: 10 }),
@@ -148,7 +158,11 @@ function Invoices({ project }: { project: Project }) {
       </Field>
       <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
         <Button type="primary" onClick={() => navigate(`/tools/invoice?project_id=${project.id}`)}>{t('projectLink.createInvoice')}</Button>
+        {(canEdit || canCreateInvoice) && (
+          <Button onClick={() => setLinking(true)}>{t('projectLink.linkInvoices')}</Button>
+        )}
       </Box>
+      {linking && <LinkInvoicesDialog project={project} onClose={() => setLinking(false)} />}
       {invoices.length === 0 ? (
         <Text variant="body2" color="text.secondary">{t('projectLink.noProjectInvoices')}</Text>
       ) : (
