@@ -265,11 +265,41 @@ function Team({ project }: { project: Project }) {
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
           <Text>{row.employee?.name ?? '—'}</Text>
           {row.employee?.employee_no && <Text variant="caption" color="text.secondary">{row.employee.employee_no}</Text>}
+          {row.external_employee_no && (
+            <Text variant="caption" color="text.secondary">{t('project.members.externalEmployeeNo')}: {row.external_employee_no}</Text>
+          )}
         </Box>
       ),
     },
         { field: 'position', headerName: t('employee.field.position'), width: 140, valueGetter: (_, row) => row.employee?.position ?? '—' },
-    { field: 'role', headerName: t('project.members.role'), width: 140, valueGetter: (_, row) => [row.role, row.project_level].filter(Boolean).join(' / ') || '—' },
+    {
+      field: 'role', headerName: t('project.members.role'), width: 200,
+      // what the person does there, and the client-side details that go with the posting (the drawer's row carried both)
+      valueGetter: (_, row) => [row.role, row.project_level, row.business_domain, row.client_contact].filter(Boolean).join(' · ') || '—',
+      renderCell: ({ row }) => (
+        <Box>
+          <Text variant="body2">{[row.role, row.project_level].filter(Boolean).join(' / ') || '—'}</Text>
+          {(row.business_domain || row.client_contact) && (
+            <Text variant="caption" color="text.secondary" component="div">
+              {[row.business_domain, row.client_contact].filter(Boolean).join(' · ')}
+            </Text>
+          )}
+          {/* the newest tracking note, in one line: the drawer's row carried it too */}
+          {row.latest_tracking_note && (
+            <Text variant="caption" color="text.secondary" component="div">
+              {row.latest_tracking_note}
+              {(row.tracking_note_count ?? 0) > 1 ? ` (+${(row.tracking_note_count ?? 1) - 1})` : ''}
+            </Text>
+          )}
+          {/* the certifications a client asks for travel with the posting, at the level held */}
+          {[...(row.project_certifications ?? []), ...(row.client_certifications ?? [])].map((c) => (
+            <Tag key={c.id} color="purple" variant="outlined" style={{ marginTop: 4 }}>
+              {[c.name, c.level].filter(Boolean).join(' ') || String(c.id)}
+            </Tag>
+          ))}
+        </Box>
+      ),
+    },
     {
       field: 'is_tl', headerName: 'TL', width: 70,
       valueGetter: (_, row) => (row.is_tl ? 'TL' : ''),
@@ -286,7 +316,8 @@ function Team({ project }: { project: Project }) {
     },
     ...(canEdit ? [{
       field: 'actions', headerName: t('common.label.actions'), width: 96, sortable: false,
-      renderCell: ({ row }: { row: ProjectAssignment }) => (
+      // An ended stint has nothing left to adjust or take off: those actions belonged to the active group it left.
+      renderCell: ({ row }: { row: ProjectAssignment }) => row.status === 'left' ? null : (
         <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
           <Button type="text" size="small" icon={<EditIcon aria-hidden />} aria-label={`${t('project.members.adjust')} ${row.employee?.name ?? ''}`} title={t('project.members.adjust')} onClick={() => setAdjusting(row)} />
           <Button type="text" size="small" icon={<LeaveIcon aria-hidden />} aria-label={`${t('project.members.remove')} ${row.employee?.name ?? ''}`} title={t('project.members.remove')} onClick={() => setRemoving(row)} />

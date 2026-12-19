@@ -273,14 +273,12 @@ test.describe('projects', () => {
       allocation_pct: 100,
     })
 
-    await page.goto('/projects')
-    await page.getByPlaceholder(t('project.filter.searchName')).fill(proj.name)
-    await gridRow(page, proj.name).getByRole('button', { name: t('project.members.view') }).click()
-    const members = page.getByRole('dialog').filter({ hasText: t('project.detail.title', { name: proj.name }) })
+    await page.goto(`/projects/${proj.id}?tab=team`)
+    const members = page.getByRole('tabpanel')
     await expect(members.getByRole('row').filter({ hasText: emp.name })).toBeVisible()
 
     // 1. Edit assignment profile fields
-    await members.getByRole('button', { name: `${t('project.members.editAndTrack')} ${emp.name}` }).click()
+    await members.getByRole('button', { name: `${t('project.members.adjust')} ${emp.name}` }).click()
     const profileDialog = page.getByRole('dialog').filter({ hasText: t('project.members.editDialog.title', { name: emp.name }) })
     await expect(profileDialog).toBeVisible()
 
@@ -304,7 +302,7 @@ test.describe('projects', () => {
     await expect(memberRow).toContainText('L2')
 
     // 2. Re-open dialog, switch to Tracking Notes tab and add a tracking note
-    await members.getByRole('button', { name: `${t('project.members.editAndTrack')} ${emp.name}` }).click()
+    await members.getByRole('button', { name: `${t('project.members.adjust')} ${emp.name}` }).click()
     await expect(profileDialog).toBeVisible()
     await profileDialog.getByRole('tab', { name: t('project.members.editDialog.tabTracking', { count: 0 }) }).click()
     await profileDialog.getByLabel(t('project.members.tracking.content')).fill('20261026 已完成 L1 答辩并提交升档申请')
@@ -332,10 +330,8 @@ test.describe('projects', () => {
     await api.post('/api/allocations/assignments', { employee_id: one.id, project_id: proj.id, join_date: '2024-02-01', allocation_pct: 100 })
     await api.post('/api/allocations/assignments', { employee_id: two.id, project_id: proj.id, join_date: '2024-02-01', allocation_pct: 100 })
 
-    await page.goto('/projects')
-    await page.getByPlaceholder(t('project.filter.searchName')).fill(proj.name)
-    await gridRow(page, proj.name).getByRole('button', { name: t('project.members.view') }).click()
-    const members = page.getByRole('dialog').filter({ hasText: t('project.detail.title', { name: proj.name }) })
+    await page.goto(`/projects/${proj.id}?tab=team`)
+    const members = page.getByRole('tabpanel')
     const rowOf = (name: string) => members.getByRole('row').filter({ hasText: name })
 
     const search = members.getByPlaceholder(t('project.members.searchPlaceholder'))
@@ -345,7 +341,7 @@ test.describe('projects', () => {
     await search.fill('')
     await expect(rowOf(two.name)).toBeVisible()
 
-    await members.getByRole('button', { name: `${t('project.members.editAndTrack')} ${two.name}` }).click()
+    await members.getByRole('button', { name: `${t('project.members.adjust')} ${two.name}` }).click()
     const profile = page.getByRole('dialog').filter({ hasText: t('project.members.editDialog.title', { name: two.name }) })
     await profile.getByRole('tab', { name: t('project.members.editDialog.tabAudit', { count: 1 }) }).click()
     await expect(profile.getByText(t('allocation.label.changeAction.join'), { exact: true })).toBeVisible()
@@ -371,9 +367,7 @@ test.describe('projects', () => {
       if (r.request().method() === 'POST' && r.url().endsWith('/api/allocations/assignments')) assignRequests.push(r.status())
     })
 
-    await page.goto('/projects')
-    await page.getByPlaceholder(t('project.filter.searchName')).fill(target.name)
-    await gridRow(page, target.name).getByRole('button', { name: t('project.members.view') }).click()
+    await page.goto(`/projects/${target.id}`)
     await page.getByRole('button', { name: t('projectLink.matchInternal') }).click()
     const match = page.getByRole('dialog').filter({ hasText: t('projectLink.matchDialogTitle', { name: target.name }) })
     await match.getByPlaceholder(t('employee.field.techStack')).fill(emp.name)

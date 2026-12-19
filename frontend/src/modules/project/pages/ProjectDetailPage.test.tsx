@@ -86,8 +86,9 @@ describe('the project page', () => {
     useAuthStore.setState({ permissions: [], user: { employee_id: 11 } as never })
     const first = at('/projects/7?tab=team')
     expect(await screen.findByRole('button', { name: '加入项目' })).toBeInTheDocument()
-    expect(await screen.findByRole('button', { name: '调整' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '移出' })).toBeInTheDocument()
+    // the row actions name the person, so a screen reader (and a test) can tell the rows apart
+    expect(await screen.findByRole('button', { name: '调整 张三' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '移出 张三' })).toBeInTheDocument()
     first.unmount()
 
     // somebody else, reading the same project
@@ -95,7 +96,7 @@ describe('the project page', () => {
     at('/projects/7?tab=team')
     expect(await screen.findByText('张三')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '加入项目' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: '调整' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^调整/ })).not.toBeInTheDocument()
   })
 
   it('shows the invoices issued for the project, and the party they are made out to', async () => {
