@@ -268,7 +268,8 @@ function Team({ project }: { project: Project }) {
         </Box>
       ),
     },
-    { field: 'position', headerName: t('project.members.role'), width: 140, valueGetter: (_, row) => row.employee?.position ?? '—' },
+        { field: 'position', headerName: t('employee.field.position'), width: 140, valueGetter: (_, row) => row.employee?.position ?? '—' },
+    { field: 'role', headerName: t('project.members.role'), width: 140, valueGetter: (_, row) => [row.role, row.project_level].filter(Boolean).join(' / ') || '—' },
     {
       field: 'is_tl', headerName: 'TL', width: 70,
       valueGetter: (_, row) => (row.is_tl ? 'TL' : ''),
@@ -287,8 +288,8 @@ function Team({ project }: { project: Project }) {
       field: 'actions', headerName: t('common.label.actions'), width: 96, sortable: false,
       renderCell: ({ row }: { row: ProjectAssignment }) => (
         <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
-          <Button type="text" size="small" icon={<EditIcon aria-hidden />} aria-label={t('project.members.adjust')} title={t('project.members.adjust')} onClick={() => setAdjusting(row)} />
-          <Button type="text" size="small" icon={<LeaveIcon aria-hidden />} aria-label={t('project.members.remove')} title={t('project.members.remove')} onClick={() => setRemoving(row)} />
+          <Button type="text" size="small" icon={<EditIcon aria-hidden />} aria-label={`${t('project.members.adjust')} ${row.employee?.name ?? ''}`} title={t('project.members.adjust')} onClick={() => setAdjusting(row)} />
+          <Button type="text" size="small" icon={<LeaveIcon aria-hidden />} aria-label={`${t('project.members.remove')} ${row.employee?.name ?? ''}`} title={t('project.members.remove')} onClick={() => setRemoving(row)} />
         </Box>
       ),
     } satisfies ColumnDef] : []),

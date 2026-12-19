@@ -11,14 +11,15 @@ export const PROJECT_STATUS_COLORS: Record<string, 'default' | 'primary' | 'seco
   on_hold: 'warning',
 }
 
+// The same tones as antd tags name them.
 const TAG_COLORS: Record<string, string> = {
   default: 'default',
   primary: 'blue',
-  secondary: 'default',
-  error: 'red',
-  warning: 'orange',
-  info: 'cyan',
-  success: 'green',
+  secondary: 'purple',
+  info: 'processing',
+  warning: 'warning',
+  error: 'error',
+  success: 'success',
 }
 
 export const tagColor = (tone: string | undefined) => TAG_COLORS[tone ?? 'default'] ?? 'default'

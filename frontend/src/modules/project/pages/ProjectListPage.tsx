@@ -1,77 +1,35 @@
-import { Fragment, useState, useEffect, useMemo, useCallback } from 'react'
+import { useState, useEffect, useMemo, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Box, Table, Td, Text, Th, type Sx } from '@/ui'
+import { Box, Text, type Sx } from '@/ui'
 import { useNavigate } from 'react-router-dom'
-import { Button, Dropdown, Form, Input, Modal, Select, Tabs, Tag, Timeline, Tooltip, type FormInstance, type MenuProps } from 'antd'
+import { Button, Dropdown, Form, Input, Modal, Select, Tag, Tooltip, type FormInstance, type MenuProps } from 'antd'
 import { FilterInput, FilterSelect } from '@/components/antd/FilterControls'
 import {
   AddIcon,
   DeleteIcon,
   DownloadIcon,
   EditIcon,
-  InvoiceIcon,
-  LeaveIcon,
-  LinkIcon,
-  MatchIcon,
   OpenIcon,
-  RecruitIcon,
   RefreshIcon,
-  SearchIcon,
-  StarFilledIcon,
-  StarIcon,
   SwapIcon,
   UploadIcon,
 } from '@/ui/icons'
 import type { ColumnDef, SortModel } from '@/components/table/types'
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
-import { MEMBER_GROUP_LABEL, MEMBER_STATUSES, byPositionThenTLThenName, positionSummaryOf } from '../members'
-import { projectApi, clientApi, type Client, type Project, type ProjectStatusLog, type ImportProjectRow, type ImportProjectResult, type ImportProjectResultRow, type InvoicePartyOption, type ProjectOption } from '../api'
+import { PROJECT_STATUS_COLORS, STATUS_TRANSITIONS, tagColor } from '../status'
+import { projectApi, clientApi, type Project, type ImportProjectRow, type ImportProjectResult, type ImportProjectResultRow, type InvoicePartyOption, type Client } from '../api'
 import { employeeApi } from '@/modules/employee/api'
 import { departmentApi, type Department } from '@/modules/organization/api'
-import { allocationApi, type ProjectAssignment } from '@/modules/allocation/api'
-import { invoiceApi, type Invoice } from '@/modules/invoice/api'
-import { RemoveAssignmentDialog } from '@/modules/allocation/components/RemoveAssignmentDialog'
-import { JoinProjectDialog } from '@/modules/allocation/components/JoinProjectDialog'
-import { AssignmentProfileDialog } from '@/modules/allocation/components/AssignmentProfileDialog'
-import { useToast, ConfirmDialog, ImportDialog, DataTable, ListPageShell, DetailDrawer, DetailSection, DetailField, DEFAULT_PAGE_SIZE, ClientName, clientLabel } from '@/components'
+
+import { useToast, ConfirmDialog, ImportDialog, DataTable, ListPageShell, DEFAULT_PAGE_SIZE, ClientName, clientLabel } from '@/components'
 import { useAuthStore } from '@/store/authStore'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { apiErrorMessage } from '@/utils/apiError'
 import { parseTableFile, cleanText, exportToExcel } from '@/utils/importFile'
-import { dateOnly, formatDate, formatDateTime } from '@/utils/date'
+import { dateOnly } from '@/utils/date'
 import { sortParams } from '@/utils/tableSort'
-import palette from '@/theme/palette'
 
 
-
-const projectStatusColors: Record<string, 'default' | 'primary' | 'secondary' | 'error' | 'warning' | 'info' | 'success'> = {
-  pending: 'default',
-  active: 'primary',
-  completed: 'success',
-  cancelled: 'error',
-  on_hold: 'warning',
-}
-
-// The same tones as antd tags name them: the MUI palette's `primary`/`secondary`/`info` are colour names here.
-const TAG_COLORS: Record<string, string> = {
-  default: 'default',
-  primary: 'blue',
-  secondary: 'purple',
-  info: 'processing',
-  warning: 'warning',
-  error: 'error',
-  success: 'success',
-}
-const tagColor = (tone: string | undefined) => TAG_COLORS[tone ?? 'default'] ?? 'default'
-
-// Define valid status transitions
-const statusTransitions: Record<string, string[]> = {
-  pending: ['active', 'cancelled'],
-  active: ['completed', 'on_hold', 'cancelled'],
-  on_hold: ['active', 'cancelled'],
-  completed: [],
-  cancelled: ['pending'],
-}
 
 // What the backend stores in projects.billing_type / billing_frequency (migration 000003).
 const BILLING_TYPES = ['fixed_price', 'time_materials', 'monthly']
@@ -525,9 +483,6 @@ function ProjectFormFields({ form, seed, onSubmit, clients, owners, buOptions, d
 
 export function ProjectListPage() {
   const { t } = useTranslation()
-  // The detail labels carry their own trailing colon; the drawer lays labels out itself.
-  const detailLabel = (key: string) => t(`project.detail.${key}`).replace(/[：:]\s*$/, '')
-
   const projectStatusText: Record<string, string> = useMemo(() => ({
     pending: t('project.status.pending'),
     active: t('project.status.active'),
@@ -545,15 +500,6 @@ export function ProjectListPage() {
   const [createModalVisible, setCreateModalVisible] = useState(false)
   const [editModalVisible, setEditModalVisible] = useState(false)
   const [deleteConfirm, setDeleteConfirm] = useState<Project | null>(null)
-  const [detailDrawerOpen, setDetailDrawerOpen] = useState(false)
-  const [selectedProject, setSelectedProject] = useState<Project | null>(null)
-  const [detailTab, setDetailTab] = useState<'overview' | 'team'>('overview')
-  const [memberSearch, setMemberSearch] = useState('')
-  // The stints that ended are not fetched with the team: they are asked for, once, from the button under the table.
-  const [showLeft, setShowLeft] = useState(false)
-  // The member being taken off the project (to put right a wrong assignment)
-  const [removing, setRemoving] = useState<ProjectAssignment | null>(null)
-  const [editingMember, setEditingMember] = useState<{ assignment: ProjectAssignment; tab: 0 | 1 } | null>(null)
   const [statusMenuProject, setStatusMenuProject] = useState<Project | null>(null)
   const [statusChangeDialog, setStatusChangeDialog] = useState<{ open: boolean; newStatus: string }>({
     open: false,
@@ -561,34 +507,20 @@ export function ProjectListPage() {
   })
   // What the edit dialog starts from; the values it is working with live in the form itself.
   const [formData, setFormData] = useState<ProjectFormData>(emptyForm)
+  // The project each dialog is about. They used to share the drawer's selection; the drawer is gone.
+  const [editingProject, setEditingProject] = useState<Project | null>(null)
+  const [statusChangeProject, setStatusChangeProject] = useState<Project | null>(null)
   // Each dialog holds its own values and only hands over a form whose fields have answered their rules.
   const [createForm] = Form.useForm<ProjectFormValues>()
   const [editForm] = Form.useForm<ProjectFormValues>()
-  // The invoices being filed under the open project, and the word or two typed alongside the status change.
-  const [linkForm] = Form.useForm<{ project: string[] }>()
   const [statusForm] = Form.useForm<{ reason: string }>()
   const toast = useToast()
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const hasPermission = useAuthStore(s => s.hasPermission)
-  const hasMenu = useAuthStore(s => s.hasMenu)
   const canCreate = hasPermission('project:create')
   const canEdit = hasPermission('project:edit')
   const canDelete = hasPermission('project:delete')
-  const canAllocate = hasPermission('allocation:edit')
-  const canInvoice = hasMenu('menu:tools')
-  // Filing an existing invoice under the project is the same bookkeeping edit the invoicing tool offers.
-  const canLinkInvoices = canEdit || hasPermission('invoice:create')
-  const canRecruit = hasMenu('menu:hr')
-  // Taking someone off a project: "it ended" needs allocation:edit, "assigned by mistake" allocation:withdraw
-  const canRemoveMember = hasPermission('allocation:edit') || hasPermission('allocation:withdraw')
-  const [matchDialogOpen, setMatchDialogOpen] = useState(false)
-  // Attaching invoices that were issued before the project link existed (or without one).
-  const [linkDialogOpen, setLinkDialogOpen] = useState(false)
-  const [linkKeyword, setLinkKeyword] = useState('')
-  const linkPickedIds: string[] = Form.useWatch('project', linkForm) ?? []
-  const [matchTechFilter, setMatchTechFilter] = useState('')
-  const currentMonth = useMemo(() => new Date().toISOString().slice(0, 7), [])
 
   const resetPage = () => setPaginationModel(m => ({ ...m, page: 0 }))
 
@@ -662,99 +594,6 @@ export function ProjectListPage() {
     }
     return extras.length ? [...extras, ...list] : list
   }, [employeesData, formData.owner, formData.project_manager])
-
-  const { data: statusLogsData } = useQuery({
-    queryKey: ['projects', selectedProject?.id, 'statusLogs'],
-    queryFn: () => projectApi.getStatusLogs(selectedProject!.id),
-    enabled: detailDrawerOpen && !!selectedProject,
-  })
-  const statusLogs: ProjectStatusLog[] = statusLogsData?.success ? statusLogsData.data : []
-
-  // The invoices issued for this project (not the client's other projects: each is invoiced on its own).
-  const { data: projectInvoicesData } = useQuery({
-    queryKey: ['invoices', 'by-project', selectedProject?.id],
-    queryFn: () => invoiceApi.list({ project_id: selectedProject!.id, page: 1, page_size: 10 }),
-    enabled: detailDrawerOpen && !!selectedProject && canInvoice,
-  })
-  const projectInvoices = projectInvoicesData?.success ? projectInvoicesData.data.items : []
-
-  const debouncedLinkKeyword = useDebouncedValue(linkKeyword)
-  const { data: linkCandidatesData, isFetching: linkCandidatesFetching } = useQuery({
-    queryKey: ['invoices', 'link-candidates', debouncedLinkKeyword],
-    queryFn: () => invoiceApi.list({ keyword: debouncedLinkKeyword || undefined, page: 1, page_size: 50 }),
-    enabled: linkDialogOpen,
-  })
-  // What can still be attached: everything the search finds that this project does not already list, the ones no
-  // project has claimed yet first (they are the ones usually looked for here).
-  const linkCandidates = useMemo(() => {
-    const items = linkCandidatesData?.success ? linkCandidatesData.data.items : []
-    return items
-      .filter((inv) => inv.project_id !== selectedProject?.id)
-      .sort((a, b) => Number(a.project_id !== null) - Number(b.project_id !== null))
-  }, [linkCandidatesData, selectedProject?.id])
-  const linkCandidateTotal = linkCandidatesData?.success ? linkCandidatesData.data.total : 0
-
-  const linkInvoicesMutation = useMutation({
-    mutationFn: (ids: number[]) => Promise.all(ids.map((id) => invoiceApi.setProject(id, selectedProject!.id))),
-    onSuccess: (done) => {
-      toast.success(t('projectLink.linkInvoicesDone', { count: done.length }))
-      queryClient.invalidateQueries({ queryKey: ['invoices'] })
-      setLinkDialogOpen(false)
-      linkForm.resetFields()
-    },
-    onError: (e: unknown) => toast.error(apiErrorMessage(e, t('projectLink.linkInvoicesFailed'))),
-  })
-
-  const openLinkDialog = () => {
-    // Open on the unfiled invoices themselves: a keyword taken from the project would hide the list before it is read.
-    setLinkKeyword('')
-    linkForm.setFieldsValue({ project: [] })
-    setLinkDialogOpen(true)
-  }
-
-  const { data: monthlyAllocData } = useQuery({
-    queryKey: ['allocations', 'monthly', currentMonth, 'match'],
-    queryFn: () => allocationApi.getMonthlyAllocations(currentMonth),
-    enabled: matchDialogOpen,
-  })
-  const { data: activeEmpsListData } = useQuery({
-    queryKey: ['employees', 'active-full', 'match'],
-    queryFn: () => employeeApi.list({ employment: 'current', page: 1, page_size: 200 }),
-    enabled: matchDialogOpen,
-  })
-
-  const availablePool = useMemo(() => {
-    const allocMap = new Map<number, number>()
-    if (monthlyAllocData?.success) {
-      for (const row of monthlyAllocData.data) {
-        allocMap.set(row.employee_id, row.total_pct)
-      }
-    }
-    const emps = activeEmpsListData?.success ? activeEmpsListData.data.items : []
-    const q = matchTechFilter.trim().toLowerCase()
-    return emps
-      .map((e) => {
-        const usedPct = allocMap.get(e.id) ?? 0
-        return { emp: e, usedPct, availPct: Math.max(0, 100 - usedPct) }
-      })
-      .filter((x) => x.availPct > 0)
-      .filter((x) => {
-        if (!q) return true
-        const stackStr = (x.emp.tech_stack ?? []).join(' ').toLowerCase()
-        const posStr = (x.emp.position ?? '').toLowerCase()
-        const nameStr = x.emp.name.toLowerCase()
-        return stackStr.includes(q) || posStr.includes(q) || nameStr.includes(q)
-      })
-      .sort((a, b) => b.availPct - a.availPct)
-  }, [monthlyAllocData, activeEmpsListData, matchTechFilter])
-
-  // Quick assign opens the join dialog on this project: someone already on another project has to split their time.
-  const [joining, setJoining] = useState<{ id: number; name: string } | null>(null)
-  const matchProject = selectedProject
-  const joiningProject = useMemo<ProjectOption | undefined>(
-    () => (matchProject ? { id: matchProject.id, name: matchProject.name, code: matchProject.code, status: matchProject.status, client_id: matchProject.client_id, client_name: matchProject.client?.name ?? '' } : undefined),
-    [matchProject],
-  )
 
   const invalidateProjects = () => queryClient.invalidateQueries({ queryKey: ['projects'] })
   const [exporting, setExporting] = useState(false)
@@ -916,19 +755,6 @@ export function ProjectListPage() {
     onError: (e: unknown) => toast.error(apiErrorMessage(e, t('project.toast.deleteFailed'))),
   })
 
-  // The member count in the list lands on the team tab; the row itself opens the overview.
-  const handleViewDetail = useCallback(async (project: Project, tab: 'overview' | 'team' = 'overview') => {
-    try {
-      const res = await projectApi.get(project.id)
-      if (res.success && res.data) {
-        setSelectedProject(res.data)
-        setDetailTab(tab)
-        setDetailDrawerOpen(true)
-      }
-    } catch {
-      toast.error(t('project.toast.detailFailed'))
-    }
-  }, [toast, t])
 
   const handleStatusMenuOpen = useCallback((project: Project) => {
     setStatusMenuProject(project)
@@ -941,8 +767,8 @@ export function ProjectListPage() {
   // One entry per status the project may move to, each with the colour of that status.
   const statusMenuItems = useCallback(
     (project: Project): MenuProps['items'] =>
-      (statusTransitions[project.status] ?? []).map((newStatus) => {
-        const tone = projectStatusColors[newStatus]
+      (STATUS_TRANSITIONS[project.status] ?? []).map((newStatus) => {
+        const tone = PROJECT_STATUS_COLORS[newStatus]
         const dotColor = !tone || tone === 'default' ? 'text.disabled' : `${tone}.main`
         return {
           key: newStatus,
@@ -961,7 +787,8 @@ export function ProjectListPage() {
     [projectStatusText],
   )
 
-  const handleStatusChange = useCallback((newStatus: string) => {
+  const handleStatusChange = useCallback((row: Project, newStatus: string) => {
+    setStatusChangeProject(row)
     setStatusChangeDialog({ open: true, newStatus })
     // A reason is written for this change only, never carried over from the last one.
     statusForm.setFieldsValue({ reason: '' })
@@ -971,29 +798,25 @@ export function ProjectListPage() {
   const statusMutation = useMutation({
     mutationFn: ({ project, status, reason }: { project: Project; status: string; reason?: string }) =>
       projectApi.changeStatus(project.id, { status, reason }),
-    onSuccess: (_, { project }) => {
+    onSuccess: () => {
       toast.success(t('project.toast.statusSuccess'))
       setStatusChangeDialog({ open: false, newStatus: '' })
-      // Also refreshes the drawer's status logs (keyed under ['projects', id, ...]).
       invalidateProjects()
-      if (detailDrawerOpen) {
-        handleViewDetail(project)
-      }
     },
     onError: (e: unknown) => toast.error(apiErrorMessage(e, t('project.toast.statusFailed'))),
   })
 
   const confirmStatusChange = ({ reason }: { reason: string }) => {
-    if (!selectedProject) return
+    if (!statusChangeProject) return
     statusMutation.mutate({
-      project: selectedProject,
+      project: statusChangeProject,
       status: statusChangeDialog.newStatus,
       reason: reason || undefined,
     })
   }
 
   const handleEdit = useCallback((project: Project) => {
-    setSelectedProject(project)
+    setEditingProject(project)
     const matchedOwner = project.owner
       ? owners.find((o) => o.id === project.owner!.id) ?? { id: project.owner.id, name: project.owner.name, employee_no: project.owner.employee_no }
       : null
@@ -1060,9 +883,6 @@ export function ProjectListPage() {
     },
     onSuccess: ({ statusError }, { project }) => {
       invalidateProjects()
-      if (detailDrawerOpen && selectedProject?.id === project.id) {
-        handleViewDetail(project)
-      }
       if (statusError) {
         // Fields were saved but the status was rejected: keep the dialog open on the real status.
         toast.error(apiErrorMessage(statusError, t('project.toast.statusFailed')))
@@ -1077,189 +897,11 @@ export function ProjectListPage() {
 
   const handleUpdate = (data: ProjectFormData) => {
     // The dialog only opens on a project, so there is nothing to update without one.
-    if (!selectedProject) return
-    updateMutation.mutate({ project: selectedProject, data })
+    if (!editingProject) return
+    updateMutation.mutate({ project: editingProject, data })
   }
 
-  // The people who are on the project or will be: planned and paused stints count, a manager who cannot see them
-  // cannot tell a free seat from an ended one. The ones who left are a second query, made only when asked for.
-  const teamOpen = detailDrawerOpen && detailTab === 'team' && !!selectedProject
-  const { data: membersData, isFetching: membersLoading } = useQuery({
-    queryKey: ['allocations', 'assignments', { project_id: selectedProject?.id, exclude_status: 'left' }],
-    queryFn: () => allocationApi.listAssignments({ project_id: selectedProject!.id, exclude_status: 'left', page_size: 200 }),
-    enabled: teamOpen,
-  })
-  const { data: leftData, isFetching: leftLoading } = useQuery({
-    queryKey: ['allocations', 'assignments', { project_id: selectedProject?.id, status: 'left' }],
-    queryFn: () => allocationApi.listAssignments({ project_id: selectedProject!.id, status: 'left', page_size: 200 }),
-    enabled: teamOpen && showLeft,
-  })
-  // A different project, or a closed drawer, starts again without the ones who left.
-  useEffect(() => { setShowLeft(false) }, [selectedProject?.id, detailDrawerOpen])
-  const leftMembers = showLeft && leftData?.success ? leftData.data.items : []
-  const members = [...(membersData?.success ? membersData.data.items : []), ...leftMembers]
-  const memberQuery = memberSearch.trim().toLowerCase()
-  const visibleMembers = memberQuery
-    ? members.filter((m) =>
-        [m.employee?.name, m.employee?.employee_no, m.external_employee_no]
-          .some((v) => v?.toLowerCase().includes(memberQuery)),
-      )
-    : members
-  const memberGroups = MEMBER_STATUSES
-    .map((status) => ({ status, rows: visibleMembers.filter((m) => m.status === status).sort(byPositionThenTLThenName) }))
-    .filter((g) => g.rows.length > 0)
-  const activeMembers = visibleMembers.filter((m) => m.status === 'active')
-
-  // How many people of each 岗位 the project has today, in one line above the table.
-  const positionSummary = positionSummaryOf(activeMembers, t('project.members.noPosition'))
-
-  // The TL mark is per assignment: the person the rest of that 岗位 goes to.
-  const tlMutation = useMutation({
-    mutationFn: ({ id, isTL }: { id: number; isTL: boolean }) => allocationApi.updateAssignment(id, { is_tl: isTL }),
-    onSuccess: (res, { isTL }) => {
-      if (!res.success) {
-        toast.error(t('project.members.tlFailed'))
-        return
-      }
-      toast.success(t(isTL ? 'project.members.tlMarked' : 'project.members.tlUnmarked'))
-      queryClient.invalidateQueries({ queryKey: ['allocations', 'assignments'] })
-    },
-    onError: (e: unknown) => toast.error(apiErrorMessage(e, t('project.members.tlFailed'))),
-  })
-
-  const renderMemberRow = (m: ProjectAssignment) => {
-    const noteSummary = m.latest_tracking_note || ''
-    const noteCount = m.tracking_note_count ?? 0
-    return (
-      <tr key={m.id}>
-        {/* 姓名 and 岗位 read as one person: the column keeps them on one line each, whatever their length, instead of
-            wrapping the pair into a wall of text. */}
-        <Td sx={{ whiteSpace: 'nowrap' }}>
-          <Box>
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-              <Text variant="body2" noWrap>{m.employee?.name ?? '-'}</Text>
-              {m.is_tl && <Tag color="blue" style={{ marginInlineEnd: 0 }}>{t('project.members.tl')}</Tag>}
-            </Box>
-            {m.employee?.position && (
-              <Text variant="caption" color="text.secondary" noWrap component="div">{m.employee.position}</Text>
-            )}
-          </Box>
-        </Td>
-        <Td>
-          <Box>
-            <Text variant="body2">{m.employee?.employee_no ?? '-'}</Text>
-            {m.external_employee_no && (
-              <Text variant="caption" color="text.secondary">
-                {t('project.members.externalEmployeeNo')}: {m.external_employee_no}
-              </Text>
-            )}
-          </Box>
-        </Td>
-        <Td>
-          {[m.role, m.project_level].filter(Boolean).join(' / ') || '-'}
-        </Td>
-        <Td>
-          <Box>
-            <Text variant="body2">
-              {[m.business_domain, m.client_contact].filter(Boolean).join(' · ') || '-'}
-            </Text>
-            {m.mentor_name && (
-              <Text variant="caption" color="text.secondary">
-                {t('project.members.mentorName')}: {m.mentor_name}
-              </Text>
-            )}
-          </Box>
-        </Td>
-        <Td>
-          {((m.project_certifications && m.project_certifications.length > 0) ||
-            (m.client_certifications && m.client_certifications.length > 0)) ? (
-            <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
-              {(m.project_certifications || []).map((c) => (
-                <Tag
-                  key={`p-${c.id}`}
-                  color="purple"
-                  variant="outlined"
-                >
-                  {c.level}
-                </Tag>
-              ))}
-              {(m.client_certifications || []).map((c) => (
-                <Tag
-                  key={`c-${c.id}`}
-                  color="blue"
-                  variant="outlined"
-                >
-                  {c.level}
-                </Tag>
-              ))}
-            </Box>
-          ) : '-'}
-        </Td>
-        <Td align="right">{m.allocation_pct}%</Td>
-        <Td>{formatDate(m.join_date)}</Td>
-        <Td>
-          {m.status === 'left'
-            ? formatDate(m.leave_date)
-            : m.planned_leave
-              ? t('project.members.plannedOn', { date: formatDate(m.planned_leave) })
-              : t('project.members.openEnded')}
-        </Td>
-        <Td sx={{ maxWidth: 220 }}>
-          {noteSummary || noteCount > 0 ? (
-            <Tooltip title={noteSummary}>
-              <Box
-                onClick={() => setEditingMember({ assignment: m, tab: 1 })}
-                sx={{ cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 0.5 }}
-              >
-                {noteCount > 0 && (
-                  <Tag color="blue" variant="outlined" style={{ height: 20, fontSize: '0.75rem' }}>{noteCount}</Tag>
-                )}
-                <Text variant="caption" noWrap sx={{ maxWidth: 160 }}>
-                  {noteSummary}
-                </Text>
-              </Box>
-            </Tooltip>
-          ) : '-'}
-        </Td>
-        <Td align="right" sx={{ whiteSpace: 'nowrap' }}>
-          {m.status === 'active' && canAllocate && (
-            <Tooltip title={t(m.is_tl ? 'project.members.unmarkTL' : 'project.members.markTL')}>
-              <Button
-                type="text"
-                size="small"
-                icon={m.is_tl ? <StarFilledIcon aria-hidden /> : <StarIcon aria-hidden />}
-                aria-label={`${t(m.is_tl ? 'project.members.unmarkTL' : 'project.members.markTL')} ${m.employee?.name ?? ''}`}
-                onClick={() => tlMutation.mutate({ id: m.id, isTL: !m.is_tl })}
-              />
-            </Tooltip>
-          )}
-          <Tooltip title={t('project.members.editAndTrack')}>
-            <Button
-              type="text"
-              size="small"
-              icon={<EditIcon aria-hidden />}
-              aria-label={`${t('project.members.editAndTrack')} ${m.employee?.name ?? ''}`}
-              onClick={() => setEditingMember({ assignment: m, tab: 0 })}
-            />
-          </Tooltip>
-          {m.status === 'active' && canRemoveMember && (
-            <Tooltip title={t('project.members.leave')}>
-              <Button
-                type="text"
-                size="small"
-                danger
-                icon={<LeaveIcon aria-hidden />}
-                aria-label={`${t('project.members.leave')} ${m.employee?.name ?? ''}`}
-                onClick={() => setRemoving(m)}
-              />
-            </Tooltip>
-          )}
-        </Td>
-      </tr>
-    )
-  }
-
-  const editStatusOptions = selectedProject ? [selectedProject.status, ...(statusTransitions[selectedProject.status] || [])] : []
+  const editStatusOptions = editingProject ? [editingProject.status, ...(STATUS_TRANSITIONS[editingProject.status] || [])] : []
 
   const columns: ColumnDef[] = useMemo(() => [
     { field: 'code', headerName: t('project.column.code'), width: 100, valueGetter: (value) => value || '-' },
@@ -1286,7 +928,7 @@ export function ProjectListPage() {
       width: 96,
       renderCell: (params) => (
         <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
-          <Tag color={tagColor(projectStatusColors[params.value])}>
+          <Tag color={tagColor(PROJECT_STATUS_COLORS[params.value])}>
             {projectStatusText[params.value] || params.value}
           </Tag>
         </Box>
@@ -1334,8 +976,7 @@ export function ProjectListPage() {
             aria-label={t('project.members.view')}
             onClick={(e) => {
               e.stopPropagation()
-              setMemberSearch('')
-              handleViewDetail(params.row as Project, 'team')
+              navigate(`/projects/${(params.row as Project).id}?tab=team`)
             }}
           >
             {params.value ?? 0}
@@ -1352,7 +993,7 @@ export function ProjectListPage() {
       sortable: false,
       renderCell: (params) => {
         const row = params.row as Project
-        const allowedTransitions = statusTransitions[row.status] || []
+        const allowedTransitions = STATUS_TRANSITIONS[row.status] || []
         return (
           <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
             <Tooltip title={t('project.action.open')}>
@@ -1381,10 +1022,7 @@ export function ProjectListPage() {
                 onOpenChange={(open) => (open ? handleStatusMenuOpen(row) : handleStatusMenuClose())}
                 menu={{
                   items: statusMenuItems(row),
-                  onClick: ({ key }) => {
-                    setSelectedProject(row)
-                    handleStatusChange(key)
-                  },
+                  onClick: ({ key }) => handleStatusChange(row, key),
                 }}
               >
                 <Button
@@ -1413,7 +1051,7 @@ export function ProjectListPage() {
         )
       },
     } satisfies ColumnDef],
-  ], [t, projectStatusText, statusMenuProject, statusMenuItems, canEdit, canDelete, handleEdit, handleStatusChange, handleStatusMenuOpen, handleStatusMenuClose, handleViewDetail, navigate])
+  ], [t, projectStatusText, statusMenuProject, statusMenuItems, canEdit, canDelete, handleEdit, handleStatusChange, handleStatusMenuOpen, handleStatusMenuClose, navigate])
 
   return (
     <ListPageShell
@@ -1484,7 +1122,7 @@ export function ProjectListPage() {
       <DataTable
         rows={projects}
         columns={columns}
-        onRowClick={({ row }) => handleViewDetail(row as Project)}
+        onRowClick={({ row }) => navigate(`/projects/${(row as Project).id}`)}
         rowCount={total}
         paginationMode="server"
         paginationModel={paginationModel}
@@ -1561,167 +1199,6 @@ export function ProjectListPage() {
         />
       </Modal>
 
-      <AssignmentProfileDialog
-        assignment={editingMember?.assignment ?? null}
-        projectName={selectedProject?.name}
-        initialTab={editingMember?.tab ?? 0}
-        onClose={() => setEditingMember(null)}
-      />
-
-      <RemoveAssignmentDialog assignment={removing} projectName={selectedProject?.name} onClose={() => setRemoving(null)} onDone={() => setRemoving(null)} />
-      <JoinProjectDialog employee={joining} project={joiningProject} onClose={() => setJoining(null)} onDone={() => setJoining(null)} />
-
-      {/* Internal Resource Match Dialog */}
-      <Modal
-        open={linkDialogOpen}
-        title={t('projectLink.linkInvoicesTitle', { name: selectedProject?.name })}
-        width={480}
-        onCancel={() => setLinkDialogOpen(false)}
-        footer={[
-          <Button key="cancel" onClick={() => setLinkDialogOpen(false)}>{t('common.action.cancel')}</Button>,
-          <Button
-            key="ok"
-            type="primary"
-            disabled={linkPickedIds.length === 0 || linkInvoicesMutation.isPending}
-            onClick={() => linkForm.submit()}
-          >
-            {t('common.action.save')}
-          </Button>,
-        ]}
-      >
-        <Form form={linkForm} layout="vertical" onFinish={({ project }) => linkInvoicesMutation.mutate(project.map(Number))}>
-          <Text variant="body2" color="text.secondary" sx={{ mb: 2, display: 'block' }}>{t('projectLink.linkInvoicesHint')}</Text>
-          {/* Narrowing the list is not a value of the form: the search word is read, then thrown away. */}
-          <Input
-            placeholder={t('projectLink.linkInvoicesSearch')}
-            value={linkKeyword}
-            onChange={(e) => setLinkKeyword(e.target.value)}
-            style={{ marginBottom: 16 }}
-            prefix={<SearchIcon aria-hidden />}
-          />
-          <Form.Item name="project" label={t('invoice.field.project')}>
-            <Select
-              mode="multiple"
-              loading={linkCandidatesFetching}
-              optionFilterProp="label"
-              placeholder={t('invoice.column.invoiceNo')}
-              notFoundContent={t('projectLink.linkInvoicesEmpty')}
-              options={linkCandidates.map((inv) => ({ value: String(inv.id), label: inv.invoice_no, invoice: inv }))}
-              optionRender={(option) => {
-                const inv = option.data.invoice as Invoice
-                return (
-                  <Box sx={{ minWidth: 0 }}>
-                    <Text variant="body2" noWrap>{inv.invoice_no} · {inv.bill_to_name}</Text>
-                    <Text variant="caption" color="text.secondary" noWrap component="div">
-                      {dateOnly(inv.invoice_date)} · {inv.currency} {inv.total}
-                      {inv.project_name ? ` · ${t('projectLink.linkInvoicesLinked', { project: inv.project_name })}` : ''}
-                    </Text>
-                  </Box>
-                )
-              }}
-            />
-          </Form.Item>
-          {linkCandidateTotal > linkCandidates.length && (
-            <Text variant="caption" color="text.secondary" sx={{ mt: 1, display: 'block' }}>
-              {t('projectLink.linkInvoicesMore', { total: linkCandidateTotal, shown: linkCandidates.length })}
-            </Text>
-          )}
-        </Form>
-      </Modal>
-
-      <Modal
-        open={matchDialogOpen}
-        title={t('projectLink.matchDialogTitle', { name: selectedProject?.name ?? '' })}
-        width={880}
-        onCancel={() => setMatchDialogOpen(false)}
-        // the dialog's own "close" is the footer button; a second one in the corner would share its name
-        closable={false}
-        footer={[
-          <Button key="close" onClick={() => setMatchDialogOpen(false)}>{t('common.action.close')}</Button>,
-        ]}
-      >
-        <Text variant="body2" color="text.secondary" sx={{ mb: 1.5, display: 'block' }}>
-          {t('projectLink.matchDialogHint')}
-        </Text>
-        <Box sx={{ display: 'flex', gap: 1, mb: 2, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
-          <Input
-            placeholder={t('employee.field.techStack')}
-            value={matchTechFilter}
-            onChange={(e) => setMatchTechFilter(e.target.value)}
-            style={{ minWidth: 260 }}
-          />
-          {canRecruit && selectedProject && (
-            <Button
-              icon={<RecruitIcon aria-hidden />}
-              onClick={() => {
-                const p = selectedProject
-                setMatchDialogOpen(false)
-                if (p) {
-                  navigate(`/hr/jobs?new_job=1&project_id=${p.id}&title=${encodeURIComponent(p.name)}`)
-                }
-              }}
-            >
-              {t('projectLink.createRecruitJob')}
-            </Button>
-          )}
-        </Box>
-        {availablePool.length === 0 ? (
-          <Text color="text.secondary" sx={{ py: 3, textAlign: 'center', display: 'block' }}>
-            {t('projectLink.noMatchingEmployees')}
-          </Text>
-        ) : (
-          <Table>
-            <thead>
-              <tr>
-                <Th>{t('project.members.employee')}</Th>
-                <Th>{t('employee.field.position')}</Th>
-                <Th>{t('employee.field.techStack')}</Th>
-                <Th align="right">{t('project.members.pct')}</Th>
-                {canAllocate && <Th align="right">{t('common.label.actions')}</Th>}
-              </tr>
-            </thead>
-            <tbody>
-              {availablePool.slice(0, 30).map(({ emp, usedPct, availPct }) => (
-                <tr key={emp.id}>
-                  <Td>
-                    <Text variant="body2" sx={{ fontWeight: 500, display: 'block' }}>
-                      {emp.name}
-                    </Text>
-                    <Text variant="caption" color="text.secondary">
-                      {emp.employee_no}
-                    </Text>
-                  </Td>
-                  <Td>{emp.position || '-'}</Td>
-                  <Td>
-                    <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>
-                      {(emp.tech_stack ?? []).slice(0, 3).map((ts) => (
-                        <Tag key={ts} variant="outlined">{ts}</Tag>
-                      ))}
-                    </Box>
-                  </Td>
-                  <Td align="right">
-                    <Text variant="caption" color="text.secondary" sx={{ mr: 1 }}>
-                      {t('projectLink.currentPct', { pct: usedPct })}
-                    </Text>
-                    <Tag color="success">{t('projectLink.availablePct', { pct: availPct })}</Tag>
-                  </Td>
-                  {canAllocate && (
-                    <Td align="right">
-                      <Button
-                        type="primary"
-                        size="small"
-                        onClick={() => setJoining({ id: emp.id, name: emp.name })}
-                      >
-                        {t('projectLink.quickAssign')}
-                      </Button>
-                    </Td>
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </Table>
-        )}
-      </Modal>
 
       {/* Status Change Dialog */}
       <Modal
@@ -1739,7 +1216,7 @@ export function ProjectListPage() {
         <Form form={statusForm} layout="vertical" onFinish={confirmStatusChange} style={{ paddingTop: 8 }}>
           <Text sx={{ mb: 2, display: 'block' }}>
             {t('project.dialog.changeStatusTo')}
-            <Tag color={tagColor(projectStatusColors[statusChangeDialog.newStatus])} style={{ marginLeft: 8 }}>
+            <Tag color={tagColor(PROJECT_STATUS_COLORS[statusChangeDialog.newStatus])} style={{ marginLeft: 8 }}>
               {projectStatusText[statusChangeDialog.newStatus]}
             </Tag>
           </Text>
@@ -1750,310 +1227,6 @@ export function ProjectListPage() {
       </Modal>
 
       {/* Detail Drawer */}
-      <DetailDrawer
-        open={detailDrawerOpen}
-        onClose={() => setDetailDrawerOpen(false)}
-        title={selectedProject ? t('project.detail.title', { name: selectedProject.name }) : ''}
-        size={detailTab === 'team' ? 'xxl' : 'md'}
-        actions={selectedProject && canEdit && (
-          <>
-            <Button
-              type="text"
-              size="small"
-              icon={<EditIcon aria-hidden />}
-              aria-label={t('common.action.edit')}
-              title={t('common.action.edit')}
-              onClick={() => handleEdit(selectedProject)}
-            />
-            {statusTransitions[selectedProject.status]?.length > 0 && (
-              <Dropdown
-                trigger={['click']}
-                open={statusMenuProject?.id === selectedProject.id}
-                onOpenChange={(open) => (open ? handleStatusMenuOpen(selectedProject) : handleStatusMenuClose())}
-                menu={{ items: statusMenuItems(selectedProject), onClick: ({ key }) => handleStatusChange(key) }}
-              >
-                <Button
-                  type="text"
-                  size="small"
-                  icon={<SwapIcon aria-hidden />}
-                  aria-label={t('project.action.changeStatus')}
-                  title={t('project.action.changeStatus')}
-                  aria-haspopup="menu"
-                  aria-expanded={statusMenuProject?.id === selectedProject.id || undefined}
-                />
-              </Dropdown>
-            )}
-          </>
-        )}
-      >
-        {selectedProject && (
-          <>
-            {/* The panes below are rendered only while their tab is on, the way the MUI tabs did. */}
-            <Tabs
-              activeKey={detailTab}
-              onChange={(key) => setDetailTab(key as 'overview' | 'team')}
-              items={[
-                { key: 'overview', label: t('project.detail.tabOverview') },
-                { key: 'team', label: t('project.detail.tabTeam') },
-              ]}
-              tabBarExtraContent={detailTab === 'team' && (
-                <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
-                  <Input
-                    placeholder={t('project.members.searchPlaceholder')}
-                    value={memberSearch}
-                    onChange={(e) => setMemberSearch(e.target.value)}
-                    prefix={<SearchIcon aria-hidden style={{ color: palette.text.secondary }} />}
-                    style={{ width: 240 }}
-                  />
-                  {canAllocate && (
-                    <Button
-                      icon={<MatchIcon aria-hidden />}
-                      onClick={() => setMatchDialogOpen(true)}
-                      style={{ whiteSpace: 'nowrap' }}
-                    >
-                      {t('projectLink.matchInternal')}
-                    </Button>
-                  )}
-                </Box>
-              )}
-              style={{ marginBottom: detailTab === 'team' ? 8 : 16 }}
-            />
-
-            {detailTab === 'overview' && (
-              <>
-                <DetailSection title={t('project.detail.basicSection')}>
-                  <DetailField label={detailLabel('code')}>{selectedProject.code}</DetailField>
-                  <DetailField label={detailLabel('client')}>
-                    <ClientName shortName={selectedProject.client?.short_name} name={selectedProject.client?.name} />
-                  </DetailField>
-                  <DetailField label={detailLabel('bu')}>{selectedProject.bu?.name}</DetailField>
-                  <DetailField label={detailLabel('status')}>
-                    <Tag color={tagColor(projectStatusColors[selectedProject.status])}>
-                      {projectStatusText[selectedProject.status] || selectedProject.status}
-                    </Tag>
-                  </DetailField>
-                  <DetailField label={detailLabel('owner')}>{selectedProject.owner?.name}</DetailField>
-                  <DetailField label={detailLabel('projectManager')}>{selectedProject.project_manager?.name}</DetailField>
-                  <DetailField label={detailLabel('clientOwner')}>
-                    {selectedProject.client_owner_name
-                      ? `${selectedProject.client_owner_name}${selectedProject.client_owner_phone ? ` (${selectedProject.client_owner_phone})` : ''}`
-                      : null}
-                  </DetailField>
-                  <DetailField label={detailLabel('phase')}>{selectedProject.phase}</DetailField>
-                </DetailSection>
-
-                <DetailSection title={t('project.detail.scheduleSection')}>
-                  <DetailField label={detailLabel('startDate')}>{dateOnly(selectedProject.start_date)}</DetailField>
-                  <DetailField label={detailLabel('endDate')}>{dateOnly(selectedProject.end_date)}</DetailField>
-                  <DetailField label={detailLabel('estEndDate')}>{dateOnly(selectedProject.estimated_end_date)}</DetailField>
-                  {selectedProject.contract_amount != null && (
-                    <DetailField label={detailLabel('contractAmount')}>{selectedProject.contract_amount}</DetailField>
-                  )}
-                  <DetailField label={detailLabel('billingType')}>{selectedProject.billing_type ? t(`project.billingType.${selectedProject.billing_type}`, { defaultValue: selectedProject.billing_type }) : null}</DetailField>
-                  <DetailField label={detailLabel('billingFreq')}>{selectedProject.billing_frequency ? t(`project.billingFrequency.${selectedProject.billing_frequency}`, { defaultValue: selectedProject.billing_frequency }) : null}</DetailField>
-                </DetailSection>
-
-                {selectedProject.description && (
-                  <DetailSection title={t('project.detail.descriptionSection')}>
-                    <Text variant="body2" sx={{ whiteSpace: 'pre-wrap', display: 'block' }}>{selectedProject.description}</Text>
-                  </DetailSection>
-                )}
-                {selectedProject.notes && (
-                  <DetailSection title={t('project.detail.notes')}>
-                    <Text variant="body2" sx={{ whiteSpace: 'pre-wrap', display: 'block' }}>{selectedProject.notes}</Text>
-                  </DetailSection>
-                )}
-
-                {/* Resource Matching & Recruitment Linkage */}
-                <DetailSection title={t('projectLink.matchInternal')}>
-                  <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
-                    <Button
-                      icon={<MatchIcon aria-hidden />}
-                      onClick={() => setMatchDialogOpen(true)}
-                    >
-                      {t('projectLink.matchInternal')}
-                    </Button>
-                    {canRecruit && (
-                      <Button
-                        icon={<RecruitIcon aria-hidden />}
-                        onClick={() =>
-                          navigate(
-                            `/hr/jobs?new_job=1&project_id=${selectedProject.id}&title=${encodeURIComponent(selectedProject.name)}`,
-                          )
-                        }
-                      >
-                        {t('projectLink.createRecruitJob')}
-                      </Button>
-                    )}
-                  </Box>
-                </DetailSection>
-
-                {/* Invoicing Linkage */}
-                {canInvoice && (
-                  <DetailSection title={t('projectLink.invoiceSection')}>
-                    <DetailField label={detailLabel('invoiceParty')}>
-                      {selectedProject.invoice_party
-                        ? `${selectedProject.invoice_party.name}${selectedProject.invoice_party.address ? ` · ${selectedProject.invoice_party.address.split('\n')[0]}` : ''}`
-                        : null}
-                    </DetailField>
-                    {!selectedProject.invoice_party && (
-                      <Text variant="body2" color="warning.main" sx={{ mb: 1, display: 'block' }}>
-                        {t('projectLink.noInvoiceParty')}
-                      </Text>
-                    )}
-                    <Box sx={{ mb: 1, mt: 1, display: 'flex', gap: 1, flexWrap: 'wrap' }}>
-                      <Button
-                        type="primary"
-                        icon={<InvoiceIcon aria-hidden />}
-                        onClick={() => navigate(`/tools/invoice?project_id=${selectedProject.id}`)}
-                      >
-                        {t('projectLink.createInvoice')}
-                      </Button>
-                      {canLinkInvoices && (
-                        <Button icon={<LinkIcon aria-hidden />} onClick={openLinkDialog}>
-                          {t('projectLink.linkInvoices')}
-                        </Button>
-                      )}
-                    </Box>
-                    {projectInvoices.length === 0 ? (
-                      <Text variant="body2" color="text.secondary" sx={{ display: 'block' }}>
-                        {t('projectLink.noProjectInvoices')}
-                      </Text>
-                    ) : (
-                      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75 }}>
-                        {projectInvoices.slice(0, 5).map((inv) => (
-                          <Box
-                            key={inv.id}
-                            sx={{
-                              p: 1,
-                              borderRadius: 1,
-                              border: '1px solid',
-                              borderColor: 'divider',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'space-between',
-                              gap: 1,
-                            }}
-                          >
-                            <Box sx={{ minWidth: 0 }}>
-                              <Text variant="body2" sx={{ fontWeight: 600 }} noWrap>
-                                {inv.invoice_no}
-                              </Text>
-                              <Text variant="caption" color="text.secondary" sx={{ display: 'block' }}>
-                                {dateOnly(inv.invoice_date)} · {inv.bill_to_name}
-                              </Text>
-                            </Box>
-                            <Tag variant="outlined">{`${inv.currency} ${inv.total}`}</Tag>
-                          </Box>
-                        ))}
-                      </Box>
-                    )}
-                  </DetailSection>
-                )}
-
-                {/* Status History Timeline */}
-                <DetailSection title={t('project.detail.statusHistory')}>
-                  {statusLogs.length > 0 ? (
-                    <Timeline
-                      items={statusLogs.map((log, index) => ({
-                        key: log.id,
-                        color: index === 0 ? 'blue' : 'gray',
-                        content: (
-                          <>
-                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flexWrap: 'wrap' }}>
-                              <Tag>
-                                {log.old_status ? (projectStatusText[log.old_status] || log.old_status) : t('project.detail.initialStatus')}
-                              </Tag>
-                              →
-                              <Tag color={tagColor(projectStatusColors[log.new_status])}>
-                                {projectStatusText[log.new_status] || log.new_status}
-                              </Tag>
-                            </Box>
-                            {log.reason && (
-                              <Text variant="caption" color="text.secondary" sx={{ display: 'block' }}>
-                                {t('project.detail.reason', { reason: log.reason })}
-                              </Text>
-                            )}
-                            <Text variant="caption" color="text.secondary" sx={{ display: 'block' }}>
-                              {formatDateTime(log.changed_at)} {log.changed_by && `by ${log.changed_by}`}
-                            </Text>
-                          </>
-                        ),
-                      }))}
-                    />
-                  ) : (
-                    <Text variant="body2" color="text.secondary" sx={{ display: 'block' }}>
-                      {t('project.detail.noStatusHistory')}
-                    </Text>
-                  )}
-                </DetailSection>
-              </>
-            )}
-
-            {detailTab === 'team' && (
-              <Box>
-                {!membersLoading && members.length === 0 ? (
-                  <Text color="text.secondary" sx={{ py: 3, textAlign: 'center', display: 'block' }}>{t('project.members.empty')}</Text>
-                ) : (
-                  <>
-                    <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.75, mb: 1 }}>
-                      <Text variant="body2" color="text.secondary" sx={{ mr: 0.75 }}>
-                        {t('project.members.total', { count: activeMembers.length, fte: (activeMembers.reduce((n, m) => n + m.allocation_pct, 0) / 100).toFixed(1) })}
-                      </Text>
-                      {positionSummary.map(([position, count]) => (
-                        <Tag key={position} variant="outlined" style={{ marginInlineEnd: 0 }}>
-                          {position} · {count}
-                        </Tag>
-                      ))}
-                    </Box>
-                    {!membersLoading && memberGroups.length === 0 ? (
-                      <Text color="text.secondary" sx={{ py: 3, textAlign: 'center', display: 'block' }}>{t('project.members.noMatch')}</Text>
-                    ) : (
-                      <Box sx={{ overflowX: 'auto' }}>
-                        <Table sx={{ minWidth: 1000 }}>
-                          <thead>
-                            <tr>
-                              <Th>{t('project.members.employee')}</Th>
-                              <Th>{t('project.members.employeeNo')}</Th>
-                              <Th>{t('project.members.role')} / {t('project.members.level')}</Th>
-                              <Th>{t('project.members.businessDomain')} / {t('project.members.clientContact')}</Th>
-                              <Th>{t('project.members.certifications')}</Th>
-                              <Th align="right">{t('project.members.pct')}</Th>
-                              <Th>{t('project.members.joinDate')}</Th>
-                              <Th>{t('project.members.endDate')}</Th>
-                              <Th>{t('project.members.trackingNotes')}</Th>
-                              <Th align="right">{t('project.members.actions')}</Th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {memberGroups.map((group) => (
-                              <Fragment key={group.status}>
-                                <tr>
-                                  <Td colSpan={10} sx={{ py: 0.5, bgcolor: 'action.hover' }}>
-                                    <Text variant="caption" sx={{ fontWeight: 600 }}>
-                                      {t(MEMBER_GROUP_LABEL[group.status])} · {group.rows.length}
-                                    </Text>
-                                  </Td>
-                                </tr>
-                                {group.rows.map(renderMemberRow)}
-                              </Fragment>
-                            ))}
-                          </tbody>
-                        </Table>
-                      </Box>
-                    )}
-                  </>
-                )}
-                <Box sx={{ mt: 1.5, textAlign: 'center' }}>
-                  <Button type="link" size="small" loading={leftLoading} onClick={() => setShowLeft((v) => !v)}>
-                    {t(showLeft ? 'project.members.hideLeft' : 'project.members.showLeft')}
-                  </Button>
-                </Box>
-              </Box>
-            )}
-          </>
-        )}
-      </DetailDrawer>
 
       <ImportDialog<ImportProjectRow, ImportProjectResultRow>
         open={importOpen}
