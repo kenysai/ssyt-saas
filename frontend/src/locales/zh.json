@@ -1644,6 +1644,7 @@
       "onHold": "暂停"
     },
     "members": {
+      "rebalance": "跨项目调整占比",
       "join": "加入项目",
       "adjust": "调整",
       "remove": "移出",

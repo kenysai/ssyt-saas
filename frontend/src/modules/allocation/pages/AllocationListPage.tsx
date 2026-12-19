@@ -1,19 +1,18 @@
 import { useState, useMemo, useCallback, useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { Alert, Button, Modal, Tabs, Tag, Tooltip } from 'antd'
+import {Alert, Button, Tabs, Tag, Tooltip} from 'antd'
 import { AddIcon, DownloadIcon, EditIcon, LeaveIcon, RefreshIcon, WarningIcon } from '@/ui/icons'
 import { FilterInput } from '@/components/antd/FilterControls'
 import type { ColumnDef } from '@/components/table/types'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import {useQuery, useQueryClient} from '@tanstack/react-query'
 import dayjs from 'dayjs'
 import { dateOnly, formatDate } from '@/utils/date'
 import { exportToExcel } from '@/utils/importFile'
 import { ALLOCATION_STATES, parseAllocationState, type AllocationState } from '../allocationState'
-import { allocationApi, type MonthlyAllocation, type ProjectAssignment, type AllocationValidationResult, type RebalanceRequest } from '../api'
+import { allocationApi, type MonthlyAllocation, type ProjectAssignment, type AllocationValidationResult } from '../api'
 import { JoinProjectDialog } from '../components/JoinProjectDialog'
-import { ShareEditor } from '../components/ShareEditor'
-import { sharesValid, type ShareRow } from '../components/shares'
+import { RebalanceDialog } from '../components/RebalanceDialog'
 import { departmentApi, type Department } from '@/modules/organization/api'
 import { useToast, DataTable, ListPageShell, DepartmentCascader, MonthRangePicker, DetailDrawer, DetailSection, type MonthRange, DEFAULT_PAGE_SIZE } from '@/components'
 import { useAuthStore } from '@/store/authStore'
@@ -55,10 +54,6 @@ function collectDepartmentIds(tree: Department[], rootId: number): Set<number> {
 }
 
 // editable shares keyed to the set they were derived from, so defaults reset when the set changes
-interface SharesState {
-  key: string
-  values: number[]
-}
 
 // 待调度 is the gap list ("who can take work today"), 全部人员 the old full list, 异常列表 the validation issues.
 type TabKey = 'scheduling' | 'all' | 'issues'
@@ -95,8 +90,7 @@ export function AllocationListPage() {
   const [historyEmployee, setHistoryEmployee] = useState<{ id: number; name: string } | null>(null)
   const [historyDrawerOpen, setHistoryDrawerOpen] = useState(false)
 
-  const [rebalanceVisible, setRebalanceVisible] = useState(false)
-  const [rebalanceShares, setRebalanceShares] = useState<SharesState | null>(null)
+  const [rebalanceFor, setRebalanceFor] = useState<{ id: number; name: string } | null>(null)
 
   const toast = useToast()
   const queryClient = useQueryClient()
@@ -196,24 +190,6 @@ export function AllocationListPage() {
 
   const handleOpenJoinModal = () => setJoinModalVisible(true)
 
-  const rebalanceMutation = useMutation({
-    mutationFn: (data: RebalanceRequest) => allocationApi.rebalance(data),
-    onSuccess: () => {
-      toast.success(t('allocation.toast.rebalanceSuccess'))
-      setRebalanceVisible(false)
-      invalidateAllocations()
-    },
-    onError: (e: unknown) => toast.error(apiErrorMessage(e, t('allocation.toast.rebalanceFailed'))),
-  })
-
-  const handleSaveRebalance = () => {
-    if (!selectedEmployee || !sharesValid(rebalanceRows)) return
-    rebalanceMutation.mutate({
-      employee_id: selectedEmployee.id,
-      shares: rebalanceRows.map(r => ({ assignment_id: r.key, allocation_pct: r.pct })),
-    })
-  }
-
   const handleViewHistory = useCallback((employeeId: number, employeeName: string) => {
     setHistoryEmployee({ id: employeeId, name: employeeName })
     setHistoryDrawerOpen(true)
@@ -294,19 +270,11 @@ export function AllocationListPage() {
 
   const currentEmployeeAssignments = selectedEmployee ? getEmployeeAssignments(selectedEmployee.id) : []
 
-  const projectLabel = (a: ProjectAssignment) => a.project?.name ?? `#${a.project_id}`
 
-  // rebalance dialog: all current assignments that are not already scheduled to end
+  // The rebalance action is offered when there is more than one project to balance between; the dialog reads the
+  // shares itself. An assignment already scheduled to end is not one of them.
   const today = dayjs().format('YYYY-MM-DD')
   const rebalanceTargets = currentEmployeeAssignments.filter(a => !a.planned_leave || dateOnly(a.planned_leave) > today)
-  const rebalanceKey = rebalanceTargets.map(a => a.id).join(',')
-  const rebalanceValues = rebalanceShares && rebalanceShares.key === rebalanceKey
-    ? rebalanceShares.values
-    : rebalanceTargets.map(a => a.allocation_pct)
-  const rebalanceRows: ShareRow[] = rebalanceTargets.map((a, i) => ({ key: a.id, label: projectLabel(a), pct: rebalanceValues[i] }))
-  const handleRebalanceShareChange = (key: number, pct: number) => {
-    setRebalanceShares({ key: rebalanceKey, values: rebalanceRows.map(r => (r.key === key ? pct : r.pct)) })
-  }
   const isSingleProject = currentEmployeeAssignments.length === 1
   const historyActiveCount = historyAssignments.filter(a => a.status === 'active').length
   const [exporting, setExporting] = useState(false)
@@ -492,7 +460,7 @@ export function AllocationListPage() {
               </Button>
             )}
             {canEditAllocation && rebalanceTargets.length >= 2 && (
-              <Button onClick={() => { setRebalanceShares(null); setRebalanceVisible(true) }} style={{ flex: 1 }}>
+              <Button onClick={() => selectedEmployee && setRebalanceFor({ id: selectedEmployee.id, name: selectedEmployee.name })} style={{ flex: 1 }}>
                 {t('allocation.action.rebalance')}
               </Button>
             )}
@@ -573,29 +541,14 @@ export function AllocationListPage() {
         onDone={() => setJoinModalVisible(false)}
       />
 
-      {/* Rebalance Dialog */}
-      <Modal
-        open={rebalanceVisible}
-        title={t('allocation.dialog.rebalance')}
-        width={640}
-        onCancel={() => setRebalanceVisible(false)}
-        footer={[
-          <Button key="cancel" onClick={() => setRebalanceVisible(false)}>{t('common.action.cancel')}</Button>,
-          <Button
-            key="ok"
-            type="primary"
-            onClick={handleSaveRebalance}
-            disabled={rebalanceMutation.isPending || !sharesValid(rebalanceRows)}
-          >
-            {t('common.action.save')}
-          </Button>,
-        ]}
-      >
-        <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <Alert type="info" showIcon title={t('allocation.dialog.employee', { name: selectedEmployee?.name })} />
-          <ShareEditor rows={rebalanceRows} onChange={handleRebalanceShareChange} />
-        </Box>
-      </Modal>
+      {rebalanceFor && (
+        <RebalanceDialog
+          employeeId={rebalanceFor.id}
+          employeeName={rebalanceFor.name}
+          onClose={() => setRebalanceFor(null)}
+          onDone={invalidateAllocations}
+        />
+      )}
 
       <AssignmentProfileDialog
         assignment={editingAssignment?.assignment ?? null}

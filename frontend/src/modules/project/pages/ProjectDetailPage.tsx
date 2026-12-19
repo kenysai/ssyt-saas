@@ -9,12 +9,13 @@ import { useQueryClient } from '@tanstack/react-query'
 import { JoinProjectDialog } from '@/modules/allocation/components/JoinProjectDialog'
 import { AssignmentProfileDialog } from '@/modules/allocation/components/AssignmentProfileDialog'
 import { RemoveAssignmentDialog } from '@/modules/allocation/components/RemoveAssignmentDialog'
+import { RebalanceDialog } from '@/modules/allocation/components/RebalanceDialog'
 import { MatchEmployeesDialog } from '../components/MatchEmployeesDialog'
 import { LinkInvoicesDialog } from '../components/LinkInvoicesDialog'
 import type { ColumnDef } from '@/components/table/types'
 import { PrevIcon } from '@/ui/icons'
 import { Box, Text } from '@/ui'
-import { EditIcon, LeaveIcon, AddIcon } from '@/ui/icons'
+import { EditIcon, LeaveIcon, AddIcon, SwapIcon } from '@/ui/icons'
 import { Button, Checkbox, Input, Tag } from 'antd'
 import { allocationApi, type ProjectAssignment } from '@/modules/allocation/api'
 import { invoiceApi } from '@/modules/invoice/api'
@@ -225,6 +226,8 @@ function Team({ project }: { project: Project }) {
   const [joining, setJoining] = useState(false)
   const [adjusting, setAdjusting] = useState<ProjectAssignment | null>(null)
   const [removing, setRemoving] = useState<ProjectAssignment | null>(null)
+  // Splitting this person's time across every project they are on is the one place a project cannot see on its own.
+  const [rebalancing, setRebalancing] = useState<ProjectAssignment | null>(null)
 
   // Whoever runs the project manages its people, exactly as the API decides it: the module's edit permission, or
   // being the project's owner or manager. The buttons only follow that rule; the server still has the last word.
@@ -321,6 +324,7 @@ function Team({ project }: { project: Project }) {
         <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
           <Button type="text" size="small" icon={<EditIcon aria-hidden />} aria-label={`${t('project.members.adjust')} ${row.employee?.name ?? ''}`} title={t('project.members.adjust')} onClick={() => setAdjusting(row)} />
           <Button type="text" size="small" icon={<LeaveIcon aria-hidden />} aria-label={`${t('project.members.remove')} ${row.employee?.name ?? ''}`} title={t('project.members.remove')} onClick={() => setRemoving(row)} />
+          <Button type="text" size="small" icon={<SwapIcon aria-hidden />} aria-label={`${t('project.members.rebalance')} ${row.employee?.name ?? ''}`} title={t('project.members.rebalance')} onClick={() => setRebalancing(row)} />
         </Box>
       ),
     } satisfies ColumnDef] : []),
@@ -354,6 +358,14 @@ function Team({ project }: { project: Project }) {
           employeeName={adjusting.employee?.name ?? ''}
           employeeNo={adjusting.employee?.employee_no ?? ''}
           onClose={() => { setAdjusting(null); done() }}
+        />
+      )}
+      {rebalancing && (
+        <RebalanceDialog
+          employeeId={rebalancing.employee_id}
+          employeeName={rebalancing.employee?.name ?? ''}
+          onClose={() => setRebalancing(null)}
+          onDone={done}
         />
       )}
       {removing && (

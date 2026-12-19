@@ -1644,6 +1644,7 @@
       "onHold": "On Hold"
     },
     "members": {
+      "rebalance": "Balance across projects",
       "join": "Add to project",
       "adjust": "Adjust",
       "remove": "Remove",
