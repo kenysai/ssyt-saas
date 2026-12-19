@@ -244,7 +244,9 @@ export function AppLayout() {
                   onClick={() => {
                     closeFlyout()
                     // Projects and assets have no page of their own: open their first entry.
-                    navigate(item.to ?? (item.key === '/projects' || item.key === '/assets' ? item.children![0].key : item.key))
+                    // An entry with children goes to the first of them unless it names a page itself; a flat entry (projects,
+                    // assets) is its own page, and reading children[0] blindly stopped those clicks from navigating at all.
+                    navigate(item.to ?? item.children?.[0]?.key ?? item.key)
                     if (isMobile) setMobileOpen(false)
                   }}
                   sx={{
