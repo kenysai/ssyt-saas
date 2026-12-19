@@ -491,6 +491,9 @@ export function ProjectListPage() {
     on_hold: t('project.status.onHold'),
   }), [t])
   const [searchName, setSearchName] = useState('')
+  // The list opens on the projects this person is part of; "all" is one click away and is what an administrator
+  // without an employee record always sees (the server ignores "mine" for them).
+  const [scope, setScope] = useState<'mine' | 'all'>('mine')
   const [filterStatus, setFilterStatus] = useState<string>('')
   const [filterClientId, setFilterClientId] = useState<string>('')
   const [filterBuId, setFilterBuId] = useState<string>('')
@@ -525,10 +528,11 @@ export function ProjectListPage() {
   const resetPage = () => setPaginationModel(m => ({ ...m, page: 0 }))
 
   const { data: projectsData, isFetching: loading, isError: listError } = useQuery({
-    queryKey: ['projects', { name: debouncedSearchName, status: filterStatus, client_id: filterClientId, bu_id: filterBuId }, paginationModel, sortModel],
+    queryKey: ['projects', { name: debouncedSearchName, status: filterStatus, client_id: filterClientId, bu_id: filterBuId, mine: scope === 'mine' }, paginationModel, sortModel],
     queryFn: () => projectApi.list({
       name: debouncedSearchName || undefined,
       ...sortParams(sortModel),
+      mine: scope === 'mine' || undefined,
       status: filterStatus || undefined,
       client_id: filterClientId ? Number(filterClientId) : undefined,
       bu_id: filterBuId ? Number(filterBuId) : undefined,
@@ -1082,6 +1086,17 @@ export function ProjectListPage() {
             value={searchName}
             onChange={(e) => { setSearchName(e.target.value); resetPage() }}
             style={{ width: 180 }}
+          />
+          <FilterSelect
+            label={t('project.filter.scope')}
+            id="project-filter-scope"
+            value={scope}
+            onChange={(value: string) => { setScope(value === 'all' ? 'all' : 'mine'); resetPage() }}
+            style={{ width: 130 }}
+            options={[
+              { value: 'mine', label: t('project.filter.scopeMine') },
+              { value: 'all', label: t('project.filter.scopeAll') },
+            ]}
           />
           <FilterSelect
             label={t('project.field.client')}

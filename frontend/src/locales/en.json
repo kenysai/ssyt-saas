@@ -1774,6 +1774,9 @@
       "import": "Import"
     },
     "filter": {
+      "scope": "Scope",
+      "scopeMine": "My projects",
+      "scopeAll": "All projects",
       "searchName": "Search project name"
     },
     "field": {
@@ -5854,6 +5857,7 @@
       "batch_id": "Import batch",
       "source_sheet": "Source sheet",
       "role_code": "Role code",
+      "mine": "My projects only",
       "scope": "Scope",
       "search": "Search",
       "sort": "Sort by",

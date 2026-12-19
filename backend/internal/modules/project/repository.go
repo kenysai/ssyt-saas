@@ -392,6 +392,16 @@ func (r *Repository) ListProjects(ctx context.Context, filter *ProjectFilter) ([
 		args = append(args, *filter.ProjectManagerID)
 		argIndex++
 	}
+	if filter.MineFor != nil {
+		// Someone's own work: the projects they run, or where they still hold a stint (an ended one does not count).
+		conditions = append(conditions, fmt.Sprintf(
+			"(p.owner_id = $%d OR p.project_manager_id = $%d OR EXISTS ("+
+				"SELECT 1 FROM project_assignments pa WHERE pa.project_id = p.id AND pa.employee_id = $%d "+
+				"AND pa.deleted_at IS NULL AND pa.status <> 'left'))",
+			argIndex, argIndex, argIndex))
+		args = append(args, *filter.MineFor)
+		argIndex++
+	}
 	if filter.BUID != nil {
 		conditions = append(conditions, fmt.Sprintf("p.bu_id = $%d", argIndex))
 		args = append(args, *filter.BUID)

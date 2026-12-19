@@ -1,6 +1,7 @@
 import { useState, useMemo, useCallback, useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
+import { useNavigate } from 'react-router-dom'
 import {Alert, Button, Tabs, Tag, Tooltip} from 'antd'
 import { AddIcon, DownloadIcon, EditIcon, LeaveIcon, RefreshIcon, WarningIcon } from '@/ui/icons'
 import { FilterInput } from '@/components/antd/FilterControls'
@@ -60,6 +61,7 @@ type TabKey = 'scheduling' | 'all' | 'issues'
 
 export function AllocationListPage() {
   const { t } = useTranslation()
+  const navigate = useNavigate()
   const [range, setRange] = useState<MonthRange>(() => {
     const cur = dayjs().format('YYYY-MM')
     return { start: cur, end: cur }
@@ -475,7 +477,12 @@ export function AllocationListPage() {
               {currentEmployeeAssignments.map((a) => (
                 <Box key={a.id} sx={{ ...CARD_ROW, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 1 }}>
                   <Box sx={{ flex: 1, minWidth: 0 }}>
-                    <Text variant="subtitle2">
+                    {/* the project's own page: its people, its invoices, its history */}
+                    <Text
+                      variant="subtitle2"
+                      onClick={() => navigate(`/projects/${a.project_id}`)}
+                      sx={{ cursor: 'pointer', color: 'primary.main', '&:hover': { textDecoration: 'underline' } }}
+                    >
                       {a.project?.name} {a.project?.code && `(${a.project?.code})`}
                     </Text>
                     <Text variant="body2" color="text.secondary">

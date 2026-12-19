@@ -299,5 +299,14 @@ describe('ProjectListPage: project status display and menu', () => {
       bu_id: 10,
     }))
   })
-})
 
+  it('opens on my projects, with every project one choice away', async () => {
+    renderWithProviders(<ProjectListPage />)
+    await screen.findByText('待启动项目')
+    // the list is about the work this person is part of, unless they say otherwise
+    expect(projectApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ mine: true }))
+
+    await choose(controlOf(document.body, '范围'), '全部项目')
+    expect(projectApi.list).toHaveBeenLastCalledWith(expect.not.objectContaining({ mine: true }))
+  })
+})

@@ -366,6 +366,8 @@ type ProjectFilter struct {
 	Status           string `json:"status"`
 	OwnerID          *int   `json:"owner_id"`
 	ProjectManagerID *int   `json:"project_manager_id"`
+	// MineFor narrows the list to the projects this employee runs or is staffed on: "my projects".
+	MineFor *int `json:"mine_for,omitempty"`
 	BUID             *int   `json:"bu_id"`
 	Sort             string `json:"sort"`
 	Order            string `json:"order"`

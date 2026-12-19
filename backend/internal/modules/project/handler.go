@@ -294,6 +294,12 @@ func (h *Handler) ListProjects(c *gin.Context) {
 			filter.OwnerID = &id
 		}
 	}
+	// "My projects": whoever is signed in, when they have an employee record.
+	if c.Query("mine") == "1" {
+		if employeeID := auth.GetEmployeeID(c); employeeID > 0 {
+			filter.MineFor = &employeeID
+		}
+	}
 	if pmID := c.Query("project_manager_id"); pmID != "" {
 		if id, err := strconv.Atoi(pmID); err == nil {
 			filter.ProjectManagerID = &id
