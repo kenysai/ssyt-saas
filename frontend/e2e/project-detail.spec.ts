@@ -44,6 +44,7 @@ test.describe('the project page', () => {
     await expect(page).toHaveURL(new RegExp(`/projects/${project.id}$`))
     await expect(page.getByText(projectName, { exact: true })).toBeVisible()
     await page.getByRole('tab', { name: t('project.detail.tabTeam') }).click()
-    await expect(page.getByRole('cell', { name: memberName })).toBeVisible()
+    // antd renders a hidden measure row with the same cells: the visible one is the first
+    await expect(page.getByRole('cell', { name: memberName }).first()).toBeVisible()
   })
 })

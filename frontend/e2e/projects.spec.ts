@@ -75,18 +75,12 @@ test.describe('projects', () => {
 
     await page.getByPlaceholder(t('project.filter.searchName')).fill(proj.name)
     const row = gridRow(page, proj.name)
+    // the member count links to the project's team tab: the drawer that used to open here is gone
     await row.getByRole('button', { name: t('project.members.view') }).click()
-    const dialog = page.getByRole('dialog').filter({ hasText: t('project.detail.title', { name: proj.name }) })
-    await expect(dialog.getByRole('row').filter({ hasText: emp.name })).toContainText('100%')
-    await expect(dialog.getByRole('row').filter({ hasText: emp.name })).toContainText('Dev')
-
-    // The ten columns must fit the widened drawer: a 720px drawer left them scrolling sideways and wrapping.
-    const width = await dialog.evaluate((el) => {
-      const table = el.querySelector('table') as HTMLElement
-      const container = table.parentElement as HTMLElement
-      return { table: table.scrollWidth, container: container.clientWidth }
-    })
-    expect(width.table, 'the team table fits the drawer instead of being squeezed').toBeLessThanOrEqual(width.container + 1)
+    await expect(page).toHaveURL(new RegExp(`/projects/${proj.id}\\?tab=team$`))
+    const team = page.getByRole('tabpanel')
+    await expect(team.getByRole('row').filter({ hasText: emp.name })).toContainText('100%')
+    await expect(team.getByRole('row').filter({ hasText: emp.name })).toContainText('Dev')
   })
   test('editing a project with dates fills the date fields back and saves; billing fields are editable', async ({ page }) => {
     const proj = await api.post<{ id: number; name: string }>('/api/projects', {
@@ -150,11 +144,9 @@ test.describe('projects', () => {
     employeeIds.push(emp.id)
     await api.post('/api/allocations/assignments', { employee_id: emp.id, project_id: proj.id, join_date: '2024-02-01', allocation_pct: 100 })
 
-    await page.goto('/projects')
-    await page.getByPlaceholder(t('project.filter.searchName')).fill(proj.name)
-    await gridRow(page, proj.name).getByRole('button', { name: t('project.members.view') }).click()
-    const members = page.getByRole('dialog').filter({ hasText: t('project.detail.title', { name: proj.name }) })
-    await members.getByRole('button', { name: `${t('project.members.leave')} ${emp.name}` }).click()
+    await page.goto(`/projects/${proj.id}?tab=team`)
+    const members = page.getByRole('tabpanel')
+    await members.getByRole('button', { name: `${t('project.members.remove')} ${emp.name}` }).click()
 
     const leave = page.getByRole('dialog').filter({ hasText: t('allocation.remove.title') })
     await expect(leave).toContainText(emp.name)
@@ -166,10 +158,9 @@ test.describe('projects', () => {
     // they are not erased from the project, but the list shows only who is on it: the ended stint is one click away,
     // in the group of stints that ended, with its last day, and the leave action went with the active group it left
     await expect(members.getByRole('row').filter({ hasText: emp.name })).toHaveCount(0)
-    await members.getByRole('button', { name: t('project.members.showLeft') }).click()
-    await expect(members.getByRole('row').filter({ hasText: t('project.members.groupLeft') })).toContainText('1')
+    await members.getByRole('checkbox', { name: t('project.members.showLeft') }).check()
     await expect(members.getByRole('row').filter({ hasText: emp.name })).toContainText('2026-10-01')
-    await expect(members.getByRole('button', { name: `${t('project.members.leave')} ${emp.name}` })).toHaveCount(0)
+    await expect(members.getByRole('button', { name: `${t('project.members.remove')} ${emp.name}` })).toHaveCount(0)
     const left = await api.get<{ items: { status: string; leave_date: string }[] }>(
       `/api/allocations/assignments?project_id=${proj.id}&employee_id=${emp.id}`)
     expect(left.items).toHaveLength(1)
@@ -183,11 +174,9 @@ test.describe('projects', () => {
     employeeIds.push(emp.id)
     await api.post('/api/allocations/assignments', { employee_id: emp.id, project_id: proj.id, join_date: '2024-02-01', allocation_pct: 100 })
 
-    await page.goto('/projects')
-    await page.getByPlaceholder(t('project.filter.searchName')).fill(proj.name)
-    await gridRow(page, proj.name).getByRole('button', { name: t('project.members.view') }).click()
-    const members = page.getByRole('dialog').filter({ hasText: t('project.detail.title', { name: proj.name }) })
-    await members.getByRole('button', { name: `${t('project.members.leave')} ${emp.name}` }).click()
+    await page.goto(`/projects/${proj.id}?tab=team`)
+    const members = page.getByRole('tabpanel')
+    await members.getByRole('button', { name: `${t('project.members.remove')} ${emp.name}` }).click()
 
     const remove = page.getByRole('dialog').filter({ hasText: t('allocation.remove.title') })
     await remove.getByRole('radio', { name: new RegExp(t('allocation.remove.modeWithdraw')) }).check()
@@ -207,12 +196,10 @@ test.describe('projects', () => {
   })
 
   // Opens the member table of `from`, starts "remove" for the person and chooses "move to another project".
-  async function startTransfer(page: Page, from: { name: string }, empName: string, to: { name: string }, date: string) {
-    await page.goto('/projects')
-    await page.getByPlaceholder(t('project.filter.searchName')).fill(from.name)
-    await gridRow(page, from.name).getByRole('button', { name: t('project.members.view') }).click()
-    const members = page.getByRole('dialog').filter({ hasText: t('project.detail.title', { name: from.name }) })
-    await members.getByRole('button', { name: `${t('project.members.leave')} ${empName}` }).click()
+  async function startTransfer(page: Page, from: { id: number; name: string }, empName: string, to: { name: string }, date: string) {
+    await page.goto(`/projects/${from.id}?tab=team`)
+    const members = page.getByRole('tabpanel')
+    await members.getByRole('button', { name: `${t('project.members.remove')} ${empName}` }).click()
     const dialog = page.getByRole('dialog').filter({ hasText: t('allocation.remove.title') })
     await dialog.getByRole('radio', { name: new RegExp(t('allocation.remove.modeTransfer')) }).check()
     await dialog.getByLabel(t('allocation.remove.transferTarget'), { exact: false }).click()
@@ -237,7 +224,7 @@ test.describe('projects', () => {
     // once: wait for the person to leave the list, which only happens after it has been reloaded, then ask for the
     // stints that ended)
     await expect(members.getByRole('row').filter({ hasText: emp.name })).toHaveCount(0)
-    await members.getByRole('button', { name: t('project.members.showLeft') }).click()
+    await members.getByRole('checkbox', { name: t('project.members.showLeft') }).check()
     await expect(members.getByRole('row').filter({ hasText: emp.name })).toContainText('2026-10-01')
     const oldOne = await api.get<{ items: { status: string; leave_date: string }[] }>(`/api/allocations/assignments?project_id=${from.id}&employee_id=${emp.id}`)
     expect(oldOne.items).toHaveLength(1)
@@ -286,14 +273,12 @@ test.describe('projects', () => {
       allocation_pct: 100,
     })
 
-    await page.goto('/projects')
-    await page.getByPlaceholder(t('project.filter.searchName')).fill(proj.name)
-    await gridRow(page, proj.name).getByRole('button', { name: t('project.members.view') }).click()
-    const members = page.getByRole('dialog').filter({ hasText: t('project.detail.title', { name: proj.name }) })
+    await page.goto(`/projects/${proj.id}?tab=team`)
+    const members = page.getByRole('tabpanel')
     await expect(members.getByRole('row').filter({ hasText: emp.name })).toBeVisible()
 
     // 1. Edit assignment profile fields
-    await members.getByRole('button', { name: `${t('project.members.editAndTrack')} ${emp.name}` }).click()
+    await members.getByRole('button', { name: `${t('project.members.adjust')} ${emp.name}` }).click()
     const profileDialog = page.getByRole('dialog').filter({ hasText: t('project.members.editDialog.title', { name: emp.name }) })
     await expect(profileDialog).toBeVisible()
 
@@ -317,7 +302,7 @@ test.describe('projects', () => {
     await expect(memberRow).toContainText('L2')
 
     // 2. Re-open dialog, switch to Tracking Notes tab and add a tracking note
-    await members.getByRole('button', { name: `${t('project.members.editAndTrack')} ${emp.name}` }).click()
+    await members.getByRole('button', { name: `${t('project.members.adjust')} ${emp.name}` }).click()
     await expect(profileDialog).toBeVisible()
     await profileDialog.getByRole('tab', { name: t('project.members.editDialog.tabTracking', { count: 0 }) }).click()
     await profileDialog.getByLabel(t('project.members.tracking.content')).fill('20261026 已完成 L1 答辩并提交升档申请')
@@ -345,10 +330,8 @@ test.describe('projects', () => {
     await api.post('/api/allocations/assignments', { employee_id: one.id, project_id: proj.id, join_date: '2024-02-01', allocation_pct: 100 })
     await api.post('/api/allocations/assignments', { employee_id: two.id, project_id: proj.id, join_date: '2024-02-01', allocation_pct: 100 })
 
-    await page.goto('/projects')
-    await page.getByPlaceholder(t('project.filter.searchName')).fill(proj.name)
-    await gridRow(page, proj.name).getByRole('button', { name: t('project.members.view') }).click()
-    const members = page.getByRole('dialog').filter({ hasText: t('project.detail.title', { name: proj.name }) })
+    await page.goto(`/projects/${proj.id}?tab=team`)
+    const members = page.getByRole('tabpanel')
     const rowOf = (name: string) => members.getByRole('row').filter({ hasText: name })
 
     const search = members.getByPlaceholder(t('project.members.searchPlaceholder'))
@@ -358,7 +341,7 @@ test.describe('projects', () => {
     await search.fill('')
     await expect(rowOf(two.name)).toBeVisible()
 
-    await members.getByRole('button', { name: `${t('project.members.editAndTrack')} ${two.name}` }).click()
+    await members.getByRole('button', { name: `${t('project.members.adjust')} ${two.name}` }).click()
     const profile = page.getByRole('dialog').filter({ hasText: t('project.members.editDialog.title', { name: two.name }) })
     await profile.getByRole('tab', { name: t('project.members.editDialog.tabAudit', { count: 1 }) }).click()
     await expect(profile.getByText(t('allocation.label.changeAction.join'), { exact: true })).toBeVisible()
@@ -384,9 +367,7 @@ test.describe('projects', () => {
       if (r.request().method() === 'POST' && r.url().endsWith('/api/allocations/assignments')) assignRequests.push(r.status())
     })
 
-    await page.goto('/projects')
-    await page.getByPlaceholder(t('project.filter.searchName')).fill(target.name)
-    await gridRow(page, target.name).getByRole('button', { name: t('project.members.view') }).click()
+    await page.goto(`/projects/${target.id}`)
     await page.getByRole('button', { name: t('projectLink.matchInternal') }).click()
     const match = page.getByRole('dialog').filter({ hasText: t('projectLink.matchDialogTitle', { name: target.name }) })
     await match.getByPlaceholder(t('employee.field.techStack')).fill(emp.name)

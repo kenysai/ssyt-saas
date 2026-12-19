@@ -86,8 +86,9 @@ describe('the project page', () => {
     useAuthStore.setState({ permissions: [], user: { employee_id: 11 } as never })
     const first = at('/projects/7?tab=team')
     expect(await screen.findByRole('button', { name: '加入项目' })).toBeInTheDocument()
-    expect(await screen.findByRole('button', { name: '调整' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '移出' })).toBeInTheDocument()
+    // the row actions name the person, so a screen reader (and a test) can tell the rows apart
+    expect(await screen.findByRole('button', { name: '调整 张三' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '移出 张三' })).toBeInTheDocument()
     first.unmount()
 
     // somebody else, reading the same project
@@ -95,7 +96,7 @@ describe('the project page', () => {
     at('/projects/7?tab=team')
     expect(await screen.findByText('张三')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '加入项目' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: '调整' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^调整/ })).not.toBeInTheDocument()
   })
 
   it('shows the invoices issued for the project, and the party they are made out to', async () => {
@@ -126,5 +127,30 @@ describe('the project page', () => {
     // the header chip and the timeline both name the status the project is in now
     expect(screen.getAllByText('进行中').length).toBeGreaterThanOrEqual(2)
     expect(screen.getByText('原因：验收通过')).toBeInTheDocument()
+  })
+
+  it('orders the team by 岗位 with the TL first, and narrows it by name or employee number', async () => {
+    vi.spyOn(allocationApi, 'listAssignments').mockResolvedValue(ok({
+      items: [
+        { id: 1, employee_id: 11, project_id: 7, is_tl: false, status: 'active', join_date: '2025-01-06', allocation_pct: 100,
+          employee: { id: 11, name: '赵六', position: '' } },
+        { id: 2, employee_id: 12, project_id: 7, is_tl: false, status: 'active', join_date: '2025-01-06', allocation_pct: 100,
+          employee: { id: 12, name: '李四', position: '研发工程师', employee_no: 'E002' } },
+        { id: 3, employee_id: 13, project_id: 7, is_tl: true, status: 'active', join_date: '2025-01-06', allocation_pct: 50,
+          employee: { id: 13, name: '王五', position: '研发工程师' } },
+        { id: 4, employee_id: 14, project_id: 7, is_tl: false, status: 'active', join_date: '2025-01-06', allocation_pct: 100,
+          employee: { id: 14, name: '张三', position: '测试工程师' } },
+      ], total: 4, page: 1, page_size: 200,
+    } as never))
+
+    at('/projects/7?tab=team')
+    await screen.findByText('赵六')
+    const names = screen.getAllByRole('row').map((r) => ['张三', '李四', '王五', '赵六'].find((n) => r.textContent?.includes(n))).filter(Boolean)
+    // 岗位 sorts the Chinese way (by pinyin: 测试 before 研发), the TL leads its own 岗位, an unset 岗位 comes last
+    expect(names).toEqual(['张三', '王五', '李四', '赵六'])
+
+    await userEvent.type(screen.getByPlaceholderText('搜索姓名或工号'), 'E002')
+    expect(await screen.findByText('李四')).toBeInTheDocument()
+    expect(screen.queryByText('赵六')).not.toBeInTheDocument()
   })
 })
